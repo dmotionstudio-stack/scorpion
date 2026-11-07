@@ -518,6 +518,16 @@ read aloud. It works offline.
    time, give 15 more minutes today, read the child's chats, clear what Scorpy
    remembers, or **Turn off Kids mode**. It closes by itself after 15 minutes.
 
+**Pictures** (the fifth tile): the child says or types what to paint and Scorpy
+paints it on this computer, with **Make another** (the same idea, a new
+picture) and **Change it**. A grown-up installs it once in Grown-ups →
+Pictures (~4.1 GB, plus the Library's 160 MB CLIP model if it isn't there).
+It uses LCM Dreamshaper v7 (MIT), a Stable Diffusion 1.5 model that paints a
+512×512 picture in 4 steps on the processor: about 30 seconds a picture, a
+little longer for the first. Requests with unsuitable words are refused, and
+every picture is checked with CLIP before it's shown; one that looks violent,
+scary or adult is thrown away. The parent zone shows the pictures made.
+
 When the day's time runs out, the screen says "see you tomorrow" and new
 messages are refused until the next day. Time counts only while the kids
 screen is on screen and someone is using the computer.

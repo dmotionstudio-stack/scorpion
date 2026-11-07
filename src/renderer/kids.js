@@ -16,12 +16,14 @@ const TILES = [
   { id: 'homework', label: 'Homework', icon: '📚', color: 'leaf', hello: 'Homework time! Tell me the question, and we\'ll figure it out together.' },
   { id: 'stories', label: 'Stories', icon: '📖', color: 'sun', hello: 'Let\'s make up a story together! Who should it be about?' },
   { id: 'quiz', label: 'Quiz', icon: '⭐', color: 'berry', hello: 'Quiz time! Pick a topic and I\'ll ask you three questions.' },
+  { id: 'pictures', label: 'Pictures', icon: '🎨', color: 'grape', hello: 'Let\'s make a picture! Tell me what to paint.' },
 ];
 const CHIPS = {
   ask: ['Why is the sky blue?', 'How do volcanoes work?', 'Tell me a fun fact', 'What do whales eat?'],
   homework: ['Help me with fractions', 'Check my spelling', 'How do I start my essay?', 'What is a noun?'],
   stories: ['A dragon who is scared of the dark', 'A space adventure', 'A talking cat detective', 'You choose!'],
   quiz: ['Animals', 'Space', 'Maths', 'Dinosaurs'],
+  pictures: ['A cat astronaut on the moon', 'A dragon having a picnic', 'An underwater castle', 'A robot dog in the park'],
 };
 
 const SCORPY = `<svg viewBox="0 0 120 120" aria-hidden="true">
@@ -108,6 +110,9 @@ export async function startKids({ api, errText }) {
         <ul class="kids-rules">
           <li>✅ Internet search: off</li><li>✅ Files and terminal: hidden</li><li>✅ Cloud models and connections: off</li><li>✅ Remembers only a first name and interests</li>
         </ul>
+        <h3>Pictures</h3>
+        <div class="kids-row spread"><span id="kp-pic-status" class="kids-muted"></span><span class="kids-row"><button class="kids-small" type="button" id="kp-pic-install">Install</button><button class="kids-small" type="button" id="kp-pic-remove">Remove</button></span></div>
+        <div class="kids-gallery" id="kp-gallery"></div>
         <h3>Chat history</h3>
         <div class="kids-history" id="kp-history"></div>
         <div class="kids-row spread">
@@ -163,6 +168,7 @@ export async function startKids({ api, errText }) {
   async function send(text, { spoken = false } = {}) {
     text = String(text || '').trim();
     if (!text || busy || K.timeUp) return;
+    if (activity === 'pictures') { paint(text); return; }
     if (!K.model) { bubble('from-scorpy', 'I need a grown-up to set me up first (a model in Scorpion\'s Settings).'); return; }
     if (!threadId) {
       try { threadId = (await api.kidsStart(activity)).id; } catch (err) { bubble('from-scorpy', errText(err)); return; }
@@ -263,6 +269,8 @@ export async function startKids({ api, errText }) {
     $('#kp-age').value = String(K.age);
     $('#kp-minutes').value = [...$('#kp-minutes').options].some((o) => o.value === String(K.dailyMinutes)) ? String(K.dailyMinutes) : '60';
     renderParentTime();
+    renderPictures();
+    renderGallery();
     renderHistory(await api.kidsHistory().catch(() => []));
   }
   function renderParentTime() {
@@ -307,6 +315,96 @@ export async function startKids({ api, errText }) {
   };
   $('#kids-grownups').onclick = openGate;
   root.querySelector('[data-grownups]').onclick = openGate;
+  // ---- pictures: Scorpy paints what the child describes (pictures.js) ----
+  const PICTURE_SAYS = {
+    word: 'Hmm, let\'s paint something else! How about an animal, a place, or a friendly monster?',
+    unsafe: 'Oops, that one didn\'t come out right. Let\'s try a different idea!',
+    install: 'A grown-up needs to set up my paint box first (Grown-ups, then Pictures).',
+    long: 'That\'s a lot of words! Can you tell me in one short sentence?',
+    time: 'Time\'s up for today!',
+    empty: 'What should I paint?',
+  };
+  let painting = null;
+  async function paint(text, { seed } = {}) {
+    speaker.stop();
+    if (seed === undefined) bubble('from-kid', text);
+    busy = true;
+    setFace('thinking');
+    $('#kids-input').value = '';
+    const card = document.createElement('div');
+    card.className = 'kids-picture painting';
+    card.innerHTML = '<div class="kids-paint-wait"><span>🖌️ Painting…</span><div class="kids-paint-bar"><i></i></div></div>';
+    $('#kids-chat').append(card);
+    card.scrollIntoView({ block: 'end', behavior: 'smooth' });
+    painting = card;
+    try {
+      const r = await api.kidsPicture({ prompt: text, seed });
+      if (!r.ok) {
+        card.remove();
+        const say = PICTURE_SAYS[r.reason] || PICTURE_SAYS.unsafe;
+        bubble('from-scorpy', say);
+        if (speakOn && K.voice) speaker.say(say);
+        return;
+      }
+      card.classList.remove('painting');
+      card.innerHTML = '';
+      const img = new Image();
+      img.src = r.url;
+      img.alt = text;
+      const caption = document.createElement('p');
+      caption.textContent = text;
+      const row = document.createElement('div');
+      row.className = 'kids-row';
+      row.innerHTML = '<button type="button" class="kids-small primary" data-again>🔁 Make another</button><button type="button" class="kids-small" data-change>✏️ Change it</button>';
+      // Make another: the same idea with new noise, so a different picture.
+      row.querySelector('[data-again]').onclick = () => { if (!busy) paint(text, { seed: (r.seed + 1 + Math.floor(Math.random() * 1e6)) % 2147483647 }); };
+      row.querySelector('[data-change]').onclick = () => { $('#kids-input').value = text; $('#kids-input').focus(); };
+      card.append(img, caption, row);
+      img.onload = () => card.scrollIntoView({ block: 'end', behavior: 'smooth' });
+      if (speakOn && K.voice) speaker.say('Ta-da! Here\'s your picture!');
+    } catch (err) {
+      card.remove();
+      bubble('from-scorpy', /already painting/i.test(errText(err)) ? 'One picture at a time! I\'m still painting.' : 'Oops, my paint brush slipped. Let\'s try again!');
+    } finally {
+      busy = false;
+      painting = null;
+      if (!speaker.busy) setFace('idle');
+    }
+  }
+  api.onKidsPictureStep?.(({ step, of }) => {
+    const bar = painting?.querySelector('.kids-paint-bar i');
+    if (bar) bar.style.width = `${Math.round((step / of) * 100)}%`;
+  });
+
+  // The parent zone's Pictures section: install, remove, and what was made.
+  function renderPictures(p = K.pictures) {
+    if (!p) return;
+    const gb = (n) => `${(n / 1024 ** 3).toFixed(1)} GB`;
+    $('#kp-pic-status').textContent = p.installing || p.progress
+      ? `Downloading… ${p.progress ? Math.floor((p.progress.loaded / p.progress.total) * 100) : 0}%`
+      : p.ready ? `Installed. Scorpy paints pictures on this computer and checks each one before your child sees it.`
+        : `Not installed. A one-time download of ${gb(p.bytes)}; pictures are made and checked on this computer.`;
+    $('#kp-pic-install').hidden = p.ready || p.installing;
+    $('#kp-pic-remove').hidden = !p.installed || p.installing;
+  }
+  async function renderGallery() {
+    const list = await api.kidsPictureHistory().catch(() => []);
+    $('#kp-gallery').innerHTML = list.length
+      ? list.map((p) => `<figure><img src="${p.url}" alt=""><figcaption>${esc(p.prompt)}</figcaption></figure>`).join('')
+      : '<p class="kids-muted">No pictures yet.</p>';
+  }
+  $('#kp-pic-install').onclick = async () => {
+    $('#kp-pic-install').hidden = true;
+    try { K.pictures = await api.kidsInstallPictures(); } catch (err) { alert(errText(err)); }
+    renderPictures();
+  };
+  $('#kp-pic-remove').onclick = async () => {
+    if (!confirm('Remove the picture maker? Your child\'s pictures stay.')) return;
+    K.pictures = await api.kidsUninstallPictures().catch(() => K.pictures);
+    renderPictures();
+  };
+  api.onKidsPicturesProgress?.((p) => { K.pictures = p; renderPictures(); });
+
   api.onKidsStatus((k) => { K = { ...K, ...k }; renderStatus(); if (!$('#kids-parent').classList.contains('hidden')) renderParentTime(); });
   // The minutes left, kept fresh even when no event comes (another day began).
   setInterval(async () => { K = await api.kidsStatus().catch(() => K); renderStatus(); }, 60_000);

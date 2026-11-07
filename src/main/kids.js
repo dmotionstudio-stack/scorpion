@@ -3,6 +3,7 @@
 // only the face of it: the agent is offered a short list of safe tools, chats
 // run on this computer only, the day's time limit is counted and enforced
 // here, and grown-up settings refuse to change until the parent zone is open.
+import fs from 'node:fs';
 import path from 'node:path';
 import { readJson, writeJson, newId } from './store.js';
 
@@ -13,7 +14,7 @@ export const KIDS_TOOLS = new Set(['calculator', 'remember', 'forget']);
 export const kidsToolAllowed = (name) => KIDS_TOOLS.has(name);
 
 export const AGES = [8, 9, 10];
-export const ACTIVITIES = ['ask', 'homework', 'stories', 'quiz'];
+export const ACTIVITIES = ['ask', 'homework', 'stories', 'quiz']; // chats; Pictures (pictures.js) is not a chat
 export const DEFAULT_KIDS = { name: '', age: 10, dailyMinutes: 60 };
 export const MAX_MINUTES = 240;
 
@@ -71,7 +72,7 @@ const BLOCKED = new Set([
   'gestures:install', 'gestures:uninstall', 'desktop:addBackgrounds', 'desktop:setBackground', 'desktop:removeBackground', 'desktop:pickWallpaper',
 ]);
 // Grown-up calls of Kids mode itself (the rest of kids:* is the child's screen).
-const PARENT_CHANNELS = new Set(['kids:save', 'kids:extend', 'kids:history', 'kids:clearMemory']);
+const PARENT_CHANNELS = new Set(['kids:save', 'kids:extend', 'kids:history', 'kids:clearMemory', 'kids:installPictures', 'kids:uninstallPictures', 'kids:pictureHistory']);
 export function kidsChannelBlocked(channel) {
   const c = String(channel || '');
   return BLOCKED.has(c) || PARENT_CHANNELS.has(c) || BLOCKED_PREFIXES.some((p) => c.startsWith(p));
@@ -183,6 +184,28 @@ export function newKidsThread(createThread, activity) {
   t.workspace = null;
   return t;
 }
+
+// The pictures the child made (pictures.js), kept so a grown-up can see them:
+// kids-pictures/<id>.png and an index with what was asked and the seed.
+const picturesDir = () => path.join(dir, 'kids-pictures');
+const picturesIndex = () => path.join(picturesDir(), 'index.json');
+const MAX_PICTURES = 200;
+export const kidsPictures = {
+  list: () => readJson(picturesIndex(), []),
+  save(png, { prompt, seed }) {
+    fs.mkdirSync(picturesDir(), { recursive: true });
+    const entry = { id: newId(), prompt: String(prompt).slice(0, 200), seed, at: Date.now() };
+    fs.writeFileSync(path.join(picturesDir(), `${entry.id}.png`), png);
+    const list = [...kidsPictures.list(), entry];
+    for (const old of list.splice(0, Math.max(0, list.length - MAX_PICTURES))) fs.rmSync(path.join(picturesDir(), `${old.id}.png`), { force: true });
+    writeJson(picturesIndex(), list);
+    return entry;
+  },
+  dataUrl(id) {
+    if (!/^[a-z0-9]+$/i.test(String(id))) return null;
+    try { return `data:image/png;base64,${fs.readFileSync(path.join(picturesDir(), `${id}.png`)).toString('base64')}`; } catch { return null; }
+  },
+};
 
 // What a grown-up sees of the child's chats: who said what, and when.
 export function historyView(threads) {

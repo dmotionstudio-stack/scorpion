@@ -257,6 +257,13 @@ contextBridge.exposeInMainWorld('scorpion', {
   kidsSend: invoke('kids:send'),
   kidsStop: invoke('kids:stop'),
   onKidsStatus: on('kids:status'),
+  kidsPicture: invoke('kids:picture'),
+  kidsPicturesStatus: invoke('kids:picturesStatus'),
+  kidsInstallPictures: invoke('kids:installPictures'),
+  kidsUninstallPictures: invoke('kids:uninstallPictures'),
+  kidsPictureHistory: invoke('kids:pictureHistory'),
+  onKidsPictureStep: on('kids:pictureStep'),
+  onKidsPicturesProgress: on('kids:picturesProgress'),
 
   libraryStatus: invoke('library:status'),
   libraryAddFolder: invoke('library:addFolder'),

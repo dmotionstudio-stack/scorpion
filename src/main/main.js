@@ -23,6 +23,9 @@ import * as gestures from './gestures.js';
 import * as skills from './skills.js';
 import * as persona from './persona.js';
 import * as kids from './kids.js';
+import * as pictures from './pictures.js';
+import { pictureRequestOk } from './picture-core.js';
+import * as mediaModels from './media-models.js';
 import { summarizeIfLong, dream, dreamDue, dreamState } from './consolidate.js';
 import * as remote from './remote.js';
 import * as secrets from './secrets.js';
@@ -1160,7 +1163,14 @@ function kidsStatus() {
     faceReady: faces.faceStatus().installed && faces.listPeople().some((p) => p.owner),
     voice: voice.voiceStatus().installed,
     model: Boolean(store.getSettings().chatModel) || activeSource().remote,
+    pictures: picturesView(),
   };
+}
+// The picture maker needs its model and the Library's CLIP (the picture checker).
+function picturesView() {
+  const p = pictures.picturesStatus();
+  const checker = mediaModelStatus().clip;
+  return { ...p, checker: checker.installed, ready: p.installed && checker.installed, bytes: p.bytes + (checker.installed ? 0 : checker.bytes) };
 }
 // Counts the child's time while the kids screen is on screen and in use; at
 // the limit, a running answer stops and the screen says "see you tomorrow".
@@ -1907,6 +1917,33 @@ function registerIpc() {
     return { ok: !result.error, error: result.error };
   });
   h('kids:stop', (threadId) => { if (store.getThread(threadId)?.kids) running.get(threadId)?.abort(); });
+  // Pictures: the child describes one and Scorpy paints it (pictures.js).
+  h('kids:picture', async ({ prompt, seed } = {}) => {
+    if (!kidsOn) throw new Error('Kids mode is off');
+    const k = kidsSettings();
+    if (kids.timeUp(k.dailyMinutes, kids.readUsage())) return { ok: false, reason: 'time' };
+    const asked = pictureRequestOk(prompt);
+    if (!asked.ok) return { ok: false, reason: asked.reason };
+    if (!picturesView().ready) return { ok: false, reason: 'install' };
+    const made = await pictures.paint(String(prompt), {
+      seed: Number.isInteger(seed) ? seed : undefined,
+      onStep: (s) => send('kids:pictureStep', s),
+    });
+    const check = await pictures.checkPicture(mediaModels, made);
+    if (!check.safe) return { ok: false, reason: 'unsafe' };
+    const entry = kids.kidsPictures.save(made.png, { prompt, seed: made.seed });
+    return { ok: true, id: entry.id, seed: made.seed, ms: made.ms, url: `data:image/png;base64,${made.png.toString('base64')}` };
+  });
+  h('kids:picturesStatus', () => picturesView());
+  h('kids:installPictures', async () => {
+    const report = () => send('kids:picturesProgress', picturesView());
+    if (!mediaModelStatus().clip.installed) await installMediaModels(['clip'], report);
+    await pictures.installPictures(report);
+    report();
+    return picturesView();
+  });
+  h('kids:uninstallPictures', async () => { await pictures.uninstallPictures(); return picturesView(); });
+  h('kids:pictureHistory', () => kids.kidsPictures.list().slice(-40).reverse().map((p) => ({ ...p, url: kids.kidsPictures.dataUrl(p.id) })));
   h('lock:pin', (pin) => { if (lock.checkPin(pin)) lock.unlock(); return { unlocked: !lock.isLocked() }; });
   h('lock:setPin', (pin) => { lock.setPin(pin); return lock.lockStatus(); });
   h('lock:enable', (on) => {
@@ -2620,6 +2657,7 @@ app.whenReady().then(async () => {
   library.watchFolders(true); // new, changed and deleted files are picked up live
   lock.initLock(app.getPath('userData'));
   kids.initKids(app.getPath('userData'));
+  pictures.initPictures(store.paths.models);
   kidsOn = Boolean(store.getSettings().kidsMode);
   setInterval(kidsTick, KIDS_TICK_MS); // Kids mode's daily time limit
   skills.initSkills(path.join(APP_ROOT, 'src', 'skills'), app.getPath('userData'));
