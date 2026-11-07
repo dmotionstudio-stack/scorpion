@@ -16,6 +16,7 @@ import { initOrbBubbles } from './orb-bubbles-ui.js';
 import { initPalette } from './palette.js';
 import { initSystemSettings } from './settings-system.js';
 import { initAppUpdates } from './settings-app-updates.js';
+import { initKidsSettings } from './settings-kids.js';
 
 const api = window.scorpion;
 const $ = (sel) => document.querySelector(sel);
@@ -97,6 +98,7 @@ let orbBubblesUi = null; // Settings → General: the orb's bubbles (orb-bubbles
 let palette = null; // the command palette, Ctrl+K (palette.js)
 let systemSettings = null; // Settings → This computer on Scorpion OS (settings-system.js)
 let appUpdatesUi = null; // Settings → Updates on Windows and macOS (settings-app-updates.js)
+let kidsSettings = null; // Settings → Kids mode (settings-kids.js)
 
 // ---------- top bar ----------
 function renderTopbar() {
@@ -1646,6 +1648,7 @@ function renderOnlineBadge() {
 // ---------- settings page ----------
 function renderSettings() {
   lookSettings?.render();
+  kidsSettings?.render();
   orbBubblesUi?.render();
   renderVoiceSettings();
   $('#ws-path').textContent = S.settings.workspace || 'Not set';
@@ -1864,6 +1867,7 @@ function wire() {
   lookSettings = initLookSettings({ $, api, S, setSetting, toast, IX, startWelcome: () => welcome.start({ force: true }) });
   systemSettings = initSystemSettings({ $, esc, api, toast, errText });
   appUpdatesUi = initAppUpdates({ $, api, S, toast, errText });
+  kidsSettings = initKidsSettings({ $, api, toast, errText });
   // The taskbar's buttons and folders opened while Scorpion is the Windows desktop.
   const onNav = ({ view, dir, select, signin, search, talk, query, section }) => {
     // Typing on the intent wheel: the command palette, with what was typed.
@@ -2235,24 +2239,30 @@ function wire() {
 }
 
 if ((await api.lockStatus()).locked) await showLockScreen();
-wire();
-await refresh();
-// Start on the home screen; the latest chat is loaded behind it for the chat view.
-if (S.threads[0]) await openThread(S.threads[0].id);
-setView('home');
-if (S.settings.chatModel && !S.engine?.chatModel) api.loadModel().catch(() => {});
-// Gestures on (Windows): the hand is the mouse whenever Scorpion is open.
-if (handIsMouse() && S.settings.handsAlwaysOn !== false) startGestures();
-// Room for Scorpion's taskbar while Scorpion is full screen: at the bottom
-// for the bar, on the right for the edge rail.
-const setInset = (inset) => {
-  const { top = 0, right = 0, bottom = 0, left = 0 } = typeof inset === 'number' ? { bottom: inset } : inset || {};
-  const root = document.documentElement.style;
-  root.setProperty('--tb-t', `${top}px`);
-  root.setProperty('--tb-w', `${right}px`);
-  root.setProperty('--tb-h', `${bottom}px`);
-  root.setProperty('--tb-l', `${left}px`);
-};
-setInset(S.taskbarInset);
-api.onTaskbarInset?.(setInset);
-if (S.voice?.installed && S.settings.voiceSpeak) api.warmVoice();
+// Kids mode: the kids screen instead of Scorpion's own (kids.js).
+if ((await api.kidsStatus()).on) await (await import('./kids.js')).startKids({ api, errText });
+else await startApp();
+
+async function startApp() {
+  wire();
+  await refresh();
+  // Start on the home screen; the latest chat is loaded behind it for the chat view.
+  if (S.threads[0]) await openThread(S.threads[0].id);
+  setView('home');
+  if (S.settings.chatModel && !S.engine?.chatModel) api.loadModel().catch(() => {});
+  // Gestures on (Windows): the hand is the mouse whenever Scorpion is open.
+  if (handIsMouse() && S.settings.handsAlwaysOn !== false) startGestures();
+  // Room for Scorpion's taskbar while Scorpion is full screen: at the bottom
+  // for the bar, on the right for the edge rail.
+  const setInset = (inset) => {
+    const { top = 0, right = 0, bottom = 0, left = 0 } = typeof inset === 'number' ? { bottom: inset } : inset || {};
+    const root = document.documentElement.style;
+    root.setProperty('--tb-t', `${top}px`);
+    root.setProperty('--tb-w', `${right}px`);
+    root.setProperty('--tb-h', `${bottom}px`);
+    root.setProperty('--tb-l', `${left}px`);
+  };
+  setInset(S.taskbarInset);
+  api.onTaskbarInset?.(setInset);
+  if (S.voice?.installed && S.settings.voiceSpeak) api.warmVoice();
+}

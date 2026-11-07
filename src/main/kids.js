@@ -186,12 +186,12 @@ export function newKidsThread(createThread, activity) {
 
 // What a grown-up sees of the child's chats: who said what, and when.
 export function historyView(threads) {
-  return threads.filter((t) => t?.kids).map((t) => ({
+  return threads.filter((t) => t?.kids && t.messages?.length).map((t) => ({
     id: t.id, title: t.title, activity: t.activity, updatedAt: t.updatedAt,
     messages: (t.messages || []).map((m) => ({
       role: m.role,
       createdAt: m.createdAt,
-      text: m.role === 'user' ? m.text : (m.blocks || []).filter((b) => b.type === 'text').map((b) => b.text).join('') || m.error || '',
+      text: (m.role === 'user' ? m.text : (m.blocks || []).filter((b) => b.type === 'text').map((b) => b.text).join('') || m.error || '').trim(),
     })),
   })).sort((a, b) => b.updatedAt - a.updatedAt);
 }
