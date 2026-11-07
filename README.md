@@ -500,6 +500,40 @@ People are stored as face prints (and a small thumbnail) in `faces.json` in
 Scorpion's data folder. Photos are never copied or uploaded, and the camera is
 only on while FACE, gestures, enrolling or the lock screen is using it.
 
+## Kids mode
+
+A simple, safe screen for a child aged about 8 to 10. Scorpy, a friendly face,
+greets them by name; four big tiles start a chat: **Ask me**, **Homework**
+(hints and questions, never the answer), **Stories** (written together, turn by
+turn) and **Quiz** (three questions, points, a star for 3 out of 3). Suggestion
+chips, a big microphone button and a text box send messages, and replies are
+read aloud. It works offline.
+
+1. Open **Settings → General → Kids mode**. Type the child's first name, pick
+   the age level and the time each day.
+2. Type your PIN (or choose one, 4 to 8 digits) and click **Turn on Kids mode**.
+   Scorpion reloads into the kids screen and opens there from then on.
+3. **Grown-ups** (top right) opens the parent zone with the PIN, or your face if
+   face recognition knows you as the owner: change the name, age and daily
+   time, give 15 more minutes today, read the child's chats, clear what Scorpy
+   remembers, or **Turn off Kids mode**. It closes by itself after 15 minutes.
+
+When the day's time runs out, the screen says "see you tomorrow" and new
+messages are refused until the next day. Time counts only while the kids
+screen is on screen and someone is using the computer.
+
+The limits are kept by the main process (`src/main/kids.js`), not by the
+screen: a child's chat is offered only the calculator and its own memory (no
+shell, files, running code, web search, computer control, helper agents,
+skills, MCP or browser tools), runs on the local model or a server on your own
+network but never a cloud source, and gets none of your instructions,
+personality, documents, recall or memories. Its memory, kept apart in
+`kids-memory.json`, holds only a first name and interests; addresses, schools,
+phone numbers, passwords and the like are never saved. Scheduled agents,
+check-ins, dreaming and Telegram wait until Kids mode is off, and grown-up
+settings, models, files, connections and the PIN refuse to change until the
+parent zone is open. Kids chats are kept out of your chat list and memory.
+
 ## Getting a model with no internet at all
 
 Scorpion keeps its own model library and doesn't share models with other apps,
@@ -634,6 +668,9 @@ when it continues. This works on any machine; it's just slower.
   that schedule.
 - Face lock: while locked, the main process refuses every request except the lock
   screen's own; the PIN is stored only as a salted scrypt hash in `lock.json`.
+- Kids mode: the child's tools, model source, memory and daily time are enforced
+  in the main process, and grown-up requests are refused until the parent zone
+  is opened with the PIN or the owner's face (see [Kids mode](#kids-mode)).
 - The UI runs with `contextIsolation`, `sandbox` and a strict CSP, and has no Node access.
 
 ## License
