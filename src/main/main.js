@@ -22,6 +22,7 @@ import { Readable } from 'node:stream';
 import * as gestures from './gestures.js';
 import * as skills from './skills.js';
 import * as persona from './persona.js';
+import * as kids from './kids.js';
 import { summarizeIfLong, dream, dreamDue, dreamState } from './consolidate.js';
 import * as remote from './remote.js';
 import * as secrets from './secrets.js';
@@ -588,6 +589,7 @@ async function state() {
     insights: insights.insightsStatus(),
     library: library.libraryStatus(),
     lock: lock.lockStatus(),
+    kids: kidsStatus(),
     gestures: gestures.gesturesStatus(),
     skills: skills.listSkills(),
     sources: sourcesView(),
@@ -790,7 +792,8 @@ async function startTelegram() {
   tg?.stop();
   tg = null;
   const token = secrets.getSecret('telegram:token');
-  if (!tgSettings().enabled || !token) { setTgStatus({ state: 'off' }); return telegramView(); }
+  // No phone chats while Kids mode is on.
+  if (!tgSettings().enabled || !token || kidsOn) { setTgStatus({ state: 'off' }); return telegramView(); }
   setTgStatus({ state: 'connecting' });
   const bot = new TelegramBot(token, {
     isAllowed: (chatId) => tgSettings().allowed.some((a) => a.chatId === chatId),
@@ -897,10 +900,11 @@ function turnSettings(base, { workspace, mode, thread } = {}) {
   const own = thread?.workspace && fs.existsSync(thread.workspace) ? thread.workspace : null;
   return { ...base, workspace: workspace ?? own ?? base.workspace ?? (full ? os.homedir() : null), mode: mode || thread?.mode || 'build' };
 }
-function promptFor(settings, agent, { canAskForFolders, spoken = false, speaker = null, mood = null }) {
+function promptFor(settings, agent, { canAskForFolders, spoken = false, speaker = null, mood = null, activity, turnMemory = memory }) {
   return buildSystemPrompt(settings, {
-    docNames: rag.listDocuments().map((d) => d.name),
-    memoryBlock: settings.memoryEnabled ? memory.memoryPromptBlock() : '',
+    docNames: settings.kidsMode ? [] : rag.listDocuments().map((d) => d.name),
+    memoryBlock: settings.memoryEnabled ? turnMemory.memoryPromptBlock() : '',
+    activity,
     agent,
     canAskForFolders,
     spoken,
@@ -966,11 +970,19 @@ async function runAgentTurn({ thread, text, displayText = text, approve, workspa
   const threadId = thread.id;
   if (running.has(threadId)) throw new Error('Scorpion is still answering in this chat');
   const base = store.getSettings();
-  const full = base.fileAccess === 'full';
+  // Kids mode: only the kids screen's own chats run, with the child's
+  // settings, tools, memory and an offline source (kids.js).
+  const kidTurn = Boolean(thread.kids);
+  if (base.kidsMode !== kidTurn) throw new Error(kidTurn ? 'This chat belongs to Kids mode' : 'Kids mode is on: only the kids screen can chat');
+  if (kidTurn && kids.timeUp(kids.cleanKids(base.kids).dailyMinutes, kids.readUsage())) throw new Error('Time is up for today. See you tomorrow!');
+  const full = !kidTurn && base.fileAccess === 'full';
   // Full access: every drive is allowed, and relative paths start at home.
-  const settings = turnSettings(base, { workspace, mode, thread });
-  const agent = agents.getAgent(thread.agentId || 'scorpion');
+  const settings = kidTurn ? kids.kidsTurnSettings(base) : turnSettings(base, { workspace, mode, thread });
+  const turnMemory = kidTurn ? kids.kidsMemory : memory;
+  const agent = agents.getAgent(kidTurn ? 'scorpion' : thread.agentId || 'scorpion');
+  const allowedSource = (src) => !kidTurn || kids.kidsSourceAllowed(src, remote.isLocalUrl);
   let source = activeSource();
+  if (!allowedSource(source)) source = { id: 'local', remote: false };
   // Spoken turns use the fast voice model when the chat model is slow here.
   const voicePath = spoken && !source.remote ? await voiceModelPath() : null;
   const slot = voicePath ? 'voice' : 'main';
@@ -992,8 +1004,8 @@ async function runAgentTurn({ thread, text, displayText = text, approve, workspa
   const requestApproval = (info) => approve(info, controller.signal, threadId);
   // Only a chat someone is watching can ask for folders; scheduled runs keep
   // to their workspace and the folders already allowed for good.
-  const requestFolderAccess = interactive ? (req) => askFolderAccess(req, controller.signal) : null;
-  const allowedFolders = full ? fileSystemRoots() : [...(base.allowedFolders || []), ...sessionFolders];
+  const requestFolderAccess = interactive && !kidTurn ? (req) => askFolderAccess(req, controller.signal) : null;
+  const allowedFolders = kidTurn ? [] : full ? fileSystemRoots() : [...(base.allowedFolders || []), ...sessionFolders];
 
   const searcher = rag.createSearcher(settings);
   let streamed = '';
@@ -1005,7 +1017,7 @@ async function runAgentTurn({ thread, text, displayText = text, approve, workspa
   try {
     const recall = settings.memoryEnabled && settings.recallEnabled ? withConversationRecall(text, memory, threadId) : text;
     // Standing intents: "when X comes up, do Y" (only for messages from a person).
-    const due = intents && settings.memoryEnabled ? memory.fireIntents(text) : [];
+    const due = intents && !kidTurn && settings.memoryEnabled ? memory.fireIntents(text) : [];
     if (due.length) send('memory:changed');
     // A long chat: summarize its older turns instead of letting them fall off.
     try {
@@ -1016,18 +1028,20 @@ async function runAgentTurn({ thread, text, displayText = text, approve, workspa
       slot,
       effort,
       history: thread.history,
-      systemPrompt: promptFor(settings, agent, { canAskForFolders: Boolean(requestFolderAccess), spoken, speaker, mood }),
-      text: [await withDocumentContext(recall, searcher), memory.intentsNote(due)].filter(Boolean).join('\n\n'),
+      systemPrompt: promptFor(settings, agent, { canAskForFolders: Boolean(requestFolderAccess), spoken, speaker, mood, activity: thread.activity, turnMemory }),
+      // The grown-up's documents never reach a child's chat.
+      text: kidTurn ? recall : [await withDocumentContext(recall, searcher), memory.intentsNote(due)].filter(Boolean).join('\n\n'),
       temperature,
       // Building writes whole files and iterates on errors, so it gets more room.
       // A single reply also has to fit in the context, so cap it at half of it.
       // A spoken conversation wants short, quick turns, like talking to a person.
-      maxTokens: spoken ? 400 : Math.min(settings.mode === 'build' ? 6144 : 3072, Math.floor((info.contextSize || 8192) / 2)),
+      maxTokens: spoken ? 400 : kidTurn ? 700 : Math.min(settings.mode === 'build' ? 6144 : 3072, Math.floor((info.contextSize || 8192) / 2)),
       signal: controller.signal,
       functions: buildFunctions({
-        settings, agent, rag: searcher, memory, threadId, emit, requestApproval, requestFolderAccess, allowedFolders, ...toolFlags(),
+        settings, agent, rag: searcher, memory: turnMemory, threadId, emit, requestApproval, requestFolderAccess, allowedFolders, ...toolFlags(),
+        ...(kidTurn ? { extraTools: {} } : {}),
         signal: controller.signal, streamedText: () => streamed,
-        runHelper: (opts) => (source.remote ? remote.runRemoteHelper({ ...opts, provider: source, apiKey: providerKey(source) }) : engine.runHelperTurn({ ...opts, slot })),
+        runHelper: kidTurn ? null : (opts) => (source.remote ? remote.runRemoteHelper({ ...opts, provider: source, apiKey: providerKey(source) }) : engine.runHelperTurn({ ...opts, slot })),
         maxToolChars: info.maxToolChars ?? undefined,
         onAllowCommand: (command) => {
           const list = store.getSettings().commandAllowlist || [];
@@ -1043,7 +1057,7 @@ async function runAgentTurn({ thread, text, displayText = text, approve, workspa
     } catch (err) {
       // Fallback: the chosen source failed before saying anything.
       const fallback = sourceById(settings.fallbackSource);
-      if (!fallback || streamed || controller.signal.aborted || sameSource(fallback, source)) throw err;
+      if (!fallback || !allowedSource(fallback) || streamed || controller.signal.aborted || sameSource(fallback, source)) throw err;
       emit({ type: 'text', delta: `*${sourceLabel(source)} failed (${String(err?.message || err).slice(0, 160)}). Answering with ${sourceLabel(fallback)} instead.*\n\n` });
       source = fallback;
       assistant.model = sourceLabel(source);
@@ -1122,6 +1136,59 @@ function decodeInWindow(kind, file) {
 // What the lock screen may call while Scorpion is locked.
 const LOCK_SCREEN_CHANNELS = new Set(['lock:status', 'lock:face', 'lock:pin', 'camera:use', 'window:fullscreen']);
 let lockStreak = 0; // consecutive frames that showed the owner
+
+// ---- Kids mode (kids.js) ----
+// While it's on, grown-up calls are refused until the parent zone is opened
+// with the PIN (or the owner's face); it closes by itself after a while.
+let kidsOn = false;
+let parentUntil = 0;
+let parentStreak = 0;
+const PARENT_ZONE_MS = 15 * 60_000;
+const KIDS_TICK_MS = 15_000;
+const parentOpen = () => Date.now() < parentUntil;
+const kidsLocked = () => kidsOn && !parentOpen();
+const kidsSettings = () => kids.cleanKids(store.getSettings().kids);
+function kidsStatus() {
+  const k = kidsSettings();
+  const usage = kids.readUsage();
+  return {
+    on: kidsOn, ...k,
+    minutesLeft: kids.minutesLeft(k.dailyMinutes, usage),
+    timeUp: kidsOn && kids.timeUp(k.dailyMinutes, usage),
+    parentOpen: parentOpen(),
+    hasPin: lock.hasPin(),
+    faceReady: faces.faceStatus().installed && faces.listPeople().some((p) => p.owner),
+    voice: voice.voiceStatus().installed,
+    model: Boolean(store.getSettings().chatModel) || activeSource().remote,
+  };
+}
+// Counts the child's time while the kids screen is on screen and in use; at
+// the limit, a running answer stops and the screen says "see you tomorrow".
+function kidsTick() {
+  if (!kidsOn || parentOpen() || lock.isLocked() || !win || win.isDestroyed() || !win.isVisible() || win.isMinimized()) return;
+  if (powerMonitor.getSystemIdleTime() > 180) return; // nobody there
+  const k = kidsSettings();
+  if (!k.dailyMinutes) return;
+  const before = kids.readUsage();
+  const after = kids.addUsage(before, KIDS_TICK_MS);
+  kids.saveUsage(after);
+  if (kids.timeUp(k.dailyMinutes, after)) for (const [id, c] of running) if (store.getThread(id)?.kids) c.abort();
+  if (kids.minutesLeft(k.dailyMinutes, after) !== kids.minutesLeft(k.dailyMinutes, before) || kids.timeUp(k.dailyMinutes, after)) send('kids:status', kidsStatus());
+}
+function openParentZone() {
+  parentUntil = Date.now() + PARENT_ZONE_MS;
+  parentStreak = 0;
+  return kidsStatus();
+}
+function setKidsMode(on) {
+  if (on && !lock.hasPin()) throw new Error('Set a PIN first (Settings → People → Face lock), so only a grown-up can turn Kids mode off.');
+  store.updateSettings({ kidsMode: Boolean(on) });
+  kidsOn = Boolean(on);
+  parentUntil = 0;
+  for (const [id, c] of running) if (Boolean(store.getThread(id)?.kids) !== kidsOn) c.abort();
+  startTelegram().catch(() => {}); // stops while Kids mode is on, back when it's off
+  return kidsStatus();
+}
 const LIVE_TO_UNLOCK = 0.7; // stricter than DeepFace's plain yes/no, for unlocking
 
 // A camera frame from the page (RGBA) as an image for the face code.
@@ -1200,6 +1267,7 @@ async function chatSend({ threadId, text, spoken = false, speaker = null, mood =
 
 // A scheduled run posts into the schedule's own chat and notifies when done.
 async function runScheduled(schedule, reason) {
+  if (kidsOn) return { error: 'Kids mode is on' }; // scheduled agents wait until a grown-up turns it off
   let thread = schedule.threadId && store.getThread(schedule.threadId);
   if (!thread) {
     thread = store.createThread();
@@ -1245,7 +1313,7 @@ function keepsRunning() {
 let dreaming = false;
 async function runDream({ force = false } = {}) {
   const s = store.getSettings();
-  if (dreaming || lock.isLocked()) return null;
+  if (dreaming || lock.isLocked() || kidsOn) return null;
   // Dreams read your chats unattended, so they only use a model on this
   // computer (or a server on your own network), never a cloud service.
   const chosen = activeSource();
@@ -1271,7 +1339,7 @@ let heartbeatBusy = false;
 async function runHeartbeat({ force = false } = {}) {
   const s = store.getSettings();
   const checklist = persona.getChecklist();
-  if (heartbeatBusy || !checklist.trim() || lock.isLocked()) return null;
+  if (heartbeatBusy || !checklist.trim() || lock.isLocked() || kidsOn) return null;
   if (!force && (running.size || !persona.heartbeatDue(s, { lastRun: persona.heartbeatState().lastRun, checklist }))) return null;
   heartbeatBusy = true;
   try {
@@ -1564,6 +1632,7 @@ function registerIpc() {
   const h = (channel, fn) => {
     const guarded = (arg) => {
       if (lock.isLocked() && !LOCK_SCREEN_CHANNELS.has(channel)) throw new Error('Scorpion is locked');
+      if (kidsLocked() && kids.kidsChannelBlocked(channel)) throw new Error('Kids mode is on: ask a grown-up');
       return fn(arg);
     };
     handlers[channel] = guarded;
@@ -1777,7 +1846,9 @@ function registerIpc() {
   h('insights:uninstall', (pack) => insights.uninstallInsights(pack));
   // Face lock. While locked only these work (see LOCK_SCREEN_CHANNELS).
   h('lock:status', () => lock.lockStatus());
-  h('lock:face', async (frame) => {
+  // Is the owner's real face in this camera frame? (The face lock and the
+  // kids screen's parent zone both ask.)
+  const ownerInFrame = async (frame) => {
     const img = frameImage(frame);
     const seen = await faces.analyzeImage(img);
     let owner = seen.find((f) => f.person?.owner && f.person.similarity >= faces.UNLOCK);
@@ -1787,10 +1858,55 @@ function registerIpc() {
       const live = await insights.liveness(img, owner.box);
       if (!live || !live.real || live.score < LIVE_TO_UNLOCK) { fake = true; owner = null; }
     }
+    return { owner: Boolean(owner), fake, faces: seen.map((f) => ({ box: f.box, known: Boolean(f.person?.owner) })) };
+  };
+  h('lock:face', async (frame) => {
+    const { owner, fake, faces: seen } = await ownerInFrame(frame);
     lockStreak = owner ? lockStreak + 1 : 0;
     if (lockStreak >= 2) { lock.unlock(); lockStreak = 0; }
-    return { unlocked: !lock.isLocked(), fake, faces: seen.map((f) => ({ box: f.box, known: Boolean(f.person?.owner) })) };
+    return { unlocked: !lock.isLocked(), fake, faces: seen };
   });
+  // ---- Kids mode ----
+  h('kids:status', () => kidsStatus());
+  // Turning it on or off always takes the PIN (or the parent zone, already open).
+  h('kids:enable', ({ on, pin } = {}) => {
+    if (!parentOpen() && !lock.checkPin(pin)) throw new Error(lock.hasPin() ? 'Wrong PIN.' : 'Set a PIN first (Settings → People → Face lock).');
+    return setKidsMode(on);
+  });
+  h('kids:parentPin', (pin) => (lock.checkPin(pin) ? openParentZone() : { ...kidsStatus(), wrong: true }));
+  h('kids:parentFace', async (frame) => {
+    const { owner, fake, faces: seen } = await ownerInFrame(frame);
+    parentStreak = owner ? parentStreak + 1 : 0;
+    if (parentStreak >= 2) openParentZone();
+    return { open: parentOpen(), fake, faces: seen };
+  });
+  h('kids:parentClose', () => { parentUntil = 0; return kidsStatus(); });
+  h('kids:save', (input) => {
+    const next = kids.cleanKids({ ...kidsSettings(), ...(input || {}) });
+    store.updateSettings({ kids: next });
+    send('kids:status', kidsStatus());
+    return kidsStatus();
+  });
+  h('kids:extend', (minutes) => {
+    kids.saveUsage(kids.extendToday(kids.readUsage(), Math.max(-240, Math.min(240, Number(minutes) || 0))));
+    send('kids:status', kidsStatus());
+    return kidsStatus();
+  });
+  h('kids:history', () => kids.historyView(store.listThreads({ kids: true }).map((t) => store.getThread(t.id))));
+  h('kids:clearMemory', () => { kids.kidsMemory.clear(); return []; });
+  h('kids:start', (activity) => {
+    if (!kidsOn) throw new Error('Kids mode is off');
+    const t = kids.newKidsThread(store.createThread, activity);
+    store.saveThread(t);
+    return { id: t.id, activity: t.activity };
+  });
+  h('kids:send', async ({ threadId, text, spoken = false } = {}) => {
+    const thread = typeof threadId === 'string' && store.getThread(threadId);
+    if (!thread?.kids) throw new Error('Chat not found');
+    const result = await runAgentTurn({ thread, text: String(text || '').slice(0, 2000), approve: async () => false, spoken: Boolean(spoken), intents: false });
+    return { ok: !result.error, error: result.error };
+  });
+  h('kids:stop', (threadId) => { if (store.getThread(threadId)?.kids) running.get(threadId)?.abort(); });
   h('lock:pin', (pin) => { if (lock.checkPin(pin)) lock.unlock(); return { unlocked: !lock.isLocked() }; });
   h('lock:setPin', (pin) => { lock.setPin(pin); return lock.lockStatus(); });
   h('lock:enable', (on) => {
@@ -1865,7 +1981,9 @@ function registerIpc() {
     if (systemPreferences.getMediaAccessStatus('camera') === 'granted') return true;
     return systemPreferences.askForMediaAccess('camera');
   }
-  h('settings:update', async (patch) => {
+  h('settings:update', async (input) => {
+    // Kids mode and its parent zone change only through kids:* (behind the PIN).
+    const { kidsMode: _k, kids: _kz, ...patch } = input || {};
     const before = store.getSettings();
     const next = store.updateSettings(patch);
     if ((patch.glass !== undefined && patch.glass !== before.glass) || (patch.theme && patch.theme !== before.theme)) applyGlass();
@@ -2501,6 +2619,9 @@ app.whenReady().then(async () => {
   });
   library.watchFolders(true); // new, changed and deleted files are picked up live
   lock.initLock(app.getPath('userData'));
+  kids.initKids(app.getPath('userData'));
+  kidsOn = Boolean(store.getSettings().kidsMode);
+  setInterval(kidsTick, KIDS_TICK_MS); // Kids mode's daily time limit
   skills.initSkills(path.join(APP_ROOT, 'src', 'skills'), app.getPath('userData'));
   persona.initPersona(app.getPath('userData'));
   setInterval(() => runHeartbeat().catch(() => {}), 60_000); // check-ins, when due

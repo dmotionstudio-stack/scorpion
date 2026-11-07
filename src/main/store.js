@@ -78,6 +78,8 @@ const DEFAULT_SETTINGS = {
   appUpdates: true, // Windows and macOS: look for new versions of Scorpion on GitHub by itself (app-updates.js)
   handsAlwaysOn: true, // hand gestures on (camera; off while minimized); on Windows the hand is the mouse everywhere
   wakeWord: false, // saying "Scorpion" starts listening while the orb is open
+  kidsMode: false, // Kids mode: the kids screen and a child's safe agent (kids.js); changed only behind the PIN
+  kids: { name: '', age: 10, dailyMinutes: 60 }, // its parent zone: the child's first name, age level (8–10), daily minutes (0 = no limit)
   settingsVersion: 0, // which of the steps below these settings have been through
 };
 
@@ -183,12 +185,14 @@ export function deleteThread(id) {
   fs.rmSync(paths.thread(id), { force: true });
 }
 
-export function listThreads() {
+// The grown-up's chats; with { kids: true }, the kids screen's chats instead.
+// Kept apart, so a child's chats never show in the sidebar, recall or dreams.
+export function listThreads({ kids = false } = {}) {
   const dir = path.join(dataDir, 'threads');
   return fs.readdirSync(dir)
     .filter((f) => f.endsWith('.json'))
     .map((f) => readJson(path.join(dir, f), null))
-    .filter(Boolean)
+    .filter((t) => t && Boolean(t.kids) === kids)
     .map(({ id, title, updatedAt }) => ({ id, title, updatedAt }))
     .sort((a, b) => b.updatedAt - a.updatedAt);
 }

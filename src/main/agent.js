@@ -7,7 +7,8 @@ import { TOOLS, resolveInside, FolderAccessNeeded, isProtectedPath } from './too
 import { listAgents, findAgentByName, agentAllows } from './agents.js';
 import { languageOf } from './voice.js';
 import { hasSkills, skillsPromptBlock } from './skills.js';
-import { soulPromptBlock } from './persona.js';
+import { soulPromptBlock, kidsPromptBlock } from './persona.js';
+import { kidsToolAllowed, kidsTool } from './kids.js';
 
 // Tools that work without a workspace folder.
 const NO_WORKSPACE_TOOLS = new Set(['calculator', 'run_code', 'update_plan', 'use_skill', 'save_skill']);
@@ -127,7 +128,17 @@ const TEAM_RULES = 'ask_agent hands a self-contained subtask to a specialist (in
 // Spoken turns (microphone, conversation, Interact): answer the way a person talks.
 const SPOKEN_RULES = 'SPOKEN CONVERSATION: the user is talking to you out loud and hears your reply as speech. Answer like a person in conversation: one to three short sentences, plain words, no lists, headings, tables, code or links. Get straight to the point; if more detail would help, offer it in one short question.';
 
-export function buildSystemPrompt(settings, { docNames, memoryBlock = '', agent = null, isHelper = false, canAskForFolders = false, spoken = false, speaker = null, mood = null }) {
+export function buildSystemPrompt(settings, { docNames, memoryBlock = '', agent = null, isHelper = false, canAskForFolders = false, spoken = false, speaker = null, mood = null, activity = 'ask' }) {
+  // Kids mode: Scorpy's own prompt, and nothing of the grown-up's.
+  if (settings.kidsMode) {
+    const lang = languageOf(settings.voiceLanguage);
+    return [
+      kidsPromptBlock({ name: settings.kids?.name, age: settings.kids?.age, activity, spoken }),
+      `Today is ${new Date().toDateString()}.`,
+      lang.id !== 'en' ? `Always reply in ${lang.name}, unless the child writes in another language.` : '',
+      memoryBlock,
+    ].filter(Boolean).join('\n\n');
+  }
   const windowsTools = (process.platform === 'win32' || process.platform === 'linux') && (!agent || agentAllows(agent, 'open_app'));
   const intro = agent?.instructions?.trim()
     ? `${agent.instructions.trim()}\nYou run fully offline on the user's own computer as part of Scorpion. Use Markdown, and fenced code blocks for code.`
@@ -290,8 +301,13 @@ export function buildFunctions(ctx) {
   const lastCodeBlock = () => freshBlock()?.code ?? null;
   const lastCodeLang = () => freshBlock()?.lang ?? '';
   // Built-in tools plus any from outside (MCP servers, the agent browser).
-  const table = { ...TOOLS, ...(ctx.extraTools || {}) };
+  // Kids mode: only the few tools in kids.js, never MCP or browser tools.
+  const kids = Boolean(settings.kidsMode);
+  const table = kids
+    ? Object.fromEntries(Object.entries(TOOLS).filter(([name]) => kidsToolAllowed(name)).map(([name, tool]) => [name, kidsTool(name, tool)]))
+    : { ...TOOLS, ...(ctx.extraTools || {}) };
   const available = Object.entries(table).filter(([name, tool]) => {
+    if (kids && !kidsToolAllowed(name)) return false;
     if (agent && !agentAllows(agent, name)) return false;
     if (tool.access === 'web') return Boolean(settings.online); // works in every mode, only when online
     if (tool.requires === 'faces' && !ctx.facesReady) return false;
@@ -421,7 +437,7 @@ export function buildFunctions(ctx) {
 
   // Delegation: run a specialist on its own context sequence, then hand its
   // answer back as this tool's result. Helpers can't delegate further.
-  if (!isHelper && runHelper && modeOf(settings) !== 'chat' && (!agent || agentAllows(agent, 'ask_agent'))) {
+  if (!kids && !isHelper && runHelper && modeOf(settings) !== 'chat' && (!agent || agentAllows(agent, 'ask_agent'))) {
     const helpers = listAgents().filter((a) => a.id !== (agent?.id || 'scorpion') && a.id !== 'scorpion');
     if (helpers.length) {
       functions.ask_agent = defineChatSessionFunction({
