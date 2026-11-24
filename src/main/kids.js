@@ -72,7 +72,7 @@ const BLOCKED = new Set([
   'gestures:install', 'gestures:uninstall', 'desktop:addBackgrounds', 'desktop:setBackground', 'desktop:removeBackground', 'desktop:pickWallpaper',
 ]);
 // Grown-up calls of Kids mode itself (the rest of kids:* is the child's screen).
-const PARENT_CHANNELS = new Set(['kids:save', 'kids:extend', 'kids:history', 'kids:clearMemory', 'kids:installPictures', 'kids:uninstallPictures', 'kids:pictureHistory']);
+const PARENT_CHANNELS = new Set(['kids:save', 'kids:extend', 'kids:history', 'kids:clearMemory', 'kids:installPictures', 'kids:uninstallPictures', 'kids:pictureHistory', 'kids:progress']);
 export function kidsChannelBlocked(channel) {
   const c = String(channel || '');
   return BLOCKED.has(c) || PARENT_CHANNELS.has(c) || BLOCKED_PREFIXES.some((p) => c.startsWith(p));

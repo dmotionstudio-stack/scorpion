@@ -24,6 +24,7 @@ import * as skills from './skills.js';
 import * as persona from './persona.js';
 import * as kids from './kids.js';
 import * as pictures from './pictures.js';
+import * as practice from './practice.js';
 import { pictureRequestOk } from './picture-core.js';
 import * as mediaModels from './media-models.js';
 import { summarizeIfLong, dream, dreamDue, dreamState } from './consolidate.js';
@@ -1934,6 +1935,46 @@ function registerIpc() {
     const entry = kids.kidsPictures.save(made.png, { prompt, seed: made.seed });
     return { ok: true, id: entry.id, seed: made.seed, ms: made.ms, url: `data:image/png;base64,${made.png.toString('base64')}` };
   });
+  // Maths and Spelling practice (practice.js): questions and answers are
+  // made and checked here; the screen only sees the question.
+  const practiceOpen = (skill) => {
+    if (!kidsOn) throw new Error('Kids mode is off');
+    if (!practice.SKILLS.includes(skill)) throw new Error('Unknown skill');
+    if (kids.timeUp(kidsSettings().dailyMinutes, kids.readUsage())) return false;
+    return true;
+  };
+  const practicePending = {}; // skill -> { question, tries }
+  const practiceView = (skill, state) => {
+    const { question: q } = practicePending[skill];
+    return {
+      ok: true, skill, level: state.level, maxLevel: practice.MAX_LEVEL[skill], stars: state.stars, streak: state.streak, tries: state.tries,
+      question: { prompt: q.prompt, clue: q.clue || null, length: q.length || null, topic: q.topic, speak: skill === 'spelling' ? `${q.word}. ${q.prompt.replace('___', q.word)}` : null },
+    };
+  };
+  h('kids:practiceNext', (skill) => {
+    if (!practiceOpen(skill)) return { ok: false, reason: 'time' };
+    const all = practice.readProgress();
+    const state = practice.skillState(all, skill, kidsSettings().age);
+    practicePending[skill] = { question: practice.newQuestion(skill, state), tries: 0 };
+    return practiceView(skill, state);
+  });
+  h('kids:practiceHint', (skill) => {
+    if (!practiceOpen(skill) || !practicePending[skill]) return { ok: false };
+    return { ok: true, hint: practicePending[skill].question.hint };
+  });
+  h('kids:practiceAnswer', ({ skill, text } = {}) => {
+    if (!practiceOpen(skill) || !practicePending[skill]) return { ok: false, reason: 'time' };
+    const all = practice.readProgress();
+    const state = practice.skillState(all, skill, kidsSettings().age);
+    const pending = practicePending[skill];
+    const { state: next, result } = practice.markAnswer(state, pending, String(text ?? '').slice(0, 60));
+    if (result.retry) { pending.tries++; return { ok: true, ...result }; }
+    all[skill] = next;
+    practice.saveProgress(all);
+    delete practicePending[skill];
+    return { ok: true, maxLevel: practice.MAX_LEVEL[skill], ...result };
+  });
+  h('kids:progress', () => practice.summarize(practice.readProgress()));
   h('kids:picturesStatus', () => picturesView());
   h('kids:installPictures', async () => {
     const report = () => send('kids:picturesProgress', picturesView());
@@ -2658,6 +2699,7 @@ app.whenReady().then(async () => {
   lock.initLock(app.getPath('userData'));
   kids.initKids(app.getPath('userData'));
   pictures.initPictures(store.paths.models);
+  practice.initPractice(app.getPath('userData'));
   kidsOn = Boolean(store.getSettings().kidsMode);
   setInterval(kidsTick, KIDS_TICK_MS); // Kids mode's daily time limit
   skills.initSkills(path.join(APP_ROOT, 'src', 'skills'), app.getPath('userData'));

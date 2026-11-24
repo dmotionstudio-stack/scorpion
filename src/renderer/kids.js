@@ -16,6 +16,8 @@ const TILES = [
   { id: 'homework', label: 'Homework', icon: '📚', color: 'leaf', hello: 'Homework time! Tell me the question, and we\'ll figure it out together.' },
   { id: 'stories', label: 'Stories', icon: '📖', color: 'sun', hello: 'Let\'s make up a story together! Who should it be about?' },
   { id: 'quiz', label: 'Quiz', icon: '⭐', color: 'berry', hello: 'Quiz time! Pick a topic and I\'ll ask you three questions.' },
+  { id: 'maths', label: 'Maths', icon: '➗', color: 'teal', hello: "Maths time! I'll ask, you think. A mistake is just a step on the way." },
+  { id: 'spelling', label: 'Spelling', icon: '🔤', color: 'coral', hello: "Spelling time! I'll say a word. Type it, and I'll help if it's tricky." },
   { id: 'pictures', label: 'Pictures', icon: '🎨', color: 'grape', hello: 'Let\'s make a picture! Tell me what to paint.' },
 ];
 const CHIPS = {
@@ -23,9 +25,12 @@ const CHIPS = {
   homework: ['Help me with fractions', 'Check my spelling', 'How do I start my essay?', 'What is a noun?'],
   stories: ['A dragon who is scared of the dark', 'A space adventure', 'A talking cat detective', 'You choose!'],
   quiz: ['Animals', 'Space', 'Maths', 'Dinosaurs'],
+  maths: [{ label: '💡 Hint', action: 'hint' }, { label: '⏭️ Another one', action: 'next' }],
+  spelling: [{ label: '🔊 Say it again', action: 'again' }, { label: '💡 Hint', action: 'hint' }, { label: '⏭️ Another word', action: 'next' }],
   pictures: ['A cat astronaut on the moon', 'A dragon having a picnic', 'An underwater castle', 'A robot dog in the park'],
 };
 
+const PRACTICE = ['maths', 'spelling'];
 const SCORPY = `<svg viewBox="0 0 120 120" aria-hidden="true">
   <defs><radialGradient id="scorpy-g" cx="38%" cy="32%" r="75%"><stop offset="0" stop-color="#ffe9a8"/><stop offset=".55" stop-color="#ffb347"/><stop offset="1" stop-color="#ff7a59"/></radialGradient></defs>
   <circle class="scorpy-glow" cx="60" cy="60" r="56"/>
@@ -110,6 +115,8 @@ export async function startKids({ api, errText }) {
         <ul class="kids-rules">
           <li>✅ Internet search: off</li><li>✅ Files and terminal: hidden</li><li>✅ Cloud models and connections: off</li><li>✅ Remembers only a first name and interests</li>
         </ul>
+        <h3>Learning</h3>
+        <div class="kids-progress" id="kp-progress"></div>
         <h3>Pictures</h3>
         <div class="kids-row spread"><span id="kp-pic-status" class="kids-muted"></span><span class="kids-row"><button class="kids-small" type="button" id="kp-pic-install">Install</button><button class="kids-small" type="button" id="kp-pic-remove">Remove</button></span></div>
         <div class="kids-gallery" id="kp-gallery"></div>
@@ -133,7 +140,7 @@ export async function startKids({ api, errText }) {
     if (K.timeUp) { speaker.stop(); if (recorder.active) recorder.stop(); }
   }
   function renderChips() {
-    $('#kids-chips').innerHTML = CHIPS[activity].map((c) => `<button type="button" class="kids-chip">${esc(c)}</button>`).join('');
+    $('#kids-chips').innerHTML = CHIPS[activity].map((c) => (typeof c === 'string' ? `<button type="button" class="kids-chip">${esc(c)}</button>` : `<button type="button" class="kids-chip" data-action="${c.action}">${esc(c.label)}</button>`)).join('');
     for (const b of root.querySelectorAll('.kids-tile')) b.classList.toggle('on', b.dataset.activity === activity);
   }
   const setFace = (state) => { $('#scorpy').dataset.state = state; };
@@ -163,12 +170,14 @@ export async function startKids({ api, errText }) {
       bubble('from-scorpy', hello);
       if (speakOn && K.voice) speaker.say(hello);
     }
+    if (PRACTICE.includes(id)) nextQuestion();
   }
 
   async function send(text, { spoken = false } = {}) {
     text = String(text || '').trim();
     if (!text || busy || K.timeUp) return;
     if (activity === 'pictures') { paint(text); return; }
+    if (PRACTICE.includes(activity)) { answer(text); return; }
     if (!K.model) { bubble('from-scorpy', 'I need a grown-up to set me up first (a model in Scorpion\'s Settings).'); return; }
     if (!threadId) {
       try { threadId = (await api.kidsStart(activity)).id; } catch (err) { bubble('from-scorpy', errText(err)); return; }
@@ -271,6 +280,7 @@ export async function startKids({ api, errText }) {
     renderParentTime();
     renderPictures();
     renderGallery();
+    renderProgress();
     renderHistory(await api.kidsHistory().catch(() => []));
   }
   function renderParentTime() {
@@ -304,7 +314,12 @@ export async function startKids({ api, errText }) {
 
   // ---- wiring ----
   root.querySelector('.kids-tiles').onclick = (e) => { const b = e.target.closest('[data-activity]'); if (b) choose(b.dataset.activity); };
-  $('#kids-chips').onclick = (e) => { const b = e.target.closest('.kids-chip'); if (b) send(b.textContent); };
+  $('#kids-chips').onclick = (e) => {
+    const b = e.target.closest('.kids-chip');
+    if (!b) return;
+    const action = b.dataset.action;
+    if (action) practiceAction(action); else send(b.textContent);
+  };
   $('#kids-composer').onsubmit = (e) => { e.preventDefault(); send($('#kids-input').value); };
   $('#kids-mic').onclick = listen;
   $('#kids-speak').onclick = () => {
@@ -315,6 +330,63 @@ export async function startKids({ api, errText }) {
   };
   $('#kids-grownups').onclick = openGate;
   root.querySelector('[data-grownups]').onclick = openGate;
+  // ---- maths and spelling: questions and answers live in the main process (practice.js) ----
+  let question = null; // what's on screen: { skill, card }
+  const stars = (r) => `⭐ ${r.stars}  ·  Level ${r.level} of ${r.maxLevel}`;
+  async function nextQuestion() {
+    const skill = activity;
+    let r;
+    try { r = await api.kidsPracticeNext(skill); } catch (err) { bubble('from-scorpy', errText(err)); return; }
+    if (!r.ok) { bubble('from-scorpy', "Time's up for today!"); return; }
+    const card = document.createElement('div');
+    card.className = 'kids-question';
+    const q = r.question;
+    card.innerHTML = `<div class="kids-level">${esc(stars(r))}</div>
+      <div class="kids-q">${skill === 'spelling' ? `<span class="kids-clue">${esc(q.clue)}</span>${esc(q.prompt).replace('___', `<span class="kids-gap">${'_ '.repeat(q.length).trim()}</span>`)}` : esc(q.prompt)}</div>`;
+    $('#kids-chat').append(card);
+    card.scrollIntoView({ block: 'end', behavior: 'smooth' });
+    question = { skill, card, speak: q.speak };
+    if (skill === 'spelling' && speakOn && K.voice) speaker.say(q.speak);
+    $('#kids-input').placeholder = skill === 'maths' ? 'Type your answer' : 'Type the word';
+    $('#kids-input').focus();
+  }
+  async function answer(text) {
+    if (!question || question.skill !== activity) { await nextQuestion(); return; }
+    bubble('from-kid', text);
+    $('#kids-input').value = '';
+    let r;
+    try { r = await api.kidsPracticeAnswer({ skill: activity, text }); } catch (err) { bubble('from-scorpy', errText(err)); return; }
+    if (!r.ok) { bubble('from-scorpy', "Time's up for today!"); return; }
+    let say;
+    if (r.correct) {
+      say = r.leveledUp ? `Yes! And you moved up to level ${r.level}! 🎉` : r.note || pick(['Yes! Well done! ⭐', "That's right! Great thinking!", 'You got it! ⭐']);
+      bubble('from-scorpy', say);
+      question.card.querySelector('.kids-level').textContent = stars(r);
+      question = null;
+      setFace('talking');
+      setTimeout(() => { setFace('idle'); if (!K.timeUp) nextQuestion(); }, 1400);
+    } else if (r.retry) {
+      say = `${/^(Nearly|So close|Close|You have all)/.test(r.hint) ? '' : 'Not quite. '}${r.hint} Have another go!`;
+      bubble('from-scorpy', say);
+    } else {
+      say = `That one was tricky. The answer is ${r.reveal}. ${r.why}${r.levelDown ? " Let's try some easier ones for a bit." : ' Mistakes help us learn!'}`;
+      bubble('from-scorpy', say);
+      question = null;
+      setTimeout(() => { if (!K.timeUp) nextQuestion(); }, 2600);
+    }
+    if (speakOn && K.voice) speaker.say(say);
+  }
+  async function practiceAction(action) {
+    if (action === 'next') { question = null; await nextQuestion(); return; }
+    if (!question) return;
+    if (action === 'again') { if (K.voice) speaker.say(question.speak); return; }
+    if (action === 'hint') {
+      const r = await api.kidsPracticeHint(activity).catch(() => ({ ok: false }));
+      if (r.ok) { bubble('from-scorpy', `💡 ${r.hint}`); if (speakOn && K.voice) speaker.say(r.hint); }
+    }
+  }
+  const pick = (list) => list[Math.floor(Math.random() * list.length)];
+
   // ---- pictures: Scorpy paints what the child describes (pictures.js) ----
   const PICTURE_SAYS = {
     word: 'Hmm, let\'s paint something else! How about an animal, a place, or a friendly monster?',
@@ -386,6 +458,13 @@ export async function startKids({ api, errText }) {
         : `Not installed. A one-time download of ${gb(p.bytes)}; pictures are made and checked on this computer.`;
     $('#kp-pic-install').hidden = p.ready || p.installing;
     $('#kp-pic-remove').hidden = !p.installed || p.installing;
+  }
+  async function renderProgress() {
+    const p = await api.kidsProgress().catch(() => ({}));
+    const row = (name, s) => (s
+      ? `<div><b>${name}</b>: level ${s.level} of ${s.maxLevel}, ${s.stars} star${s.stars === 1 ? '' : 's'}, ${s.accuracy ?? 0}% right first or second try${s.struggles.length ? `. Needs practice: ${s.struggles.map((t) => esc(t.topic)).join(', ')}` : ''}</div>`
+      : `<div><b>${name}</b>: not started</div>`);
+    $('#kp-progress').innerHTML = row('Maths', p.maths) + row('Spelling', p.spelling);
   }
   async function renderGallery() {
     const list = await api.kidsPictureHistory().catch(() => []);

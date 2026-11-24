@@ -518,7 +518,20 @@ read aloud. It works offline.
    time, give 15 more minutes today, read the child's chats, clear what Scorpy
    remembers, or **Turn off Kids mode**. It closes by itself after 15 minutes.
 
-**Pictures** (the fifth tile): the child says or types what to paint and Scorpy
+**Maths** and **Spelling** are practice tiles. The questions are made, and the
+answers checked, by code (`src/main/practice.js`), never by the model, so a
+right answer is never marked wrong. Maths has eight levels: adding and taking
+away to 20, then to 100, times tables, division and missing numbers, fractions
+of a number, word problems, and bigger sums. Spelling has four levels of
+curated words, each said aloud with a clue and a sentence with a gap. The
+level follows the child (three right in a row and four of the last five moves
+up; a rough patch moves down), starting from the age set in Grown-ups. Nothing
+is timed: trying is rewarded, not speed. A wrong answer gets a hint that names
+the mistake ("that's what you get by adding"), one retry, then the answer and
+why. Grown-ups shows each skill's level, stars, how often the child was right,
+and the topics that need practice.
+
+**Pictures** (the last tile): the child says or types what to paint and Scorpy
 paints it on this computer, with **Make another** (the same idea, a new
 picture) and **Change it**. A grown-up installs it once in Grown-ups →
 Pictures (~4.1 GB, plus the Library's 160 MB CLIP model if it isn't there).

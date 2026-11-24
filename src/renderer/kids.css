@@ -59,7 +59,17 @@
 @keyframes scorpy-talk { to { transform: scaleY(1.6); } }
 @keyframes scorpy-pulse { 50% { transform: scale(1.08); opacity: .5; } }
 
-.kids-tiles { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; }
+.kids-tiles { display: grid; grid-template-columns: repeat(7, 1fr); gap: 12px; }
+.kids-tile.teal { background: #14b8a6; }
+.kids-tile.coral { background: #ff7a59; }
+
+/* Maths and Spelling: the question card, then Scorpy's replies below it. */
+.kids-question { align-self: flex-start; width: min(560px, 90%); padding: 16px 20px; border-radius: 24px; background: var(--k-card); border: 3px solid var(--k-sun); display: grid; gap: 8px; }
+.kids-level { font-size: 14px; font-weight: 700; color: var(--k-muted); }
+.kids-q { font-size: clamp(26px, 3.6vw, 40px); font-weight: 800; line-height: 1.25; }
+.kids-clue { display: block; font-size: 16px; font-weight: 600; color: var(--k-muted); margin-bottom: 4px; }
+.kids-gap { letter-spacing: .18em; color: var(--k-violet); }
+.kids-progress { display: grid; gap: 4px; font-size: 15px; }
 .kids-tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 108px; padding: 12px;
   border-radius: 26px; color: #fff !important; font-size: 21px; font-weight: 700; box-shadow: 0 6px 0 rgba(0, 0, 0, .12); transition: transform .12s, box-shadow .12s; }
 .kids-tile-icon { font-size: 40px; line-height: 1; }
@@ -131,6 +141,7 @@
   .kids { font-size: 16px; gap: 10px; }
   .kids-tiles { grid-template-columns: repeat(2, 1fr); }
   .kids-tile { min-height: 80px; flex-direction: row; }
+  .kids-tiles { grid-template-columns: repeat(2, 1fr); }
   .kids-grid, .kids-rules { grid-template-columns: 1fr; }
   .kids-mic { width: 68px; height: 68px; font-size: 30px; }
 }
