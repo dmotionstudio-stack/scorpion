@@ -31,7 +31,7 @@ test('32-bit Wine is added by a one-time service after dpkg is done, and never b
   assert.match(s, /wine32:i386/);
   assert.match(s, /DPkg::Lock::Timeout/); // waits for the update that started it
   assert.match(s, /wine32-done/); // runs once
-  for (const f of ['postinst', 'enable-wine32', 'build-base-deb.sh']) assert.ok(!fs.readFileSync(path.join(root, 'os/base', f), 'utf8').includes('\r'), f);
+  assert.match(read('.gitattributes'), /os\/base\/\* text eol=lf/); // Linux scripts keep Unix line endings on every checkout
 });
 
 test('both workflows make the scorpion package depend on it and build it next to it; the image installs both', () => {

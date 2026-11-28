@@ -1,2 +1,7 @@
 # Vendored third-party files stay byte-for-byte as published.
 src/vendor/** -text
+
+# Scripts that run on Linux keep Unix line endings on every checkout.
+os/**/*.sh text eol=lf
+os/base/* text eol=lf
+os/rootfs/usr/bin/* text eol=lf

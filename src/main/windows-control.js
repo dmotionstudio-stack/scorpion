@@ -188,6 +188,15 @@ export async function listWindows({ kept = false } = {}) {
   }).filter((w) => w.title && !/^(Program Manager|Windows Input Experience)$/.test(w.title));
 }
 
+// Where the open windows are on the screen (physical pixels), without minimized ones: for the orb that keeps to the free space.
+// null when the helper isn't there (no PowerShell fallback: it is asked every second).
+export async function windowRects() {
+  if (!helper.helperUsable()) return null;
+  try {
+    return helper.rows(await helper.call('rects')).map(([hwnd, pid, l, t, r, b, zoomed]) => ({ hwnd, pid: Number(pid), x: Number(l), y: Number(t), width: Number(r) - Number(l), height: Number(b) - Number(t), maximized: zoomed === '1' }));
+  } catch { return null; }
+}
+
 async function findWindow(target) {
   const wins = await listWindows();
   const { best, others } = matchByName(target, wins, (w) => `${w.title} ${w.process}`);

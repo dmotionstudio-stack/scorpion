@@ -49,6 +49,7 @@ import winctl from './system.js';
 import { createUpdates } from './updates.js';
 import { createAppUpdates } from './app-updates.js';
 import { createDictation } from './dictation.js';
+import { createOrbPet } from './orb-pet.js';
 import { listFolder } from './files-list.js';
 import { scanForModels, commonFolders, wholeComputerRoots, isGguf } from './model-scan.js';
 import * as appFrame from './orb-frame.js';
@@ -1852,6 +1853,7 @@ function noteWindows(list) {
 // Type what I say (Windows, dictation.js): Win+Alt+T (or Ctrl+Alt+T) starts
 // or stops it; the page listens and transcribes, the helper types.
 let dictation = null;
+let orbPet = null; // the orb floating over open apps while Scorpion is the Windows desktop (orb-pet.js)
 let dictationKey = null;
 function registerDictationKey() {
   if (dictationKey) { globalShortcut.unregister(dictationKey); dictationKey = null; }
@@ -2557,6 +2559,8 @@ function registerIpc() {
   h('music:url', (file) => { const p = path.resolve(String(file || '')); return musicAllowed.has(p) && fs.existsSync(p) ? mediaUrl(p) : null; });
   h('music:report', (s) => { musicLast = s && typeof s === 'object' ? s : null; return true; });
   h('preview:bounds', (rect = {}) => { preview().setBounds(rect); return true; });
+  h('pet:report', (s) => orbPet?.report(s && typeof s === 'object' ? s : {}) ?? false);
+  h('pet:click', () => { orbPet?.clicked(); return true; });
   h('preview:go', ({ url } = {}) => showPreview(url, { web: true }));
   h('preview:nav', ({ action } = {}) => preview().nav(action));
   h('preview:state', () => preview().state());
@@ -3081,7 +3085,9 @@ app.whenReady().then(async () => {
   loadMainMods().catch((err) => console.error('[mods]', err.message));
   // A start counts as healthy once it has run for a while without the screens crashing (or the person quit normally after a moment).
   setTimeout(() => { if (!modsUnhealthy) mods.markHealthy(); }, 25_000);
-  if (asDesktop) await desktop.startShell('shell').catch((err) => { console.error(err); return winctl.startExplorer(); });
+  orbPet = createOrbPet({ BrowserWindow, screen, preload: path.join(__dirname, '..', 'preload.cjs'), windowRects: winctl.windowRects, enabled: () => store.getSettings().orbPet !== false,
+    onClick: () => { if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } } });
+  if (asDesktop) await desktop.startShell('shell').then(() => orbPet.start()).catch((err) => { console.error(err); return winctl.startExplorer(); });
   else if (process.platform === 'win32' && store.getSettings().taskbarAlwaysOn !== false) desktop.startShell('bar').then(() => { desktop.raiseTaskbar(); sendTaskbarInset(); }).catch((err) => console.error(err));
   scheduler.startScheduler(runScheduled);
   // Accessibility from last time: Scorpion's zoom everywhere; on Scorpion OS
@@ -3143,7 +3149,7 @@ app.on('second-instance', (e, argv) => {
   if (argv.includes('--orb')) { if (navReady) send('nav:view', { view: 'orb', search: true }); else pendingNav = { view: 'orb', search: true }; }
 });
 app.on('window-all-closed', () => { if (process.platform !== 'darwin' && !keepsRunning() && !desktop.shellMode()) app.quit(); });
-app.on('will-quit', () => { rc?.stop().catch(() => {}); siteServer.stopAll().catch(() => {}); stopKeyWatch(); globalShortcut.unregisterAll(); winHelper.stopHelper(); });
+app.on('will-quit', () => { orbPet?.stop(); rc?.stop().catch(() => {}); siteServer.stopAll().catch(() => {}); stopKeyWatch(); globalShortcut.unregisterAll(); winHelper.stopHelper(); });
 app.on('before-quit', (e) => {
   if (!modsUnhealthy && process.uptime() > 8) mods?.markHealthy();
   // Leaving the desktop: put the screen area back (and the Windows desktop,

@@ -1571,6 +1571,22 @@ function tickInteract() {
   }
   const level = state === 'speaking' ? speaker.level() : state === 'listening' ? Math.min(1, (V.micLevel || 0) * 8) : 0;
   IX.orb?.setLevel(level);
+  petSync(state, level);
+}
+
+// The orb that floats over open apps on the desktop (orb-pet.js, its own window) copies what this orb does. Not while apps sit inside
+// the orb's own tiles: the orb is on the screen then.
+let petSent = '';
+let petAt = 0;
+function petSync(state, level) {
+  const on = Boolean(IX.open && orbSys?.desktop && !orbSys?.framed && S.settings.orbPet !== false);
+  const look = S.settings.orbLook === 'humanoid' ? 'humanoid' : 'classic';
+  const key = `${on}|${state}|${look}`;
+  const now = performance.now();
+  if (key === petSent && (!on || now - petAt < 80)) return; // the level, a dozen times a second
+  if (!on && !petSent.startsWith('true')) { petSent = key; return; }
+  petSent = key; petAt = now;
+  api.petReport?.({ on, state, level, look, accent: on ? accentColor() : undefined, lines: S.settings.orbLines, style: S.settings.orbStyle, glow: S.settings.orbGlow }).catch?.(() => {});
 }
 
 function renderInteract() {
@@ -1598,6 +1614,7 @@ function renderOrbControls() {
   set('#orb-hands', G.on);
   set('#orb-wake', S.settings.wakeWord);
   set('#orb-camview', S.settings.trackingShown !== false);
+  set('#orb-pet', S.settings.orbPet !== false);
 }
 
 // Hand tracking (gestures.js): on Windows, gestures on means the hand is the
@@ -1798,6 +1815,7 @@ function wireInteract() {
   // The orb's own settings live in Settings → General → Orb.
   for (const [id, key] of [['#orb-captions', 'orbCaptions'], ['#orb-title', 'orbTitle'], ['#orb-tiles', 'orbTiles'], ['#orb-thinking', 'orbThinking']]) $(id).onchange = async (e) => { await setSetting({ [key]: e.target.value }); orbSys?.refreshShortcuts(); };
   $('#orb-hands').onchange = (e) => toggleHands(e.target.checked);
+  $('#orb-pet').onchange = (e) => setSetting({ orbPet: e.target.checked });
   $('#orb-camview').onchange = async (e) => { await setSetting({ trackingShown: e.target.checked }); applyTrackingView(); };
   const viewControl = (what) => () => { if (IX.orb) IX.orb[what]?.(); else toast('Open the orb first: the view applies to the orb on its screen.'); };
   $('#orb-zoom-in').onclick = viewControl('zoomIn');

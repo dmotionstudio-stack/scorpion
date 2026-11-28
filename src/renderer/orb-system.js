@@ -919,6 +919,7 @@ export function initOrbSystem(ctx) {
     get paused() { return Boolean(O.handsPaused); },
     get wakeListening() { return O.wakeListening; },
     get desktop() { return O.desktop; },
+    get framed() { return Boolean(O.framed); },
     get away() { return O.away; },
   };
 }

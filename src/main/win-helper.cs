@@ -78,6 +78,26 @@ public static class ScorpionHelper {
     return string.Join("\x1e", rows.ToArray());
   }
 
+  // Where the open windows are, for the orb that keeps to the free space (orb-pet.js): the visible windows that are not minimized, as
+  // the taskbar would list them. hwnd, pid, left, top, right, bottom (screen pixels, the visible frame), maximized.
+  [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr h);
+  [StructLayout(LayoutKind.Sequential)] struct FRAME { public int left, top, right, bottom; }
+  [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int a, out FRAME v, int s);
+  static string Rects() {
+    var rows = new List<string>();
+    EnumWindows(delegate (IntPtr h, IntPtr l) {
+      if (!IsWindowVisible(h) || IsIconic(h) || GetWindow(h, 4) != IntPtr.Zero) return true;
+      if ((GetWindowLong(h, -20) & 0x80) != 0) return true;
+      int cloaked; if (DwmGetWindowAttribute(h, 14, out cloaked, 4) == 0 && cloaked != 0) return true;
+      var sb = new StringBuilder(8); if (GetWindowText(h, sb, 8) == 0) return true;
+      FRAME f; if (DwmGetWindowAttribute(h, 9, out f, 16) != 0) return true;
+      uint pid; GetWindowThreadProcessId(h, out pid);
+      rows.Add(string.Join("", new string[] { h.ToInt64().ToString(), pid.ToString(), f.left.ToString(), f.top.ToString(), f.right.ToString(), f.bottom.ToString(), IsZoomed(h) ? "1" : "0" }));
+      return true;
+    }, IntPtr.Zero);
+    return string.Join("", rows.ToArray());
+  }
+
   static void Focus(IntPtr h) {
     if (IsIconic(h)) ShowWindowAsync(h, 9);
     keybd_event(0x12, 0, 0, UIntPtr.Zero); keybd_event(0x12, 0, 2, UIntPtr.Zero); // a tap of Alt lets Windows hand over the foreground
@@ -206,6 +226,7 @@ public static class ScorpionHelper {
     switch (p[1]) {
       case "ping": return "pong";
       case "windows": return Windows();
+      case "rects": return Rects();
       case "focus": Focus(Hwnd(p[2])); return "";
       case "minimize": ShowWindowAsync(Hwnd(p[2]), 6); return "";
       case "maximize": ShowWindowAsync(Hwnd(p[2]), 3); return "";
