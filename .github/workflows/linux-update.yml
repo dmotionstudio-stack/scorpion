@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['package.json', 'os/apt/**', 'os/rootfs/etc/apt/**', '.github/workflows/linux-update.yml']
+    paths: ['package.json', 'os/apt/**', 'os/base/**', 'os/rootfs/usr/bin/scorpion-windows', 'os/rootfs/etc/apt/**', '.github/workflows/linux-update.yml']
 
 jobs:
   linux-app:
@@ -57,11 +57,14 @@ jobs:
           v="$(node -p "require('./package.json').version")-$(date -u +%Y%m%d%H%M%S)"
           sudo dpkg-deb -R "$deb" pkg
           sudo sed -i "s/^Version: .*/Version: $v/" pkg/DEBIAN/control
+          # Scorpion OS parts (Windows programs) come as their own package; depending on it brings it to installs from an older image.
+          if grep -q '^Depends:' pkg/DEBIAN/control; then sudo sed -i 's/^Depends: /Depends: scorpion-os-base, /' pkg/DEBIAN/control; else echo 'Depends: scorpion-os-base' | sudo tee -a pkg/DEBIAN/control >/dev/null; fi
           rm -f "$deb"
           sudo dpkg-deb -Zxz -b pkg "release/scorpion_${v}_amd64.deb"
           sudo rm -rf pkg
           sudo chown "$(id -u):$(id -g)" release/*.deb
-          dpkg-deb -f release/*.deb Package Version
+          bash os/base/build-base-deb.sh release
+          dpkg-deb -f release/scorpion_*.deb Package Version Depends
       - uses: actions/upload-artifact@v4
         with:
           name: scorpion-linux

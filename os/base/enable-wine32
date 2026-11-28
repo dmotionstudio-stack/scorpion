@@ -1,0 +1,15 @@
+#!/bin/sh
+# Adds 32-bit Wine (many Windows programs and installers are 32-bit). Safe to run again; a failure (no internet) is tried again at the
+# next boot of this service only if the marker is missing, so it never blocks anything.
+LOCK_WAIT="-o DPkg::Lock::Timeout=900"
+MARK=/var/lib/scorpion-os/wine32-done
+[ -e "$MARK" ] && exit 0
+dpkg -s wine32:i386 >/dev/null 2>&1 && { mkdir -p "$(dirname "$MARK")"; touch "$MARK"; exit 0; }
+export DEBIAN_FRONTEND=noninteractive
+dpkg --add-architecture i386 2>/dev/null || { sleep 60; dpkg --add-architecture i386; } || exit 0
+apt-get $LOCK_WAIT update || exit 0
+apt-get $LOCK_WAIT install -y wine32:i386 libwine:i386 || exit 0
+for p in libasound2-plugins:i386 libpulse0:i386 libvulkan1:i386 mesa-vulkan-drivers:i386 libgl1-mesa-dri:i386 libgnutls30:i386; do
+  apt-get $LOCK_WAIT install -y "$p" || true
+done
+mkdir -p "$(dirname "$MARK")"; touch "$MARK"

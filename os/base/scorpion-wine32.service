@@ -1,0 +1,9 @@
+[Unit]
+Description=Scorpion OS: 32-bit Windows program support (wine32)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/scorpion-os/enable-wine32
+TimeoutStartSec=1800

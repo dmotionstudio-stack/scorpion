@@ -138,9 +138,15 @@ in_chroot apt-get autoremove -y --purge
 in_chroot lswt --help >/dev/null 2>&1 || in_chroot test -x /usr/bin/lswt || die "lswt didn't build"
 
 log "4/7 Scorpion and the Scorpion OS files"
+# The scorpion package depends on scorpion-os-base (built next to it), so both are installed together.
 cp "$DEB" "$CHROOT/tmp/scorpion.deb"
-in_chroot "${APT_INSTALL[@]}" /tmp/scorpion.deb
-rm -f "$CHROOT/tmp/scorpion.deb"
+BASE_DEBS=()
+for b in "$(dirname "$DEB")"/scorpion-os-base_*_amd64.deb; do
+  [ -e "$b" ] || continue
+  cp "$b" "$CHROOT/tmp/scorpion-os-base.deb"; BASE_DEBS=(/tmp/scorpion-os-base.deb)
+done
+in_chroot "${APT_INSTALL[@]}" /tmp/scorpion.deb "${BASE_DEBS[@]}"
+rm -f "$CHROOT/tmp/scorpion.deb" "$CHROOT/tmp/scorpion-os-base.deb"
 # System files belong to root: the checkout's owner (the build user) would
 # make sudo ignore /etc/sudoers.d and leave files writable by user 1001.
 cp -a --no-preserve=ownership "$OS_DIR/rootfs/." "$CHROOT/"
