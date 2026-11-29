@@ -58,7 +58,7 @@ test('Linux buyers get the .deb and the AppImage', () => {
 
 test('Complete gets every installer, the model pack and Scorpion OS; Lifetime follows the newest version', () => {
   const complete = filesForOrder({ edition: 'complete', version: '0.1.5' });
-  assert.deepEqual(complete.files.map((f) => f.key), ['win', 'mac-arm', 'mac-intel', 'linux-deb', 'linux-appimage', 'models', 'os']);
+  assert.deepEqual(complete.files.map((f) => f.key), ['win', 'mac-arm', 'mac-intel', 'linux-deb', 'linux-appimage', 'models', 'os', 'os-lite']);
   assert.equal(filesForOrder({ edition: 'lifetime', version: '0.1.5' }).version, CURRENT_VERSION);
 });
 

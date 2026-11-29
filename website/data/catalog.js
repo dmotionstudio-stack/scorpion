@@ -56,6 +56,12 @@ export const EXTRA_FILES = {
     short: 'Scorpion OS',
     file: () => `scorpion-os-${OS_VERSION}-amd64.iso`,
   },
+  // The same system without the built-in model and voice: a much smaller download (Scorpion fetches the model from inside the app).
+  'os-lite': {
+    label: 'Scorpion OS Lite: a smaller download, models added from inside the app',
+    short: 'Scorpion OS Lite',
+    file: () => `scorpion-os-${OS_VERSION}-lite-amd64.iso`,
+  },
 };
 
 export const EDITIONS = [
@@ -83,7 +89,7 @@ export const EDITIONS = [
     featured: true,
     tagline: 'Every installer, Scorpion OS and the models, so it installs with no internet.',
     choosePlatform: false,
-    extras: ['models', 'os'],
+    extras: ['models', 'os', 'os-lite'],
     lifetime: false,
     features: [
       'Windows, Mac and Linux installers',
@@ -99,7 +105,7 @@ export const EDITIONS = [
     price: 9900,
     tagline: 'Every Scorpion release from now on, at no extra cost.',
     choosePlatform: false,
-    extras: ['models', 'os'],
+    extras: ['models', 'os', 'os-lite'],
     lifetime: true,
     features: [
       'Everything in Complete',

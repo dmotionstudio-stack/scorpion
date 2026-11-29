@@ -29,7 +29,7 @@ export async function GET(request) {
 
   // Files live at <DOWNLOAD_BASE_URL>/<version>/<file name>; the Scorpion OS image, which has a version of its own, at
   // <DOWNLOAD_BASE_URL>/os/<file name> (the release workflows copy them there).
-  const folder = key === 'os' ? 'os' : version;
+  const folder = key === 'os' || key === 'os-lite' ? 'os' : version;
   const target = `${base.replace(/\/+$/, '')}/${encodeURIComponent(folder)}/${encodeURIComponent(match.file)}`;
   return new Response(null, { status: 302, headers: { Location: target, 'Cache-Control': 'no-store' } });
 }
