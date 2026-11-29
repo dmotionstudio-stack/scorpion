@@ -113,6 +113,25 @@ export function filesForOrder(metadata = {}) {
   return { version, files };
 }
 
+// The delivery address the customer gave at checkout, as lines to print (name, street, city, country) and the phone
+// number for the courier. null when the order has no address (a download-only order).
+// `session` is a Stripe Checkout Session (older API versions have shipping_details, newer ones collected_information).
+export function shippingOf(session) {
+  const ship = session.shipping_details || session.collected_information?.shipping_details || null;
+  const a = ship?.address;
+  if (!a || (!a.line1 && !a.city)) return null;
+  let country = a.country || '';
+  try { country = new Intl.DisplayNames(['en'], { type: 'region' }).of(a.country) || country; } catch { /* keep the code */ }
+  const lines = [
+    ship.name,
+    a.line1,
+    a.line2,
+    [a.city, [a.state, a.postal_code].filter(Boolean).join(' ')].filter(Boolean).join(', '),
+    country,
+  ].filter(Boolean);
+  return { name: ship.name || session.customer_details?.name || '', lines, phone: session.customer_details?.phone || ship.phone || null };
+}
+
 // What a signed-in or just-paid customer sees of one paid order: what they bought and where to download it.
 // `session` is a Stripe Checkout Session.
 export function orderView(session, id = session.id) {
@@ -121,6 +140,7 @@ export function orderView(session, id = session.id) {
   const stick = findStick(meta.usb);
   const { version, files } = filesForOrder(meta);
   const shipping = session.shipping_details || session.collected_information?.shipping_details || null;
+  const address = shippingOf(session);
   return {
     id,
     created: session.created ? new Date(session.created * 1000).toISOString() : null,
@@ -133,7 +153,11 @@ export function orderView(session, id = session.id) {
       href: `/api/download?session_id=${encodeURIComponent(id)}&file=${encodeURIComponent(key)}`,
     })),
     usb: stick
-      ? { name: stick.name, shipTo: shipping?.address?.city ? `${shipping.name}, ${shipping.address.city}, ${shipping.address.country}` : null }
+      ? {
+        name: stick.name,
+        shipTo: shipping?.address?.city ? `${shipping.name}, ${shipping.address.city}, ${shipping.address.country}` : null,
+        address: address ? address.lines : null, // the whole delivery address, line by line
+      }
       : null,
   };
 }

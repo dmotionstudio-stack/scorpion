@@ -28,6 +28,10 @@ export const createCheckoutSession = (params) =>
 export const getCheckoutSession = (id) =>
   stripe(`/checkout/sessions/${encodeURIComponent(id)}`);
 
+// The same session with what is needed to ship it: its line items, and the shipping choice with its name.
+export const getOrderForShipping = (id) =>
+  stripe(`/checkout/sessions/${encodeURIComponent(id)}?expand[]=line_items&expand[]=shipping_cost.shipping_rate`);
+
 // Every paid Checkout Session whose customer email is one of `emails` (Stripe matches the address exactly,
 // capitals included, so the sign-in form's address is tried as typed as well as lowercase).
 export async function listPaidOrdersByEmail(emails) {

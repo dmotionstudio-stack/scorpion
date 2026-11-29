@@ -208,3 +208,19 @@ order with its download links, whenever they want to download again.
 - Without those, the page says signing in isn't switched on yet. Only the Worker keeps its data in KV; the local
   preview server (`node dev-server.mjs`) keeps it in memory, so try it with `STRIPE_API_BASE` and
   `RESEND_API_BASE` pointed at fakes (see `test/website-auth.test.js` for what the fakes answer).
+
+## USB orders: the delivery address comes with the order
+
+Checkout asks for the delivery address (and a phone number for the courier) on every order with a USB stick. When
+the order is paid, `lib/fulfillment.js` emails:
+
+- **you** (to `ORDER_NOTIFY_EMAIL`, or `support@scorpionai.tech` when it is not set): who, the full address, the phone
+  and email, what was ordered, the shipping choice, what was paid and a link to the payment in Stripe. Replying to
+  it writes to the customer. If the address is somehow missing, the email says so in capitals.
+- **the customer**: a confirmation showing where it is going, asking them to reply right away if it is wrong.
+
+Each email goes out once per order, however often Stripe repeats its webhook or the success page is reloaded. If
+your email can't be sent, the webhook answers with an error and Stripe tries again later. It needs the same setup as
+signing in (`RESEND_API_KEY`, a verified domain); without it nothing is sent, and the address is still in Stripe. The
+success page and My downloads show the customer the full address too. The webhook is the main trigger; the success
+page sends the same emails if the webhook isn't set up yet (a buyer who never comes back to it needs the webhook).

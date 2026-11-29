@@ -68,7 +68,9 @@
         ${data.usb ? `
           <div class="card" style="margin-top:24px">
             <h3>${escapeHtml(data.usb.name)}</h3>
-            <p class="muted" style="margin:0">${data.usb.shipTo ? `Shipping to ${escapeHtml(data.usb.shipTo)}. ` : ''}We'll email you the tracking number when it ships.</p>
+            ${data.usb.address ? `<p class="muted" style="margin:0 0 6px">We'll ship it to:</p>
+            <p style="margin:0 0 10px;line-height:1.5">${data.usb.address.map(escapeHtml).join('<br>')}</p>
+            <p class="muted" style="margin:0">Something wrong with the address? Reply to the confirmation email we sent you, before it ships. We'll email you the tracking number when it ships.</p>` : `<p class="muted" style="margin:0">${data.usb.shipTo ? `Shipping to ${escapeHtml(data.usb.shipTo)}. ` : ''}We'll email you the tracking number when it ships.</p>`}
           </div>` : ''}`;
     }
 

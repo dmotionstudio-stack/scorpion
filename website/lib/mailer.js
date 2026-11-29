@@ -6,7 +6,7 @@ export const mailConfigured = () => Boolean(process.env.RESEND_API_KEY);
 // Replies to a sign-in email (sent from an address that cannot receive mail) go to the support mailbox.
 export const SUPPORT_EMAIL = 'support@scorpionai.tech';
 
-const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+export const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
 export async function sendSignInCode(to, code) {
   const base = process.env.RESEND_API_BASE || 'https://api.resend.com';
@@ -21,6 +21,18 @@ export async function sendSignInCode(to, code) {
     method: 'POST',
     headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ from, to: [to], reply_to: SUPPORT_EMAIL, subject: `Your Scorpion sign-in code: ${code}`, text, html }),
+  });
+  return res.ok;
+}
+
+// Any email through Resend. `replyTo` is where a reply goes. Returns true when the mail service accepted it.
+export async function sendEmail({ to, subject, text, html, replyTo = SUPPORT_EMAIL }) {
+  const base = process.env.RESEND_API_BASE || 'https://api.resend.com';
+  const from = process.env.MAIL_FROM || 'Scorpion <login@scorpionai.tech>';
+  const res = await fetch(`${base}/emails`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ from, to: [to], reply_to: replyTo, subject, text, html }),
   });
   return res.ok;
 }

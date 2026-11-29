@@ -120,7 +120,9 @@ function renderOrders(orders) {
           <div><b>${escapeHtml(f.label)}</b><small>${escapeHtml(f.file)}</small></div>
           <a class="btn btn-gold btn-sm" href="${escapeHtml(f.href)}">Download</a>
         </div>`).join('')}</div>
-      ${o.usb ? `<p class="muted" style="margin:10px 0 0"><b>${escapeHtml(o.usb.name)}</b>${o.usb.shipTo ? `, shipping to ${escapeHtml(o.usb.shipTo)}` : ''}. We'll email the tracking number when it ships.</p>` : ''}
+      ${o.usb ? (o.usb.address
+        ? `<p class="muted" style="margin:10px 0 4px"><b>${escapeHtml(o.usb.name)}</b>, shipping to:</p><p style="margin:0 0 6px;line-height:1.5">${o.usb.address.map(escapeHtml).join('<br>')}</p><p class="muted small" style="margin:0">We'll email the tracking number when it ships.</p>`
+        : `<p class="muted" style="margin:10px 0 0"><b>${escapeHtml(o.usb.name)}</b>${o.usb.shipTo ? `, shipping to ${escapeHtml(o.usb.shipTo)}` : ''}. We'll email the tracking number when it ships.</p>`) : ''}
     </section>`).join('');
 }
 

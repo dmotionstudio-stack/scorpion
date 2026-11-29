@@ -1,7 +1,9 @@
 // GET /api/order?session_id=cs_...  ->  what was bought and what it can download.
 // The success page calls this after Stripe sends the buyer back; it also puts the order in the customer's
-// downloads (the same list they see when they sign in).
+// downloads (the same list they see when they sign in), and, for a USB stick, sends the delivery address on with
+// the order (lib/fulfillment.js; the Stripe webhook does the same, and each email goes out only once).
 
+import { fulfilOrder } from '../lib/fulfillment.js';
 import { kvFor } from '../lib/kv.js';
 import { indexOrder } from '../lib/library.js';
 import { orderView } from '../lib/orders.js';
@@ -23,6 +25,10 @@ export async function GET(request, env) {
   }
 
   const kv = kvFor(env);
-  if (kv) await indexOrder(kv, { ...session, id }).catch((err) => console.error('could not index the order:', err.message));
+  if (kv) {
+    await indexOrder(kv, { ...session, id }).catch((err) => console.error('could not index the order:', err.message));
+    // Whoever is buying never sees a failure of ours here: the webhook tries again if this does not work.
+    if (session.metadata?.usb) await fulfilOrder(kv, id).catch((err) => console.error('order email failed:', err.message));
+  }
   return json(orderView(session, id));
 }
