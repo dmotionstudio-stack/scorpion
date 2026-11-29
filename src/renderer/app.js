@@ -1790,8 +1790,18 @@ function renderGestures() {
       : G.phase === 'loading' ? 'Loading hand tracker…'
         : G.phase === 'camera' ? 'Starting camera…'
           : G.hands ? `${G.hands} HAND${G.hands > 1 ? 'S' : ''} · ${GESTURE_MODE[G.mode] || GESTURE_POSE[G.pose] || 'Hand'}`
-            : 'NO HANDS · SHOW ONE HAND TO THE CAMERA · ? FOR THE GESTURE GUIDE');
+            : `NO HANDS · SHOW ONE HAND TO THE CAMERA · ? FOR THE GESTURE GUIDE${trackerNote()}`);
 }
+// With no hand in view, what the tracker is doing: the way to tell "sees nothing" from "is not working" (the camera box says it).
+function trackerNote() {
+  const h = G.tracker?.health?.();
+  if (!h || G.phase !== 'on') return '';
+  const bits = [h.delegate, h.fps != null ? `${h.fps} fps` : '', h.modelMs ? `${h.modelMs} ms` : ''].filter(Boolean);
+  if (h.healed) bits.push('switched to CPU');
+  if (h.errors || (h.lastError && !h.everSeen)) bits.push(`problem: ${h.lastError || 'frames failing'}`);
+  return bits.length ? ` · [${bits.join(' · ')}]` : '';
+}
+setInterval(() => { if (G.on && G.phase === 'on' && !G.hands && !G.paused) renderGestures(); }, 2000);
 
 // Markdown reads badly as a caption: keep the words.
 const captionText = (text) => text

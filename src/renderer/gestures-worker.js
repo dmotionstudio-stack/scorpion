@@ -17,8 +17,8 @@ async function load({ modelUrl, delegate }) {
     baseOptions: { modelAssetPath: modelUrl, delegate: d },
     runningMode: 'VIDEO',
     numHands: 2,
-    minHandDetectionConfidence: 0.6,
-    minHandPresenceConfidence: 0.6,
+    minHandDetectionConfidence: 0.5, // MediaPipe's default (0.6 let a hand in dim light slip by unseen)
+    minHandPresenceConfidence: 0.5,
     // Lower: a hand already found keeps being followed frame to frame
     // rather than searched for again, which is slower.
     minTrackingConfidence: 0.5,

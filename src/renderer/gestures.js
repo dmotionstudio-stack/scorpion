@@ -325,9 +325,55 @@ export class HandTracker {
     this.stream = null;
     this.running = false;
     this.gestures = createGestures();
+    // What the tracker can say about itself (the camera box shows it while no hand is seen): a tracker that runs but sees nothing, and a
+    // tracker that fails on every frame, look the same from outside.
+    this.seen = 0; // frames looked at
+    this.everSeen = false; // a hand has been seen since the camera started
+    this.errors = 0; // frames in a row the model failed on
+    this.lastError = '';
+    this.healed = false; // switched to the CPU once
+    this.healing = false;
+    this.startedAt = 0;
+  }
+
+  // What is going on, for the status line.
+  health() {
+    const secs = this.startedAt ? (performance.now() - this.startedAt) / 1000 : 0;
+    return { delegate: this.delegate, fps: secs > 2 ? Math.round(this.seen / secs) : null, modelMs: Math.round(this.modelMs), errors: this.errors, lastError: this.lastError, healed: this.healed, everSeen: this.everSeen };
+  }
+
+  // The graphics path (GPU) can load and then give nothing back on some computers (the log of a hand in front of the camera says "no
+  // hands"). The CPU path always works: after the model fails on several frames in a row, or has seen no hand at all for a good while with
+  // the camera running, it is switched to the CPU, once.
+  async heal(reason) {
+    if (this.healed || this.healing || this.delegate === 'CPU') return;
+    this.healing = true;
+    this.healed = true;
+    this.lastError = this.lastError || reason;
+    try {
+      if (this.worker) {
+        await new Promise((resolve, reject) => {
+          const previous = this.worker.onmessage;
+          this.worker.onmessage = ({ data }) => {
+            if (data.loaded) { this.worker.onmessage = previous; this.delegate = data.loaded; resolve(); }
+            else if (data.error && !('t' in data)) { this.worker.onmessage = previous; reject(new Error(data.error)); }
+          };
+          this.worker.postMessage({ load: { modelUrl: this.modelUrl, delegate: 'CPU' } });
+        });
+      } else {
+        await this.createLandmarker(this.modelUrl, 'CPU');
+      }
+      this.errors = 0;
+      this.busy = false;
+    } catch (err) {
+      this.lastError = String(err?.message || err);
+    } finally {
+      this.healing = false;
+    }
   }
 
   load(modelUrl) {
+    this.modelUrl = new URL(modelUrl, location.href).href;
     this.loading ??= this.createWorker(modelUrl)
       .catch(() => { this.worker?.terminate(); this.worker = null; return this.createLandmarker(modelUrl); })
       .catch((err) => { this.loading = null; throw err; });
@@ -349,20 +395,22 @@ export class HandTracker {
     worker.onerror = () => { this.busy = false; };
   }
 
-  async createLandmarker(modelUrl) {
+  async createLandmarker(modelUrl, only = null) {
     const { FilesetResolver, HandLandmarker } = await import('/vendor/mediapipe/vision_bundle.mjs');
     const fileset = await FilesetResolver.forVisionTasks('/vendor/mediapipe/wasm');
     const options = (delegate) => ({
       baseOptions: { modelAssetPath: modelUrl, delegate },
       runningMode: 'VIDEO',
       numHands: 2,
-      minHandDetectionConfidence: 0.6,
-      minHandPresenceConfidence: 0.6,
+      // MediaPipe's own default (0.5): 0.6 let a hand in dim light or a webcam's soft picture slip by unseen.
+      minHandDetectionConfidence: 0.5,
+      minHandPresenceConfidence: 0.5,
       // Lower: a hand already found keeps being followed frame to frame
       // rather than searched for again, which is slower.
       minTrackingConfidence: 0.5,
     });
     try {
+      if (only === 'CPU') throw new Error('CPU asked for');
       this.landmarker = await HandLandmarker.createFromOptions(fileset, options('GPU'));
       this.delegate = 'GPU';
     } catch {
@@ -379,6 +427,7 @@ export class HandTracker {
     this.video.srcObject = this.stream;
     await this.video.play();
     this.running = true;
+    this.seen = 0; this.everSeen = false; this.startedAt = performance.now();
     this.video.requestVideoFrameCallback(this.frame);
     this.fitExposure(this.stream).catch(() => {});
   }
@@ -420,7 +469,7 @@ export class HandTracker {
     try {
       this.tick += 1;
       const every = this.empty > 60 ? this.stride.idle : this.stride.active;
-      if (this.tick % every) return;
+      if (this.tick % every || this.healing) return;
       const t = performance.now();
       if (this.worker) {
         if (this.busy) return; // the worker's still on the last one: this frame waits for the next
@@ -432,23 +481,38 @@ export class HandTracker {
       const result = this.landmarker.detectForVideo(this.video, t);
       this.modelMs += (performance.now() - t - this.modelMs) * 0.1;
       this.handle(result.landmarks, result.handedness.map((h) => h[0]?.categoryName ?? '?'), t);
-    } catch {
+    } catch (err) {
       this.busy = false; // a frame that couldn't be taken: the next one tries again
+      this.failed(err);
     } finally {
       if (this.running) this.video.requestVideoFrameCallback(this.frame);
     }
   };
 
   // The worker's answer for a frame.
-  result({ t, landmarks, labels, ms }) {
+  result({ t, landmarks, labels, ms, error }) {
     this.busy = false;
     if (!this.running) return;
+    if (error) { this.failed(new Error(error)); return; } // (it used to count as a frame with no hand: a model that failed was invisible)
+    this.errors = 0;
     if (ms != null) this.modelMs += (ms - this.modelMs) * 0.1;
     this.handle(landmarks, labels, t);
   }
 
+  // The model failed on a frame. A few in a row: the CPU path instead.
+  failed(err) {
+    this.errors += 1;
+    this.lastError = String(err?.message || err);
+    if (this.errors >= 5) this.heal('the model failed on every frame');
+  }
+
   // A frame's hands, as gestures. t: when the frame was taken.
   handle(landmarks, labels, t) {
+    this.seen += 1;
+    if (landmarks.length) this.everSeen = true;
+    // The camera has run for a good while (about 20 seconds of frames), the guide has been on the screen the whole time, and not one hand
+    // has been seen: try the CPU path (once) in case the graphics path is the one that sees nothing.
+    else if (!this.everSeen && this.seen >= 500 && this.delegate === 'GPU') this.heal('no hand seen on the graphics path');
     this.empty = landmarks.length ? 0 : this.empty + 1;
     this.onFrame(stepGestures(this.gestures, landmarks, labels, t), landmarks);
     if (this.preview) this.draw(landmarks);
