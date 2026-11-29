@@ -93,3 +93,9 @@ test('a tag os-lite-v… builds the Lite image (no models) and copies it to R2, 
   assert.match(w.env.SCORPION_MODEL, /startsWith\(github\.ref_name, 'os-lite-v'\) && 'none'/);
   assert.match(w.jobs['publish-r2'].if, /refs\/tags\/os-lite-v/);
 });
+
+test('the image build is given the scorpion package itself, not the first .deb in the folder (scorpion-os-base sorts before it)', () => {
+  const run = load('scorpion-os.yml').jobs.iso.steps.find((s) => /Build the ISO/.test(s.name)).run;
+  assert.match(run, /build-iso\.sh app\/scorpion_\*\.deb/);
+  assert.ok(!/build-iso\.sh app\/\*\.deb/.test(run));
+});

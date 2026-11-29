@@ -208,7 +208,7 @@ jobs:
             apt-${{ env.WEEK }}-
             apt-
       - name: Build the ISO
-        run: sudo --preserve-env=SCORPION_OS_VERSION,SCORPION_OS_VARIANT APT_CACHE=/mnt/apt-cache WORK=/mnt/scorpion-os OUT="$PWD/out" BUNDLE="$([ -d bundle ] && echo "$PWD/bundle")" bash os/build-iso.sh app/*.deb
+        run: sudo --preserve-env=SCORPION_OS_VERSION,SCORPION_OS_VARIANT APT_CACHE=/mnt/apt-cache WORK=/mnt/scorpion-os OUT="$PWD/out" BUNDLE="$([ -d bundle ] && echo "$PWD/bundle")" bash os/build-iso.sh app/scorpion_*.deb
       - uses: actions/upload-artifact@v4
         with:
           name: scorpion-os-iso

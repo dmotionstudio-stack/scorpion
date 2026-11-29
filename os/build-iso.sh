@@ -40,6 +40,7 @@ log() { printf '\n==> %s\n' "$*"; }
 die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 [ "$(id -u)" -eq 0 ] || die "Run as root (sudo)."
 [ -f "$DEB" ] || die "No such file: $DEB"
+case "$(basename "$DEB")" in scorpion-os-base_*) die "That is the base package: give the scorpion_*.deb (the base package is found beside it).";; esac
 for tool in debootstrap mksquashfs xorriso grub-mkstandalone mkfs.vfat mmd mcopy; do
   command -v "$tool" >/dev/null || die "Missing $tool. Install: apt-get install debootstrap squashfs-tools xorriso grub-pc-bin grub-efi-amd64-bin mtools dosfstools"
 done
