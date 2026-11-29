@@ -67,5 +67,5 @@ test('Lite: a smaller image without the models, in the workflow and the build', 
   assert.deepEqual(w.on.workflow_dispatch.inputs.variant.options, ['full', 'lite']);
   assert.match(w.env.SCORPION_MODEL, /variant == 'lite' && 'none'/);
   assert.match(w.env.SCORPION_OS_VARIANT, /^\$\{\{ inputs\.variant \|\|.*\|\| 'full' \}\}$/);
-  assert.match(read('os/build-iso.sh'), /scorpion-os-\$VERSION\$\(\[ "\$VARIANT" = lite \] && echo -lite\)-amd64\.iso/);
+  assert.match(read('os/build-iso.sh'), /scorpion-os-\$VERSION\$\(\[ "\$VARIANT" = lite \] && echo -lite( \|\| true)?\)-amd64\.iso/);
 });

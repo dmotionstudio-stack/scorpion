@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import yaml from 'js-yaml';
 
 // Scorpion OS gets new versions of Scorpion from its apt repository on GitHub Pages. Every release has to reach it, and each package has to be
@@ -106,4 +107,15 @@ test('in the R2 job the checkout comes before the image is downloaded (a checkou
   assert.ok(at(/actions\/checkout/) < at(/download-artifact/));
   assert.ok(at(/download-artifact/) < at(/Sign the checksum/));
   assert.ok(at(/Sign the checksum/) < at(/^Upload$/));
+});
+
+test('the image name line of the build works under set -e for the full image and the Lite one (it ended the script for the full image)', () => {
+  const bash = (process.env.PATH || '').split(path.delimiter).flatMap((d) => ['bash.exe', 'bash'].map((n) => path.join(d, n))).find((p) => fs.existsSync(p));
+  if (!bash) return;
+  const line = fs.readFileSync(path.join(root, 'os/build-iso.sh'), 'utf8').split(String.fromCharCode(13, 10)).join(String.fromCharCode(10)).split(String.fromCharCode(10)).find((l) => l.startsWith('ISO="'));
+  for (const [variant, name] of [['full', 'scorpion-os-0.1-amd64.iso'], ['lite', 'scorpion-os-0.1-lite-amd64.iso']]) {
+    const r = spawnSync(bash, ['-c', `set -e; OUT=out; VERSION=0.1; VARIANT=${variant}; ${line}; echo "reached $ISO"`], { encoding: 'utf8' });
+    assert.equal(r.status, 0, `${variant}: ${r.stderr}`);
+    assert.equal(r.stdout.trim(), `reached out/${name}`);
+  }
 });

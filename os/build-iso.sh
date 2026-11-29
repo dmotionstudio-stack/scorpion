@@ -34,7 +34,7 @@ OUT="${OUT:-$OS_DIR/out}"
 CHROOT="$WORK/chroot"
 IMAGE="$WORK/image"
 VARIANT="${SCORPION_OS_VARIANT:-full}" # lite: the same system without the built-in model and voice (BUNDLE not given): a much smaller image
-ISO="$OUT/scorpion-os-$VERSION$([ "$VARIANT" = lite ] && echo -lite)-amd64.iso"
+ISO="$OUT/scorpion-os-$VERSION$([ "$VARIANT" = lite ] && echo -lite || true)-amd64.iso"
 
 log() { printf '\n==> %s\n' "$*"; }
 die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
