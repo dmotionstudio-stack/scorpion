@@ -14,7 +14,7 @@ test('a release publishes the update repository by itself, from main (which the 
   assert.deepEqual(w.on.push.branches, ['main']);
   assert.ok(w.on.push.paths.includes('package.json')); // every release bumps the version there
   assert.ok(!w.on.push.tags, 'a tag is refused unless the environment has a tag rule');
-  assert.deepEqual(Object.keys(w.jobs), ['linux-app', 'apt-repo']);
+  assert.deepEqual(Object.keys(w.jobs), ['linux-app', 'linux-r2', 'apt-repo']);
   const repo = w.jobs['apt-repo'];
   assert.equal(repo.needs, 'linux-app');
   assert.equal(repo.environment.name, 'github-pages');
@@ -60,4 +60,27 @@ test('every package is stamped with its build time, so the newest always wins (t
   const v = (t) => Number(t);
   assert.ok(v('20261128120000') > v('20261127101500'));
   assert.ok(v('20261128120000') > 3); // and any old run-number version
+});
+
+test('a fresh OS image is built by itself every week, but only when worth it, and copied to R2 once it has booted', () => {
+  const w = load('scorpion-os.yml');
+  assert.ok(w.on.schedule[0].cron.split(' ')[4] === '0'); // Sundays
+  assert.equal(w.jobs['linux-app'].needs, 'gate');
+  assert.match(w.jobs['linux-app'].if, /needs\.gate\.outputs\.build == 'true'/);
+  const decide = w.jobs.gate.steps.find((s) => s.id === 'decide').run;
+  assert.match(decide, /!= schedule/); // a tag or a manual run always builds
+  assert.match(decide, /-- os package\.json src/); // changes since the last good build
+  assert.match(decide, /-ge 28/); // or Ubuntu's updates have waited four weeks
+  assert.match(w.jobs['publish-r2'].if, /github\.event_name == 'schedule'/);
+  assert.deepEqual(w.jobs['publish-r2'].needs, ['iso', 'boot-test']);
+  assert.equal(w.jobs['apt-repo'].if.includes('schedule'), false); // only by hand
+});
+
+test('the Linux packages go to R2 under the names the store sells, with every release', () => {
+  const w = load('linux-update.yml');
+  const upload = w.jobs['linux-r2'].steps.find((s) => s.name === 'Upload').run;
+  assert.equal(w.jobs['linux-r2'].needs, 'linux-app');
+  assert.match(upload, /scorpion_\$\{v\}_amd64\.deb/);
+  assert.match(upload, /Scorpion-\$v\.AppImage/);
+  assert.ok(w.jobs['linux-r2'].steps.every((s) => !s.run || /R2|aws|echo/.test(s.run)));
 });

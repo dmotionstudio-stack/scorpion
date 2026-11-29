@@ -73,6 +73,41 @@ jobs:
             release/*.AppImage
           retention-days: 14
 
+  # The Linux packages for people who bought Linux: <bucket>/<version>/ under the names the website's catalog uses (scorpion_VERSION_amd64.deb,
+  # Scorpion-VERSION.AppImage). Needs the Cloudflare R2 secrets; without them nothing is copied and nothing fails.
+  linux-r2:
+    name: Copy the Linux packages to Cloudflare R2
+    needs: linux-app
+    runs-on: ubuntu-24.04
+    env:
+      HAS_R2: ${{ secrets.R2_BUCKET != '' && secrets.R2_ACCOUNT_ID != '' && secrets.R2_ACCESS_KEY_ID != '' && secrets.R2_SECRET_ACCESS_KEY != '' }}
+    steps:
+      - uses: actions/checkout@v4
+        if: env.HAS_R2 == 'true'
+      - uses: actions/download-artifact@v4
+        if: env.HAS_R2 == 'true'
+        with:
+          name: scorpion-linux
+          path: app
+      - name: Upload
+        if: env.HAS_R2 == 'true'
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          AWS_EC2_METADATA_DISABLED: 'true'
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          R2_ENDPOINT: https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
+        run: |
+          v="$(node -p "require('./package.json').version")"
+          ls -la app
+          put() { aws s3 cp "$1" "s3://$R2_BUCKET/$v/$2" --endpoint-url "$R2_ENDPOINT" --no-progress; }
+          for f in app/*.deb; do put "$f" "scorpion_${v}_amd64.deb"; done
+          for f in app/*.AppImage; do put "$f" "Scorpion-$v.AppImage"; done
+      - name: Not copied (no Cloudflare R2 secrets)
+        if: env.HAS_R2 != 'true'
+        run: echo "::warning title=Not copied::The R2 secrets are not set, so the Linux packages were not copied to the website's bucket."
+
   apt-repo:
     name: Update repository (GitHub Pages)
     needs: linux-app
