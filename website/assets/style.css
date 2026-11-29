@@ -577,3 +577,10 @@ details.faq p { color: var(--muted); margin: 12px 0 0; }
 .account-card .field .label { display: block; margin-bottom: 8px; }
 .nav .btn-gold { color: var(--gold-ink); }
 .nav .btn-outline-gold { color: var(--text); }
+
+/* Home: how many times Scorpion has been downloaded */
+.download-count { margin: 20px auto 0; display: inline-flex; align-items: center; gap: 9px; color: var(--muted); font-size: .98rem; text-shadow: 0 1px 10px #000; }
+.download-count[hidden] { display: none; }
+.download-count b { color: var(--text); font-weight: 700; font-variant-numeric: tabular-nums; }
+.dc-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 10px var(--gold); animation: blink 2s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .dc-dot { animation: none; } }

@@ -15,15 +15,18 @@ import * as authRequest from './api/auth-request.js';
 import * as authVerify from './api/auth-verify.js';
 import * as checkout from './api/checkout.js';
 import * as download from './api/download.js';
+import * as downloadsCount from './api/downloads-count.js';
 import * as freeDownload from './api/free-download.js';
 import * as latest from './api/latest.js';
 import * as library from './api/library.js';
 import * as order from './api/order.js';
 import * as stripeWebhook from './api/stripe-webhook.js';
+import { countDownload, isOurFile } from './lib/downloads.js';
 
 const routes = {
   '/api/checkout': checkout,
   '/api/download': download,
+  '/api/downloads-count': downloadsCount, // how many times Scorpion has been downloaded, for the home page
   '/api/latest': latest, // the newest release and its free installers, for the Download page
   '/api/order': order,
   '/api/auth-request': authRequest,
@@ -68,8 +71,12 @@ export default {
     // A private bucket: the download function names the file as r2://<bucket>/<path>; we stream it.
     const to = response.headers.get('Location');
     if (response.status === 302 && to?.startsWith('r2://') && env?.DOWNLOADS) {
-      return streamFromR2(request, env.DOWNLOADS, decodeURIComponent(new URL(to).pathname.replace(/^\/+/, '')));
+      const streamed = await streamFromR2(request, env.DOWNLOADS, decodeURIComponent(new URL(to).pathname.replace(/^\/+/, '')));
+      if (streamed.status === 200 || streamed.status === 206) await countDownload(request, env); // the file really went out
+      return streamed;
     }
+    // A file we serve from a public address of our own is counted too. (A redirect to GitHub is not: GitHub counts it.)
+    if (response.status === 302 && isOurFile(to)) await countDownload(request, env);
     return response;
   },
 };

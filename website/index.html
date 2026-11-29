@@ -28,6 +28,8 @@
         <a class="pill-cta" href="download.html">Download free
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
         </a>
+        <!-- How many times Scorpion has been downloaded. Stays hidden until the real number arrives (assets/downloads-count.js). -->
+        <p class="download-count" data-download-count hidden><span class="dc-dot" aria-hidden="true"></span><b data-count>0</b> downloads and counting</p>
         <p class="hero-sub">Free for Windows and Mac &middot; Scorpion OS &middot; Editions pay once, yours forever</p>
       </div>
 
@@ -134,6 +136,7 @@
 
   <script type="module" src="assets/site.js"></script>
   <script type="module" src="assets/orb-site.js"></script>
+  <script type="module" src="assets/downloads-count.js"></script>
   <script type="module">
     import { EDITIONS, formatPrice } from './data/catalog.js';
     import { UPDATES, updateId } from './data/updates.js';
