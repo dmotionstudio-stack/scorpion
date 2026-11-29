@@ -93,4 +93,26 @@ sleep 3
 say UNLOCKED
 sleep 12 # a picture after unlocking: black still means the screen itself didn't come back
 show usvc status scorpion-shell.service --no-pager -n 12
+# 5. The system itself (nothing here needs the screen): what the image promises is in it.
+# Windows programs: Wine is there, and runs a Windows program (a console one, as the session's user).
+if command -v wine >/dev/null 2>&1; then
+  home=$(getent passwd "$user" | cut -d: -f6)
+  out=$(runuser -u "$user" -- env HOME="$home" WINEDEBUG=-all WINEDLLOVERRIDES='mscoree,mshtml=' DISPLAY= timeout 240 wine cmd /c echo scorpion-wine-works 2>&1 | tr -d '\r')
+  case "$out" in *scorpion-wine-works*) say WINE-OK ;; *) say WINE-FAILED; show sh -c "echo \"$out\" | head -20" ;; esac
+else say WINE-MISSING; fi
+show sh -c "dpkg -s wine32:i386 2>/dev/null | grep -E '^(Package|Status)'"
+# The base package (Wine, the launcher, the .exe defaults) came with Scorpion.
+if dpkg -s scorpion-os-base >/dev/null 2>&1 && [ -x /usr/bin/scorpion-windows ]; then say BASE-OK; else say BASE-MISSING; fi
+# The installer and the browser.
+if command -v calamares >/dev/null 2>&1 && command -v firefox >/dev/null 2>&1; then say APPS-OK; else say APPS-MISSING; show sh -c 'command -v calamares firefox'; fi
+# Software Updater can read Scorpion's update repository (the "does not have a Release file" error was this missing). Only the
+# Scorpion source, in a folder of its own; no internet in the test machine is said, not failed.
+if timeout 20 curl -fsI https://dmotionstudio-stack.github.io/scorpion/apt/dists/stable/InRelease >/dev/null 2>&1; then
+  rm -rf /tmp/sc-apt; mkdir -p /tmp/sc-apt/parts /tmp/sc-apt/lists/partial
+  cp /etc/apt/sources.list.d/scorpion.sources /tmp/sc-apt/parts/ 2>/dev/null
+  apt_only="-o Dir::Etc::sourcelist=/dev/null -o Dir::Etc::sourceparts=/tmp/sc-apt/parts -o Dir::State::lists=/tmp/sc-apt/lists"
+  if timeout 90 apt-get update $apt_only >/tmp/sc-apt/update.log 2>&1 && [ -n "$(apt-cache $apt_only policy scorpion-os-base | grep Candidate | grep -v none)" ]; then say UPDATES-OK
+  else say UPDATES-FAILED; show sh -c 'tail -8 /tmp/sc-apt/update.log'; fi
+else say UPDATES-NONET; fi
+say EXTRAS-DONE
 say STEPS-DONE

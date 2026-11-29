@@ -89,7 +89,9 @@ jobs:
   apt-repo:
     name: Update repository (GitHub Pages)
     needs: linux-app
-    if: github.event_name == 'push' || inputs.publish
+    # Only when run by hand from main (the github-pages environment refuses tags, which made every os-v* build show a red step). Each
+    # release already publishes the repository from main (linux-update.yml).
+    if: github.event_name == 'workflow_dispatch' && inputs.publish
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -156,8 +158,19 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y debootstrap squashfs-tools xorriso grub-pc-bin grub-efi-amd64-bin mtools dosfstools
+      # The packages the image is made of, kept between builds (a few GB of downloads, most of the build's first half). A new cache each
+      # week (and when the package lists change) so security updates are not stuck behind an old copy.
+      - name: Week for the package cache
+        run: echo "WEEK=$(date -u +%G-%V)" >> "$GITHUB_ENV"
+      - uses: actions/cache@v4
+        with:
+          path: /mnt/apt-cache
+          key: apt-${{ env.WEEK }}-${{ hashFiles('os/config/*.list', 'os/build-iso.sh') }}
+          restore-keys: |
+            apt-${{ env.WEEK }}-
+            apt-
       - name: Build the ISO
-        run: sudo --preserve-env=SCORPION_OS_VERSION WORK=/mnt/scorpion-os OUT="$PWD/out" BUNDLE="$([ -d bundle ] && echo "$PWD/bundle")" bash os/build-iso.sh app/*.deb
+        run: sudo --preserve-env=SCORPION_OS_VERSION APT_CACHE=/mnt/apt-cache WORK=/mnt/scorpion-os OUT="$PWD/out" BUNDLE="$([ -d bundle ] && echo "$PWD/bundle")" bash os/build-iso.sh app/*.deb
       - uses: actions/upload-artifact@v4
         with:
           name: scorpion-os-iso

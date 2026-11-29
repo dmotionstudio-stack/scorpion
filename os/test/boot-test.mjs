@@ -166,6 +166,18 @@ if (result === 'RUNNING') {
       }
     }
   } else problems.push('the sleep step never started');
+  // The system itself: what the image promises is in it (Wine runs a Windows program, the base package, the installer and the browser,
+  // and Software Updater can read the update repository). Wine's first run makes its Windows folder: a minute or two.
+  console.log('1e. The system itself: Wine, the base package, the apps, the update repository…');
+  const extras = await until(/SCORPION-EXTRAS-DONE/, 420);
+  const verdict = (re, ok, bad) => { const m = seen(re); console.log(`  ${m ? m[0] : 'no answer'}`); if (!m || m[1] !== ok) problems.push(bad); };
+  if (!extras) problems.push('the checks of the system itself did not finish');
+  verdict(/SCORPION-WINE-(OK|FAILED|MISSING)/, 'OK', 'Wine did not run a Windows program');
+  verdict(/SCORPION-BASE-(OK|MISSING)/, 'OK', 'scorpion-os-base (Windows support) is not installed');
+  verdict(/SCORPION-APPS-(OK|MISSING)/, 'OK', 'the installer or the browser is missing');
+  const updates = seen(/SCORPION-UPDATES-(OK|FAILED|NONET)/);
+  console.log(`  ${updates ? updates[0] : 'no answer'}`);
+  if (updates?.[1] === 'FAILED') problems.push('Software Updater cannot read the update repository');
   console.log(`  ${(await until(/SCORPION-STEPS-DONE/, 60)) ? 'all steps done' : 'the steps did not finish'}`);
 }
 // The evidence the steps left (lines starting '| '), for when one failed.

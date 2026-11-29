@@ -24,6 +24,32 @@ test('a release publishes the update repository by itself, from main (which the 
   assert.ok(repo.steps.some((s) => s.env?.APT_SIGNING_KEY));
 });
 
+test('the OS workflow publishes the repository only when run by hand from main (a tag is refused by the environment)', () => {
+  const w = load('scorpion-os.yml');
+  assert.match(w.jobs['apt-repo'].if, /workflow_dispatch/);
+  assert.ok(!/event_name == 'push'/.test(w.jobs['apt-repo'].if));
+});
+
+test('the image build keeps downloaded packages between builds, outside the image', () => {
+  const w = load('scorpion-os.yml');
+  const iso = w.jobs.iso.steps;
+  const cache = iso.find((s) => String(s.uses).startsWith('actions/cache') && s.with.path === '/mnt/apt-cache');
+  assert.match(cache.with.key, /hashFiles/);
+  assert.ok(iso.find((s) => /Build the ISO/.test(s.name)).run.includes('APT_CACHE=/mnt/apt-cache'));
+  const build = fs.readFileSync(path.join(root, 'os/build-iso.sh'), 'utf8');
+  assert.match(build, /--cache-dir=/);
+  assert.ok(build.includes('mount_in --bind "$APT_CACHE/archives" "$CHROOT/var/cache/apt/archives"'));
+  assert.ok(build.includes('[ -n "${APT_CACHE:-}" ] || in_chroot apt-get clean')); // not emptied while it is the cache
+});
+
+test('the boot test checks the system itself: Wine runs a program, the base package, the apps, and the update repository', () => {
+  const steps = fs.readFileSync(path.join(root, 'os/rootfs/usr/lib/scorpion-os/boot-test-steps'), 'utf8');
+  for (const s of ['WINE-OK', 'BASE-OK', 'APPS-OK', 'UPDATES-OK', 'UPDATES-NONET', 'EXTRAS-DONE']) assert.ok(steps.includes(s), s);
+  assert.ok(steps.indexOf('EXTRAS-DONE') < steps.indexOf('say STEPS-DONE'));
+  const test = fs.readFileSync(path.join(root, 'os/test/boot-test.mjs'), 'utf8');
+  for (const s of ['SCORPION-WINE-', 'SCORPION-BASE-', 'SCORPION-APPS-', 'SCORPION-UPDATES-', 'SCORPION-EXTRAS-DONE']) assert.ok(test.includes(s), s);
+});
+
 test('every package is stamped with its build time, so the newest always wins (two workflows build them)', () => {
   for (const n of ['linux-update.yml', 'scorpion-os.yml']) {
     const stamp = load(n).jobs['linux-app'].steps.find((s) => /Stamp/.test(s.name || ''));

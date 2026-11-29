@@ -63,13 +63,21 @@ rm -rf "$WORK"
 mkdir -p "$CHROOT" "$IMAGE" "$OUT"
 
 log "1/7 Ubuntu $SUITE base system"
-debootstrap --arch=amd64 --variant=minbase --components=main,restricted,universe,multiverse "$SUITE" "$CHROOT" "$MIRROR"
+# APT_CACHE (the workflow's cache folder): the downloaded packages are kept there between builds.
+CACHE_ARGS=()
+[ -n "${APT_CACHE:-}" ] && { mkdir -p "$APT_CACHE/debootstrap" "$APT_CACHE/archives"; CACHE_ARGS=(--cache-dir="$APT_CACHE/debootstrap"); }
+debootstrap --arch=amd64 --variant=minbase --components=main,restricted,universe,multiverse "${CACHE_ARGS[@]}" "$SUITE" "$CHROOT" "$MIRROR"
 
 mount_in -t proc proc "$CHROOT/proc"
 mount_in -t sysfs sysfs "$CHROOT/sys"
 mount_in --bind /dev "$CHROOT/dev"
 mount_in --bind /dev/pts "$CHROOT/dev/pts"
 mount_in -t tmpfs tmpfs "$CHROOT/run"
+# The packages apt downloads go to (and come from) the cache, which is mounted over the system's own folder, so none of them is in the image.
+if [ -n "${APT_CACHE:-}" ]; then
+  mkdir -p "$CHROOT/var/cache/apt/archives"
+  mount_in --bind "$APT_CACHE/archives" "$CHROOT/var/cache/apt/archives"
+fi
 rm -f "$CHROOT/etc/resolv.conf"
 cp /etc/resolv.conf "$CHROOT/etc/resolv.conf"
 
@@ -232,7 +240,7 @@ in_chroot update-initramfs -u -k all
 
 # Tidy up: nothing from the build machine stays in the system.
 rm -f "$CHROOT/usr/sbin/policy-rc.d"
-in_chroot apt-get clean
+[ -n "${APT_CACHE:-}" ] || in_chroot apt-get clean # (with the cache mounted, clean would empty the cache: it is not part of the image)
 rm -rf "$CHROOT"/tmp/* "$CHROOT"/var/tmp/* "$CHROOT"/var/lib/apt/lists/*
 truncate -s 0 "$CHROOT/etc/machine-id"
 rm -f "$CHROOT/var/lib/dbus/machine-id"
