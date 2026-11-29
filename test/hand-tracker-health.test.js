@@ -9,7 +9,7 @@ import { HandTracker } from '../src/renderer/gestures.js';
 // same as an empty view. The tracker was rebuilt: the worker times both ways and keeps the faster, lifts a dark picture, and a model that
 // fails or is far too slow is swapped; the camera box says what is going on.
 const root = path.resolve(import.meta.dirname, '..');
-const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
+const read = (p) => fs.readFileSync(path.join(root, p), 'utf8').split(String.fromCharCode(13, 10)).join(String.fromCharCode(10)); // (a Windows checkout has CRLF)
 
 function tracker(delegate = 'GPU') {
   const t = new HandTracker({}, {}, { onFrame: () => {} });
