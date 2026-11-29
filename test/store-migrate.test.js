@@ -23,19 +23,20 @@ test('older settings are brought up to date, once', () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test('hands and voice stop starting by themselves, once: switched back on, they stay on', () => {
+test('voice stops starting by itself, once: switched back on, it stays on (and the old hands setting is gone)', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'scorpion-settings-'));
   store.initStore(dir);
   fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify({ settingsVersion: 3, handsAlwaysOn: true, wakeWord: true }));
   let s = store.getSettings();
-  assert.deepEqual([s.handsAlwaysOn, s.talkAtStart, s.wakeWord], [false, false, false]);
+  assert.deepEqual([s.talkAtStart, s.wakeWord], [false, false]);
+  assert.equal('handsAlwaysOn' in s, false);
   // The person turns them back on in Settings: the step doesn't run again.
-  store.updateSettings({ handsAlwaysOn: true, talkAtStart: true });
+  store.updateSettings({ talkAtStart: true });
   s = store.getSettings();
-  assert.deepEqual([s.handsAlwaysOn, s.talkAtStart], [true, true]);
+  assert.equal(s.talkAtStart, true);
   // A first start: both off.
   fs.rmSync(path.join(dir, 'settings.json'));
-  assert.deepEqual([store.getSettings().handsAlwaysOn, store.getSettings().talkAtStart], [false, false]);
+  assert.equal(store.getSettings().talkAtStart, false);
   fs.rmSync(dir, { recursive: true, force: true });
 });
 

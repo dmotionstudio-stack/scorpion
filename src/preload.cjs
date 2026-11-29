@@ -138,8 +138,6 @@ contextBridge.exposeInMainWorld('scorpion', {
   pcEvents: invoke('pc:events'),
   onPcEvent: on('pc:event'),
   orbFrame: invoke('orb:frame'),
-  orbMouse: invoke('orb:mouse'),
-  handMouse: invoke('hand:mouse'),
   onTaskbarInset: on('layout:taskbar'),
   onFrameChanged: on('frame:changed'),
   openWorkspace: invoke('workspace:open'),
@@ -314,9 +312,4 @@ contextBridge.exposeInMainWorld('scorpion', {
   onLibraryDownload: on('library:download'),
   onLibraryDecode: on('library:decode'),
 
-  installGestures: invoke('gestures:install'),
-  gesturesLoaded: invoke('gestures:loaded'),
-  uninstallGestures: invoke('gestures:uninstall'),
-  gesturesCamera: invoke('gestures:camera'),
-  onGesturesDownload: on('gestures:download'),
 });

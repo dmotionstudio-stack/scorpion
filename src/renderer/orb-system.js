@@ -408,15 +408,6 @@ export function initOrbSystem(ctx) {
     }
   }
 
-  async function swipe(direction) {
-    if (!O.windows.length) return;
-    O.winIndex = nextIndex(O.winIndex, O.windows.length, direction);
-    const w = O.windows[O.winIndex];
-    O.lastFocused = w.hwnd;
-    caption(ot('switching', { x: w.title }));
-    await show(w.hwnd);
-  }
-
   // A spoken command the orb handles itself. Returns true if it did.
   // The time, the date, the volume: done at once, without the model (also in a voice-only orb).
   function instant(text) {
@@ -500,163 +491,12 @@ export function initOrbSystem(ctx) {
     return true;
   }
 
-  // Camera gestures (gestures.js): point, tap to pick, swipe, push to go back.
-  // The camera covers the middle of what a hand can reach, so it is stretched
-  // a little to reach the edges of the view.
-  // Hand positions (0..1 across the mirrored camera) on the orb's screen,
-  // stretched so a hand in the middle of the camera reaches the edges. The
-  // drawn fingertip and the orb's pointer use the same mapping.
-  // With the hand as the mouse it is 1.7, as for the real pointer (main.js).
-  const reach = () => (ctx.handIsMouse?.() ? 1.7 : 1.9);
-  const toView = (p) => [Math.max(-1, Math.min(1, (p.x - 0.5) * reach())), Math.max(-1, Math.min(1, -(p.y - 0.5) * reach()))];
-  const DWELL_MS = 1200;
-
-  // Returns which of the orb's own motions it used (an app, a place, or a
-  // zoom aimed at a shortcut takes them).
-  // The gestures that mean the same everywhere in the orb: a held fist pauses
-  // or resumes the hands (so a resting hand does nothing); sweeps, push,
-  // thumbs, signs and a still palm. False while paused.
-  function handleGlobals(r) {
-    if (r.hold === 'fist') togglePause();
-    if (O.handsPaused) return false;
-    if (r.swipe === 'up') { flash(ot('home')); goHome(); }
-    else if (r.swipe === 'down') { flash(ot('apps')); activate(PLACES.find((p) => p.id === 'apps') || PLACES[0]); }
-    else if (r.swipe) { flash(r.swipe === 'left' ? ot('prev') : ot('next')); swipe(r.swipe); }
-    if (r.push) { flash(ot('back')); goBack(); }
-    if (r.thumb) thumb(r.thumb);
-    if (r.sign === 'three') { const files = PLACES.find((p) => p.id === 'files'); if (files) { flash(ot('files')); activate(files); } }
-    if (r.sign === 'shaka') { flash(V.talk ? ot('stopTalking') : ot('talk')); $('#ix-talk').click(); }
-    if (r.hold === 'palm') { flash(ot('stop')); speaker.stop(); toggleGuide(false); }
-    return true;
-  }
-  function togglePause() { O.handsPaused = !O.handsPaused; flash(O.handsPaused ? ot('handsPaused') : ot('handsOn')); }
-
-  function handleGesture(r) {
-    if (!IX.orb) return {};
-    // The humanoid answers the hands: an open palm shown after none was a hello, a thumbs-up a nod.
-    // A closed hand thrown forward swaps the orb and the humanoid, as many times as you like.
-    if (r.throw && !O.handsPaused && !O.away && ctx.switchLook) {
-      flash(S.settings.orbLook === 'humanoid' ? ot('toOrb') : ot('toHumanoid'));
-      ctx.switchLook(S.settings.orbLook === 'humanoid' ? 'classic' : 'humanoid').catch(() => {});
-    }
-    if (IX.orb.react) {
-      const at = performance.now();
-      if (r.pose === 'open' && !O.openSeen && at - (O.lastWave || 0) > 6000) { O.lastWave = at; IX.orb.react('wave'); }
-      O.openSeen = r.pose === 'open';
-      if (r.thumb === 'up') IX.orb.react('nod');
-    }
-    if (!handleGlobals(r)) return { rotate: true, zoom: true };
-    if (O.away) return ctx.pageGestures?.(r) || { rotate: true, zoom: true }; // a place is open over the orb
-    return O.framed ? appGesture(r) : orbGesture(r);
-  }
-
-  // On the orb: point at a shortcut (hold to open it), tap or "zoom in" to
-  // open it, both hands spread while aiming at one fly into it, two fingers
-  // turn the rings.
-  function orbGesture(r) {
-    const now = performance.now();
-    if (r.pointer) {
-      const id = IX.orb.pointAt(...toView(r.pointer));
-      if (id) O.lastHover = { id, at: now };
-      // Dwell: keep pointing at the same shortcut to open it.
-      if (id && O.dwell?.id === id) {
-        O.dwellProgress = Math.min(1, (now - O.dwell.since) / DWELL_MS);
-        if (O.dwellProgress >= 1 && !O.dwell.done) {
-          O.dwell.done = true;
-          const item = items().find((i) => i.id === id);
-          if (item) { flash(item.label); activate(item); }
-        }
-      } else { O.dwell = id ? { id, since: now } : null; O.dwellProgress = 0; }
-    } else if (r.pose && r.pose !== 'point') { IX.orb.pointAt(null); O.dwell = null; O.dwellProgress = 0; }
-    const pick = r.tap || r.bloom;
-    if (pick) {
-      const id = IX.orb.pick(...toView(pick));
-      const item = id && items().find((i) => i.id === id);
-      if (item) { flash(r.bloom ? ot('zoomInto', { x: item.label }) : item.label); activate(item); }
-    }
-    if (r.scroll) IX.orb.spinRings(r.scroll * 0.25);
-    // Both hands, spreading, right after pointing at a shortcut: fly into it
-    // and open it. Without a shortcut aimed at, it zooms the orb.
-    if (r.mode === 'zoom') {
-      O.zoomIn ??= { target: O.lastHover && now - O.lastHover.at < 2500 ? O.lastHover.id : null, acc: 0 };
-      if (O.zoomIn.target && r.zoom) {
-        O.zoomIn.acc += -Math.log(r.zoom);
-        if (O.zoomIn.acc < -0.25) { O.zoomIn.target = null; IX.orb.zoomToward(null); return {}; }
-        IX.orb.zoomToward(O.zoomIn.target, Math.max(0, O.zoomIn.acc / 0.5));
-        if (O.zoomIn.acc >= 0.5) {
-          const item = items().find((i) => i.id === O.zoomIn.target);
-          O.zoomIn.target = null;
-          if (item) { flash(ot('zoomInto', { x: item.label })); activate(item); }
-          setTimeout(() => IX.orb?.zoomToward(null), 400);
-        }
-      }
-      return O.zoomIn.target ? { zoom: true } : {};
-    }
-    if (O.zoomIn) { if (O.zoomIn.target) IX.orb.zoomToward(null); O.zoomIn = null; }
-    return {};
-  }
-
-  // Inside an app: the air mouse. Point to move the pointer, tap to click,
-  // "zoom in" (fist, then open) to double-click, middle-finger tap to right-click, pinch
-  // and move to drag, two fingers to scroll, both hands to zoom the app.
-  function appGesture(r) {
-    moveCursor(null);
-    const send = (cmd) => api.orbMouse(cmd).catch(() => {});
-    // Every frame's move (orb-frame.js sends only the newest one waiting).
-    if (r.pointer && performance.now() - (O.lastMove || 0) > 12) { O.lastMove = performance.now(); send({ move: r.pointer }); }
-    if (r.tap) { flash(ot('click')); send({ click: 'left', at: r.tap }); }
-    if (r.rightTap) { flash(ot('rightClick')); send({ click: 'right', at: r.rightTap }); }
-    if (r.bloom) { flash(ot('open')); send({ click: 'double', at: r.bloom }); }
-    if (r.drag) send({ drag: r.drag.phase, at: r.drag });
-    if (r.scroll) {
-      O.wheel = (O.wheel || 0) + r.scroll;
-      const n = Math.trunc(O.wheel);
-      if (n) { O.wheel -= n; send({ wheel: n }); }
-    }
-    if (r.zoom) {
-      // Spreading the hands (factor below 1) zooms the app in: Ctrl + wheel.
-      O.zoomAcc = (O.zoomAcc || 0) - Math.log(r.zoom) * 8;
-      const n = Math.trunc(O.zoomAcc);
-      if (n) { O.zoomAcc -= n; flash(n > 0 ? ot('zoomIn') : ot('zoomOut')); send({ wheel: n, ctrl: true }); }
-    }
-    return { rotate: true, zoom: true };
-  }
-
-  // Thumb up or down: the answer to a question; otherwise start or stop talking.
-  function thumb(dir) {
-    if (O.approval) { flash(dir === 'up' ? ot('yes') : ot('no')); answer(dir === 'up'); return; }
-    if (dir === 'up' && !V.talk) { flash(ot('talk')); $('#ix-talk').click(); }
-    else if (dir === 'down' && (V.talk || speaker.busy)) { flash(ot('stop')); if (V.talk) $('#ix-talk').click(); else speaker.stop(); }
-  }
-
   // Home: everything back to the orb (apps wait, minimized).
   async function goHome() {
     returnToOrb();
     if (O.framed) await appAction('minimizeAll');
     IX.orb?.resetView();
     caption(ot('home'));
-  }
-
-  function toggleGuide(on) {
-    const el = $('#ix-guide');
-    el.classList.toggle('hidden', on === undefined ? !el.classList.contains('hidden') : !on);
-  }
-
-  function flash(text) {
-    const el = $('#ix-gesture-flash');
-    if (!el) return;
-    el.textContent = text;
-    el.classList.add('on');
-    clearTimeout(O.flashTimer);
-    O.flashTimer = setTimeout(() => el.classList.remove('on'), 900);
-  }
-
-  function moveCursor(x, y) {
-    const c = $('#ix-pointer');
-    if (x == null) { c.classList.add('hidden'); return; }
-    c.classList.remove('hidden');
-    c.style.left = `${((x + 1) / 2) * 100}%`;
-    c.style.top = `${((1 - y) / 2) * 100}%`;
   }
 
   // Mouse: hover highlights, a click (not a drag) picks.
@@ -855,7 +695,6 @@ export function initOrbSystem(ctx) {
     O.away = false;
     O.desktop = false;
     $('#interact').classList.remove('ix-desktop');
-    toggleGuide(false);
     clearApproval();
     api.pcEvents(false).catch(() => {});
     if (IS_WINDOWS) api.orbFrame({ panel: null }).catch(() => {}); // apps get their windows back
@@ -880,8 +719,6 @@ export function initOrbSystem(ctx) {
   }
 
   $('#ix-approval-yes').onclick = () => answer(true);
-  // The guide is not a button on the screen; ? or H opens it.
-  $('#ix-guide-close').onclick = () => toggleGuide(false);
   wireTiles();
   wireTitle();
   api.onFrameChanged?.(onFrameChanged);
@@ -893,7 +730,7 @@ export function initOrbSystem(ctx) {
   // desktop (New, the Desktop folder, Desktop background…). Not over things that have a menu or a click of their own.
   $('#interact').addEventListener('contextmenu', (e) => {
     if (!O.desktop || O.away || !IX.open) return;
-    if (e.target.closest('input, textarea, select, button, a, [contenteditable], .ix-tile:not(.ix-tile-orb), .ix-taskbar, .ix-approval, .ix-guide, .ix-facecam, .ix-cam, .ix-captions')) return;
+    if (e.target.closest('input, textarea, select, button, a, [contenteditable], .ix-tile:not(.ix-tile-orb), .ix-taskbar, .ix-approval, .ix-facecam, .ix-cam, .ix-captions')) return;
     e.preventDefault();
     api.shellMenu?.({ kind: 'desktop' })?.catch?.(() => {});
   });
@@ -903,8 +740,8 @@ export function initOrbSystem(ctx) {
   window.addEventListener('focus', () => IX.orb?.setFrameCap(ctx.orbFps?.('on') ?? 60));
 
   return {
-    onOpen, onClose, state, handleSpoken, instant, handleGesture, onApproval, clearApproval, returnToOrb, greeted, scheduleWake, stopWake: stopWakeListening, leave: leaveOrb,
-    toggleGuide, goHome, handleGlobals, togglePause, toggleWake, wakeBySound,
+    onOpen, onClose, state, handleSpoken, instant, onApproval, clearApproval, returnToOrb, greeted, scheduleWake, stopWake: stopWakeListening, leave: leaveOrb,
+    goHome, toggleWake, wakeBySound,
     // For the taskbar on the orb's screen: a place (Apps, Files) over the orb, a window into a tile of the orb, the stage.
     openFolder: (dir) => leaveOrb(() => (desktopUi ? desktopUi.showFiles(dir) : api.shellLinkOpen(dir))),
     place: (id) => { const p = PLACES.find((x) => x.id === id); if (p) activate(p); else leaveOrb(() => setView('home')); },
@@ -916,7 +753,6 @@ export function initOrbSystem(ctx) {
     refreshShortcuts: () => { if (IX.open) { showShortcuts(); relayout(); } },
     applyVoiceOnly,
     get voiceOnly() { return voiceOnly(); },
-    get paused() { return Boolean(O.handsPaused); },
     get wakeListening() { return O.wakeListening; },
     get desktop() { return O.desktop; },
     get framed() { return Boolean(O.framed); },

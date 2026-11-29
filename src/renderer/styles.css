@@ -656,7 +656,6 @@ button.home-act:hover { border-color: var(--accent); }
 .ix-event { position: absolute; right: 24px; top: 64px; z-index: 6; max-width: 360px; padding: 10px 14px; border-radius: 10px; background: rgba(0, 0, 0, .55); border: 1px solid var(--accent); color: #f4f4f4; font-size: 14px; }
 .ix-event[data-level="alert"] { border-color: #ff4d4d; }
 .ix-event[data-level="ok"] { border-color: #3fd48a; }
-.ix-pointer { position: absolute; z-index: 7; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; border: 2px solid var(--accent); box-shadow: 0 0 14px var(--accent); pointer-events: none; transition: left .06s linear, top .06s linear; }
 .orb-labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 .orb-label { position: absolute; left: 0; top: 0; display: inline-flex; align-items: center; gap: 6px; max-width: 240px; white-space: nowrap; font: 600 14px/1.2 "Segoe UI", system-ui, sans-serif; letter-spacing: .02em;
   color: color-mix(in srgb, var(--accent) 70%, #fff); text-shadow: 0 0 6px rgba(0, 0, 0, .9), 0 0 12px color-mix(in srgb, var(--accent) 45%, transparent); opacity: .85; transition: opacity .15s; }
@@ -696,31 +695,8 @@ button.home-act:hover { border-color: var(--accent); }
 .interact.ix-framed .orb-label { font-size: 12px; max-width: 150px; }
 .interact.ix-framed .orb-label.window { display: none; } /* the open apps are tiles now */
 
-/* Gesture feedback and guide */
-.ix-gesture-flash { position: absolute; left: 50%; top: -34px; transform: translateX(-50%) scale(.9); padding: 4px 12px; border-radius: 999px; background: rgba(0, 0, 0, .7); border: 1px solid var(--accent); color: #fff; font-size: 12px; letter-spacing: .12em; text-transform: uppercase; white-space: nowrap; opacity: 0; transition: opacity .15s, transform .15s; pointer-events: none; }
-.ix-gesture-flash.on { opacity: 1; transform: translateX(-50%) scale(1); }
 .ix-cam { overflow: visible; }
-.ix-guide-btn { width: 100%; margin-top: 4px; padding: 4px 8px; font-size: 11px; }
-.ix-guide { position: absolute; z-index: 22; left: 50%; transform: translateX(-50%); top: 90px; width: min(460px, calc(100% - 48px)); max-height: calc(100% - 260px); overflow-y: auto; padding: 14px 16px; border-radius: 10px; background: rgba(0, 0, 0, .82); border: 1px solid var(--accent); color: #f2f2f2; font-size: 13px; }
-.ix-guide.hidden { display: none; }
-.ix-guide-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; font-size: 12px; letter-spacing: .25em; text-transform: uppercase; color: var(--accent); }
-.ix-guide table { width: 100%; border-collapse: collapse; }
-.ix-guide th, .ix-guide td { text-align: left; vertical-align: top; padding: 5px 6px; border-top: 1px solid rgba(255, 255, 255, .08); font-weight: 400; }
-.ix-guide th { color: color-mix(in srgb, var(--accent) 65%, #fff); width: 48%; }
-.ix-guide .ix-dim { margin: 10px 0 0; font-size: 12px; opacity: .7; }
 
-/* Hand tracking for all of Scorpion: the status line (the video is hidden), the guide, the hand cursor */
-.hand-cam { position: fixed; z-index: 950; right: 20px; bottom: 76px; top: auto; color: var(--accent); font-family: Consolas, "Courier New", monospace; background: rgba(0, 0, 0, .72); }
-body:has(#interact:not(.hidden)) .hand-cam { top: 72px; right: 24px; bottom: auto; }
-.hand-cam .ix-cam-view { position: absolute; width: 2px; height: 2px; overflow: hidden; opacity: .01; pointer-events: none; }
-.hand-cam .ix-cam-view { position: absolute; width: 2px; height: 2px; overflow: hidden; opacity: .01; pointer-events: none; }
-.hand-cam-row { display: flex; gap: 4px; padding: 0 4px 4px; }
-.hand-cam-row .ix-guide-btn { margin-top: 0; }
-.hand-cam .ix-btn { color: var(--accent); }
-.hand-guide { position: fixed; z-index: 960; font-family: Consolas, "Courier New", monospace; }
-.hand-pointer { position: fixed; left: 0; top: 0; z-index: 970; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%; border: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 18%, transparent); box-shadow: 0 0 14px var(--accent); pointer-events: none; }
-.hand-pointer.hidden { display: none; }
-.hand-hover { outline: 2px solid var(--accent) !important; outline-offset: 2px; }
 .hand-press { filter: brightness(1.3); }
 
 /* The hand-tracking display over the orb */
@@ -918,7 +894,7 @@ html.full-wall .sidebar { background: color-mix(in srgb, var(--panel) 62%, trans
 #trust-chip[aria-pressed=true] { color: var(--accent); border-color: var(--accent); }
 
 /* The orb as a voice chat (orb-system.js applyVoiceOnly): the orb, what is said and the status. Talk and the language stay. */
-body.ix-voice-only .ix-ask, body.ix-voice-only .ix-facecam, body.ix-voice-only .ix-pointer { display: none !important; }
+body.ix-voice-only .ix-ask, body.ix-voice-only .ix-facecam { display: none !important; }
 
 /* Unrestricted mode: a strip across the top while it is on, and the switch's own colour. */
 .unrestricted-banner { position: fixed; top: 0; left: 0; right: 0; z-index: 9999; padding: 3px 12px; text-align: center; font-size: 12px; font-weight: 600; background: #b3261e; color: #fff; }
@@ -1065,5 +1041,5 @@ body.ix-voice-only .ix-ask, body.ix-voice-only .ix-facecam, body.ix-voice-only .
 .music-vol { flex: none; width: 64px; accent-color: var(--accent); }
 
 /* Tracking without showing it: the camera views and the status stay on, out of sight (so the tracking still sees); an error still shows. */
-body.tracking-hidden .ix-cam:not([data-error]), body.tracking-hidden .ix-facecam, body.tracking-hidden .hand-cam:not([data-error]) { position: fixed; left: 0; top: 0; right: auto; bottom: auto; width: 2px; height: 2px; max-height: 2px; overflow: hidden; opacity: .01; border: 0; pointer-events: none; z-index: -1; }
+body.tracking-hidden .ix-facecam { position: fixed; left: 0; top: 0; right: auto; bottom: auto; width: 2px; height: 2px; max-height: 2px; overflow: hidden; opacity: .01; border: 0; pointer-events: none; z-index: -1; }
 body.tracking-hidden .ix-facecam * { pointer-events: none; }
