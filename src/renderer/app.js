@@ -1730,7 +1730,11 @@ function onGestureFrame(r) {
   const used = (IX.open && !orbSys?.away ? orbSys?.handleGesture(r) : hands?.handle(r)) || {};
   if (r.rotate && !used.rotate) IX.orb?.rotateBy(...r.rotate);
   if (r.zoom && !used.zoom) IX.orb?.zoomBy(r.zoom);
-  if (r.hands !== G.hands || r.mode !== G.mode || r.pose !== G.pose) {
+  // The guide says "no hands" only once the hand has been gone for half a second (a frame the model misses is not a hand leaving).
+  const now = performance.now();
+  if (r.hands) G.lastHandAt = now;
+  const hold = r.hands === 0 && G.hands > 0 && now - (G.lastHandAt || 0) < 500;
+  if (!hold && (r.hands !== G.hands || r.mode !== G.mode || r.pose !== G.pose)) {
     Object.assign(G, { hands: r.hands, mode: r.mode, pose: r.pose });
     renderGestures();
   }
@@ -1796,7 +1800,7 @@ function renderGestures() {
 function trackerNote() {
   const h = G.tracker?.health?.();
   if (!h || G.phase !== 'on') return '';
-  const bits = [h.delegate, h.fps != null ? `${h.fps} fps` : '', h.modelMs ? `${h.modelMs} ms` : ''].filter(Boolean);
+  const bits = [h.delegate, h.fps != null ? `${h.fps} fps` : '', h.modelMs ? `${h.modelMs} ms` : '', h.gamma < 0.97 ? 'dark picture lifted' : ''].filter(Boolean);
   if (h.healed) bits.push('switched to CPU');
   if (h.errors || (h.lastError && !h.everSeen)) bits.push(`problem: ${h.lastError || 'frames failing'}`);
   return bits.length ? ` · [${bits.join(' · ')}]` : '';

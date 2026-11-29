@@ -306,122 +306,91 @@ export function cameraError(err) {
 }
 
 // The tracker: load() the hand model, then startCamera(). onFrame gets each
-// stepGestures() result. The model runs in a worker (gestures-worker.js):
-// each camera frame goes to it, and while it's busy newer frames replace the
-// waiting one, so the hand is never seen late. Where a worker can't run the
-// model, it runs here on the page as before.
+// stepGestures() result. The model runs in a worker (gestures-worker.js): each
+// camera frame goes to it, and while it's busy newer frames replace the waiting
+// one, so the hand is never seen late. The worker times the CPU and the GPU at the
+// start and keeps the faster, and lifts a dark picture (a window behind the hand).
+// Where a worker can't run the model, it runs here on the page (CPU).
 export class HandTracker {
-  constructor(video, overlay, { onFrame, color = '#f0a830' }) {
+  constructor(video, overlay, { onFrame, color = '#f0a830', vendor = '/vendor/mediapipe' }) {
     this.video = video;
     this.overlay = overlay;
     this.onFrame = onFrame;
     this.color = color;
+    this.vendor = vendor;
     this.landmarker = null; // on the page (no worker)
     this.worker = null;
     this.delegate = null; // where the model runs: 'GPU' or 'CPU'
+    this.bench = null; // { cpuMs, gpuMs }: how fast each way ran when the tracker started
     this.busy = false; // a frame is with the worker
     this.modelMs = 0; // how long the model takes a frame, smoothed
+    this.gamma = 1; // the lift the worker gives a dark picture (1: none)
     this.loading = null;
     this.stream = null;
     this.running = false;
     this.gestures = createGestures();
-    // What the tracker can say about itself (the camera box shows it while no hand is seen): a tracker that runs but sees nothing, and a
-    // tracker that fails on every frame, look the same from outside.
+    // What the tracker can say about itself (the camera box shows it while no hand is seen): a tracker that runs but sees nothing, one
+    // that fails on every frame and one that is far too slow look the same from outside.
     this.seen = 0; // frames looked at
     this.everSeen = false; // a hand has been seen since the camera started
     this.errors = 0; // frames in a row the model failed on
+    this.slow = 0; // frames in a row that took too long
     this.lastError = '';
-    this.healed = false; // switched to the CPU once
-    this.healing = false;
+    this.switched = false; // moved to the CPU while running
+    this.switching = false;
     this.startedAt = 0;
   }
 
   // What is going on, for the status line.
   health() {
     const secs = this.startedAt ? (performance.now() - this.startedAt) / 1000 : 0;
-    return { delegate: this.delegate, fps: secs > 2 ? Math.round(this.seen / secs) : null, modelMs: Math.round(this.modelMs), errors: this.errors, lastError: this.lastError, healed: this.healed, everSeen: this.everSeen };
+    return {
+      delegate: this.delegate, fps: secs > 2 ? Math.round(this.seen / secs) : null, modelMs: Math.round(this.modelMs), errors: this.errors,
+      lastError: this.lastError, healed: this.switched, everSeen: this.everSeen, bench: this.bench, gamma: this.gamma,
+    };
   }
 
-  // The graphics path (GPU) can load and then give nothing back on some computers (the log of a hand in front of the camera says "no
-  // hands"). The CPU path always works: after the model fails on several frames in a row, or has seen no hand at all for a good while with
-  // the camera running, it is switched to the CPU, once.
-  async heal(reason) {
-    if (this.healed || this.healing || this.delegate === 'CPU') return;
-    this.healing = true;
-    this.healed = true;
-    this.lastError = this.lastError || reason;
-    try {
-      if (this.worker) {
-        await new Promise((resolve, reject) => {
-          const previous = this.worker.onmessage;
-          this.worker.onmessage = ({ data }) => {
-            if (data.loaded) { this.worker.onmessage = previous; this.delegate = data.loaded; resolve(); }
-            else if (data.error && !('t' in data)) { this.worker.onmessage = previous; reject(new Error(data.error)); }
-          };
-          this.worker.postMessage({ load: { modelUrl: this.modelUrl, delegate: 'CPU' } });
-        });
-      } else {
-        await this.createLandmarker(this.modelUrl, 'CPU');
-      }
-      this.errors = 0;
-      this.busy = false;
-    } catch (err) {
-      this.lastError = String(err?.message || err);
-    } finally {
-      this.healing = false;
-    }
-  }
-
+  // The model, ready to look at frames. In a worker when it can be (it times the CPU and the GPU and keeps the faster); else here.
   load(modelUrl) {
     this.modelUrl = new URL(modelUrl, location.href).href;
-    this.loading ??= this.createWorker(modelUrl)
-      .catch(() => { this.worker?.terminate(); this.worker = null; return this.createLandmarker(modelUrl); })
+    this.loading ??= this.createWorker()
+      .catch(() => { this.worker?.terminate(); this.worker = null; return this.createLandmarker(); })
       .catch((err) => { this.loading = null; throw err; });
     return this.loading;
   }
 
-  async createWorker(modelUrl) {
-    if (typeof Worker === 'undefined' || typeof VideoFrame === 'undefined') throw new Error('no worker');
+  async createWorker() {
+    if (typeof Worker === 'undefined' || typeof VideoFrame === 'undefined' || typeof OffscreenCanvas === 'undefined') throw new Error('no worker');
     // A classic worker: MediaPipe's loader (importScripts) needs one.
     const worker = new Worker(new URL('./gestures-worker.js', import.meta.url));
     this.worker = worker;
-    const loaded = await new Promise((resolve, reject) => {
-      worker.onmessage = ({ data }) => (data.error ? reject(new Error(data.error)) : resolve(data.loaded));
+    const ready = await new Promise((resolve, reject) => {
+      worker.onmessage = ({ data }) => (data.error ? reject(new Error(data.error)) : resolve(data.ready));
       worker.onerror = (e) => reject(new Error(e.message || 'the hand tracker worker failed'));
-      worker.postMessage({ load: { modelUrl: new URL(modelUrl, location.href).href, delegate: 'GPU' } });
+      worker.postMessage({ init: { modelUrl: this.modelUrl, vendor: this.vendor } });
     });
-    this.delegate = loaded;
-    worker.onmessage = ({ data }) => this.result(data);
+    this.delegate = ready.delegate;
+    this.bench = { cpuMs: ready.cpuMs, gpuMs: ready.gpuMs };
+    worker.onmessage = ({ data }) => this.message(data);
     worker.onerror = () => { this.busy = false; };
   }
 
-  async createLandmarker(modelUrl, only = null) {
-    const { FilesetResolver, HandLandmarker } = await import('/vendor/mediapipe/vision_bundle.mjs');
-    const fileset = await FilesetResolver.forVisionTasks('/vendor/mediapipe/wasm');
-    const options = (delegate) => ({
-      baseOptions: { modelAssetPath: modelUrl, delegate },
+  // On the page, where a worker can't run it: the CPU path (it works everywhere).
+  async createLandmarker() {
+    const { FilesetResolver, HandLandmarker } = await import(`${this.vendor}/vision_bundle.mjs`);
+    const fileset = await FilesetResolver.forVisionTasks(`${this.vendor}/wasm`);
+    this.landmarker = await HandLandmarker.createFromOptions(fileset, {
+      baseOptions: { modelAssetPath: this.modelUrl, delegate: 'CPU' },
       runningMode: 'VIDEO',
       numHands: 2,
-      // MediaPipe's own default (0.5): 0.6 let a hand in dim light or a webcam's soft picture slip by unseen.
       minHandDetectionConfidence: 0.5,
       minHandPresenceConfidence: 0.5,
-      // Lower: a hand already found keeps being followed frame to frame
-      // rather than searched for again, which is slower.
       minTrackingConfidence: 0.5,
     });
-    try {
-      if (only === 'CPU') throw new Error('CPU asked for');
-      this.landmarker = await HandLandmarker.createFromOptions(fileset, options('GPU'));
-      this.delegate = 'GPU';
-    } catch {
-      // Some graphics drivers refuse the GPU path; the CPU one always works.
-      this.landmarker = await HandLandmarker.createFromOptions(fileset, options('CPU'));
-      this.delegate = 'CPU';
-    }
+    this.delegate = 'CPU';
   }
 
-  // As many frames a second as the camera gives (60 where it can): each one
-  // is a fresher look at the hand.
+  // As many frames a second as the camera gives: each one is a fresher look at the hand.
   async startCamera() {
     this.stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, frameRate: { ideal: 60 }, facingMode: 'user' }, audio: false });
     this.video.srcObject = this.stream;
@@ -469,7 +438,7 @@ export class HandTracker {
     try {
       this.tick += 1;
       const every = this.empty > 60 ? this.stride.idle : this.stride.active;
-      if (this.tick % every || this.healing) return;
+      if (this.tick % every || this.switching) return;
       const t = performance.now();
       if (this.worker) {
         if (this.busy) return; // the worker's still on the last one: this frame waits for the next
@@ -480,6 +449,7 @@ export class HandTracker {
       }
       const result = this.landmarker.detectForVideo(this.video, t);
       this.modelMs += (performance.now() - t - this.modelMs) * 0.1;
+      this.errors = 0;
       this.handle(result.landmarks, result.handedness.map((h) => h[0]?.categoryName ?? '?'), t);
     } catch (err) {
       this.busy = false; // a frame that couldn't be taken: the next one tries again
@@ -489,30 +459,48 @@ export class HandTracker {
     }
   };
 
+  // The worker's answer: a frame, or the model switched.
+  message(data) {
+    if (data.ready) { this.delegate = data.ready.delegate; this.switching = false; this.errors = 0; this.slow = 0; return; }
+    if (data.error && !('t' in data)) { this.switching = false; this.lastError = data.error; return; }
+    this.result(data);
+  }
+
   // The worker's answer for a frame.
-  result({ t, landmarks, labels, ms, error }) {
+  result({ t, landmarks, labels, ms, error, gamma }) {
     this.busy = false;
     if (!this.running) return;
-    if (error) { this.failed(new Error(error)); return; } // (it used to count as a frame with no hand: a model that failed was invisible)
+    if (error) { this.failed(new Error(error)); return; } // (a model that failed used to count as a frame with no hand, and nobody knew)
     this.errors = 0;
-    if (ms != null) this.modelMs += (ms - this.modelMs) * 0.1;
+    if (gamma != null) this.gamma = gamma;
+    if (ms != null) {
+      this.modelMs += (ms - this.modelMs) * 0.1;
+      // Far too slow to follow a hand (the GPU path can be): the CPU, which the worker measured as the better one at the start or not.
+      this.slow = ms > 120 ? this.slow + 1 : 0;
+      if (this.slow >= 20) this.moveTo('CPU', 'the model is too slow');
+    }
     this.handle(landmarks, labels, t);
   }
 
-  // The model failed on a frame. A few in a row: the CPU path instead.
+  // The model failed on a frame. A few in a row: the other way of running it.
   failed(err) {
     this.errors += 1;
     this.lastError = String(err?.message || err);
-    if (this.errors >= 5) this.heal('the model failed on every frame');
+    if (this.errors >= 5) this.moveTo('CPU', 'the model failed on every frame');
+  }
+
+  moveTo(delegate, why) {
+    if (this.switching || this.delegate === delegate || !this.worker) return;
+    this.switching = true;
+    this.switched = true;
+    this.lastError = why;
+    this.worker.postMessage({ use: delegate });
   }
 
   // A frame's hands, as gestures. t: when the frame was taken.
   handle(landmarks, labels, t) {
     this.seen += 1;
     if (landmarks.length) this.everSeen = true;
-    // The camera has run for a good while (about 20 seconds of frames), the guide has been on the screen the whole time, and not one hand
-    // has been seen: try the CPU path (once) in case the graphics path is the one that sees nothing.
-    else if (!this.everSeen && this.seen >= 500 && this.delegate === 'GPU') this.heal('no hand seen on the graphics path');
     this.empty = landmarks.length ? 0 : this.empty + 1;
     this.onFrame(stepGestures(this.gestures, landmarks, labels, t), landmarks);
     if (this.preview) this.draw(landmarks);
