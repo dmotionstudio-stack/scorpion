@@ -84,3 +84,12 @@ test('the Linux packages go to R2 under the names the store sells, with every re
   assert.match(upload, /Scorpion-\$v\.AppImage/);
   assert.ok(w.jobs['linux-r2'].steps.every((s) => !s.run || /R2|aws|echo/.test(s.run)));
 });
+
+test('a tag os-lite-v… builds the Lite image (no models) and copies it to R2, like the run-by-hand option', () => {
+  const w = load('scorpion-os.yml');
+  assert.ok(w.on.push.tags.includes('os-lite-v*'));
+  assert.ok(!'os-lite-v0.1.1'.startsWith('os-v')); // the full image's tag pattern does not catch it
+  assert.match(w.env.SCORPION_OS_VARIANT, /startsWith\(github\.ref_name, 'os-lite-v'\) && 'lite'/);
+  assert.match(w.env.SCORPION_MODEL, /startsWith\(github\.ref_name, 'os-lite-v'\) && 'none'/);
+  assert.match(w.jobs['publish-r2'].if, /refs\/tags\/os-lite-v/);
+});

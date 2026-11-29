@@ -24,7 +24,7 @@ on:
         type: boolean
         default: true
   push:
-    tags: ["os-v*"]
+    tags: ["os-v*", "os-lite-v*"] # os-lite-v0.1.1: the Lite image (no built-in model), without opening the Actions tab
   # A fresh image by itself, so the downloadable Scorpion OS is never far behind Ubuntu's security fixes and Scorpion's own changes:
   # every Sunday, but only when it is worth it (the gate job below). Runs from main, which the github-pages environment allows.
   schedule:
@@ -32,8 +32,8 @@ on:
 
 env:
   SCORPION_OS_VERSION: ${{ inputs.version || '0.1' }}
-  SCORPION_OS_VARIANT: ${{ inputs.variant || 'full' }}
-  SCORPION_MODEL: ${{ inputs.variant == 'lite' && 'none' || inputs.model || 'qwen3.5-4b,qwen3-1.7b,lfm3-1.7b,embeddinggemma-2' }}
+  SCORPION_OS_VARIANT: ${{ inputs.variant || (startsWith(github.ref_name, 'os-lite-v') && 'lite') || 'full' }}
+  SCORPION_MODEL: ${{ inputs.variant == 'lite' && 'none' || startsWith(github.ref_name, 'os-lite-v') && 'none' || inputs.model || 'qwen3.5-4b,qwen3-1.7b,lfm3-1.7b,embeddinggemma-2' }}
 
 jobs:
   # A scheduled run builds only when something changed in the system or Scorpion since the last good build, or that build is more than
@@ -251,7 +251,7 @@ jobs:
   publish-r2:
     name: Copy the ISO to Cloudflare R2
     needs: [iso, boot-test]
-    if: startsWith(github.ref, 'refs/tags/os-v') || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+    if: startsWith(github.ref, 'refs/tags/os-v') || startsWith(github.ref, 'refs/tags/os-lite-v') || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
