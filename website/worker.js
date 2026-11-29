@@ -17,6 +17,7 @@ import * as checkout from './api/checkout.js';
 import * as download from './api/download.js';
 import * as downloadsCount from './api/downloads-count.js';
 import * as freeDownload from './api/free-download.js';
+import * as checksums from './api/checksums.js';
 import * as latest from './api/latest.js';
 import * as library from './api/library.js';
 import * as order from './api/order.js';
@@ -63,7 +64,7 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     // /dl/<win|mac-arm|mac-intel>: the free installers (the newest release), for everyone.
-    const mod = routes[url.pathname] || (url.pathname.startsWith('/dl/') ? freeDownload : null);
+    const mod = routes[url.pathname] || (url.pathname.startsWith('/dl/') ? freeDownload : url.pathname.startsWith('/checksums/') ? checksums : null);
     if (!mod) return env?.ASSETS ? env.ASSETS.fetch(request) : new Response('Not found', { status: 404 });
     const handler = mod[request.method === 'HEAD' ? 'GET' : request.method];
     if (!handler) return new Response(null, { status: 405 });

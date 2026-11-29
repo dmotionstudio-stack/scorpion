@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Check your download: Scorpion</title>
+  <meta name="description" content="How to check that a Scorpion installer or Scorpion OS image is exactly what we published: its checksum, and the signature on it.">
+  <link rel="icon" href="assets/icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+  <header class="site-header" data-site-header></header>
+
+  <main>
+    <section class="section page-hero">
+      <div class="wrap">
+        <span class="eyebrow">Check your download</span>
+        <h1>Make sure it is exactly what we published.</h1>
+        <p class="lead">Every Scorpion installer and every Scorpion OS image has a checksum (a short fingerprint of the file), and the checksum is signed with Scorpion's release key. If the fingerprint of your file matches, the file is complete and unchanged.</p>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="wrap">
+        <h2>1. Check the fingerprint</h2>
+        <p>Work out the fingerprint of the file you downloaded and compare it with the one we publish.</p>
+        <p><strong>Windows</strong> (PowerShell): <code>Get-FileHash "Scorpion Setup 0.1.72.exe" -Algorithm SHA256</code></p>
+        <p><strong>Mac or Linux</strong> (Terminal): <code>shasum -a 256 Scorpion-0.1.72.dmg</code></p>
+        <p>The published fingerprints are in <code>SHA256SUMS</code> for each version: <code>/checksums/0.1.72/SHA256SUMS</code> (use the version you downloaded). For Scorpion OS, each image has its own: <code>/checksums/os/scorpion-os-0.1-amd64.iso.sha256</code>. The numbers must be identical. (The names can differ a little: a browser may put spaces where the list has dashes.)</p>
+
+        <h2>2. Check that we signed it (optional, stronger)</h2>
+        <p>The fingerprints could be changed by someone who had changed the file too. The signature shows that the list itself comes from us. It needs <a href="https://gnupg.org/">GnuPG</a> (<code>gpg</code>), which Linux and Mac can install and Windows has in Gpg4win.</p>
+        <pre><code>curl -O https://scorpionai.tech/scorpion.asc
+curl -O https://scorpionai.tech/checksums/0.1.72/SHA256SUMS
+curl -O https://scorpionai.tech/checksums/0.1.72/SHA256SUMS.asc
+gpg --import scorpion.asc
+gpg --verify SHA256SUMS.asc SHA256SUMS</code></pre>
+        <p>It should say <strong>Good signature</strong>. The key's fingerprint is:</p>
+        <p><code>B877 3FEF A9EA F3C1 7AD1 70EA 466E E54B 849C DE26</code></p>
+        <p>If it says anything else, do not install the file: download it again, and write to <a href="mailto:support@scorpionai.tech">support@scorpionai.tech</a>.</p>
+        <p>Scorpion OS uses the same key to sign its updates, so updates inside Scorpion OS are checked the same way, by themselves.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer" data-site-footer></footer>
+  <script type="module" src="assets/site.js"></script>
+</body>
+</html>

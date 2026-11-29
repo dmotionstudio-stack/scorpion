@@ -33,7 +33,8 @@ WORK="${WORK:-$OS_DIR/work}"
 OUT="${OUT:-$OS_DIR/out}"
 CHROOT="$WORK/chroot"
 IMAGE="$WORK/image"
-ISO="$OUT/scorpion-os-$VERSION-amd64.iso"
+VARIANT="${SCORPION_OS_VARIANT:-full}" # lite: the same system without the built-in model and voice (BUNDLE not given): a much smaller image
+ISO="$OUT/scorpion-os-$VERSION$([ "$VARIANT" = lite ] && echo -lite)-amd64.iso"
 
 log() { printf '\n==> %s\n' "$*"; }
 die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
@@ -159,7 +160,7 @@ rm -f "$CHROOT/tmp/scorpion.deb" "$CHROOT/tmp/scorpion-os-base.deb"
 # make sudo ignore /etc/sudoers.d and leave files writable by user 1001.
 cp -a --no-preserve=ownership "$OS_DIR/rootfs/." "$CHROOT/"
 sh "$OS_DIR/patch-calamares.sh" "$CHROOT" # installs onto Btrfs (see the file)
-chmod 755 "$CHROOT/usr/bin/scorpion-session" "$CHROOT/usr/bin/scorpion-install" "$CHROOT/usr/bin/scorpion-windows" "$CHROOT"/usr/lib/scorpion-os/*
+chmod 755 "$CHROOT/usr/bin/scorpion-session" "$CHROOT/usr/bin/scorpion-install" "$CHROOT/usr/bin/scorpion-windows" "$CHROOT/usr/bin/scorpion-recovery" "$CHROOT"/usr/lib/scorpion-os/*
 chmod 600 "$CHROOT/etc/netplan/01-network-manager-all.yaml"
 # System snapshots: the command, its sudo rule (checked: a broken sudoers file
 # would lock sudo out) and apt's hook (checked: a broken one stops apt).
@@ -235,7 +236,7 @@ EOF
 in_chroot locale-gen en_US.UTF-8
 echo 'LANG=en_US.UTF-8' > "$CHROOT/etc/default/locale"
 in_chroot systemctl set-default graphical.target
-in_chroot systemctl enable NetworkManager.service bluetooth.service lightdm.service scorpion-boot-report.service || true
+in_chroot systemctl enable NetworkManager.service bluetooth.service lightdm.service scorpion-boot-report.service scorpion-drivers.service || true
 in_chroot update-initramfs -u -k all
 
 # Tidy up: nothing from the build machine stays in the system.
@@ -292,6 +293,13 @@ menuentry "Try or install Scorpion OS" {
 menuentry "Scorpion OS, keeping my changes on this USB stick" {
   set gfxpayload=keep
   linux /casper/vmlinuz boot=casper ignore_uuid persistent quiet splash ---
+  initrd /casper/initrd
+}
+# Recovery: fixes a Scorpion OS that is already installed on this computer (go back to a snapshot, repair the boot loader, copy files
+# out first). The live session opens the recovery window by itself (labwc autostart); nothing is erased.
+menuentry "Scorpion OS recovery (repair or restore an installed system)" {
+  set gfxpayload=keep
+  linux /casper/vmlinuz boot=casper ignore_uuid scorpion.recovery quiet splash ---
   initrd /casper/initrd
 }
 menuentry "Scorpion OS (safe graphics)" {

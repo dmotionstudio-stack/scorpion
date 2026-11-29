@@ -14,7 +14,7 @@ trap 'rm -rf "$PKG"' EXIT
 
 install -d "$PKG/DEBIAN" "$PKG/usr/bin" "$PKG/usr/share/applications" "$PKG/etc/xdg" "$PKG/usr/lib/scorpion-os" "$PKG/usr/lib/systemd/system"
 install -m 755 "$OS/rootfs/usr/bin/scorpion-windows" "$PKG/usr/bin/scorpion-windows"
-install -m 644 "$OS/rootfs/usr/share/applications/scorpion-windows.desktop" "$PKG/usr/share/applications/"
+install -m 644 "$OS/rootfs/usr/share/applications/scorpion-windows.desktop" "$OS/rootfs/usr/share/applications/scorpion-windows-programs.desktop" "$PKG/usr/share/applications/"
 install -m 644 "$OS/rootfs/etc/xdg/mimeapps.list" "$PKG/etc/xdg/mimeapps.list"
 install -m 755 "$HERE/enable-wine32" "$PKG/usr/lib/scorpion-os/enable-wine32"
 install -m 644 "$HERE/scorpion-wine32.service" "$PKG/usr/lib/systemd/system/scorpion-wine32.service"

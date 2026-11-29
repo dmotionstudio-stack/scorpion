@@ -3,7 +3,9 @@
 # user's own (~/.wine, "C:" for the programs). Double-clicking an .exe or .msi in Files, "open" from Scorpion, and a download
 # that finishes all come here (usr/share/applications/scorpion-windows.desktop, etc/xdg/mimeapps.list).
 #
-#   scorpion-windows setup.exe [arguments]   run a program (an .msi is installed with msiexec)
+#   scorpion-windows setup.exe [arguments]   run a program (an .msi is installed with msiexec); if it stops for a missing
+#                                            Windows component, it offers to add it and tries again
+#   scorpion-windows --programs              a window: open a program, add a popular one, add components, start over
 #   scorpion-windows --add vcrun2022         add a Windows component with winetricks (internet needed): corefonts,
 #                                            vcrun2022, dotnet48, d3dx9, directx9 ...
 #   scorpion-windows --list                  the programs Windows programs have added to the menu
@@ -17,9 +19,10 @@ export WINEARCH="${WINEARCH:-win64}"
 
 say() { command -v notify-send >/dev/null 2>&1 && notify-send -i wine "Windows programs" "$1" 2>/dev/null; echo "$1" >&2; }
 need_wine() { command -v wine >/dev/null 2>&1 || { say "Windows support is not installed on this system (the wine package)."; exit 127; }; }
+have() { command -v "$1" >/dev/null 2>&1; }
 
 # The first run makes the Windows folder: it takes a minute. No "install Mono / Gecko?" questions (they need the internet and a
-# click); a program that needs .NET asks for it with --add dotnet48.
+# click); a program that needs .NET is offered it (or asks for it with --add dotnet48).
 prepare() {
   [ -d "$WINEPREFIX/drive_c" ] && return 0
   say "Setting up Windows programs for the first time. This takes a minute."
@@ -28,8 +31,36 @@ prepare() {
   [ -d "$WINEPREFIX/drive_c" ] || { say "Could not set up Windows programs."; exit 1; }
 }
 
+# What a program that will not start is missing: Wine's log names the library it could not load, and the usual ones come from a
+# Windows component that winetricks adds. Prints the winetricks names, one per line, for a Wine log.
+components_for_log() {
+  local log="$1" out="" l libs
+  add() { case " $out " in *" $1 "*) ;; *) out="$out $1" ;; esac; }
+  libs=$(grep -ihE 'import_dll|c0000135|could not load|not found' "$log" 2>/dev/null | grep -oiE '[a-z0-9_]+\.dll' | tr 'A-Z' 'a-z' | sort -u)
+  for l in $libs; do
+    case "$l" in
+      vcruntime140*|msvcp140*|concrt140*|mfc140*|vcomp140*) add vcrun2022 ;;
+      msvcr120*|msvcp120*|mfc120*) add vcrun2013 ;;
+      msvcr110*|msvcp110*|mfc110*) add vcrun2012 ;;
+      msvcr100*|msvcp100*|mfc100*) add vcrun2010 ;;
+      msvcr90*|msvcp90*|mfc90*) add vcrun2008 ;;
+      mscoree*) add dotnet48 ;;
+      d3dx9_*) add d3dx9 ;;
+      d3dx10_*) add d3dx10 ;;
+      d3dx11_*) add d3dx11_43 ;;
+      xaudio2_*|x3daudio*|xactengine*|xapofx*) add xact ;;
+      d3dcompiler_47*) add d3dcompiler_47 ;;
+      d3dcompiler_4*) add d3dcompiler_43 ;;
+    esac
+  done
+  for l in $out; do echo "$l"; done
+}
+
+ask() { have zenity && zenity --question --width=420 --title="Windows programs" --text="$1" 2>/dev/null; }
+
 case "${1:-}" in
-  ''|-h|--help) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  ''|-h|--help) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  --components-for) components_for_log "${2:?a Wine log}"; exit 0 ;;
   --list)
     ls -1 "$HOME/.local/share/applications/wine/Programs" 2>/dev/null | sed 's/\.desktop$//' ; exit 0 ;;
   --reset)
@@ -37,15 +68,59 @@ case "${1:-}" in
     say "Windows programs reset. The old folder is ~/.wine.old."; exit 0 ;;
   --add)
     shift; [ $# -gt 0 ] || { echo "Which component? For example: scorpion-windows --add vcrun2022" >&2; exit 2; }
-    need_wine; command -v winetricks >/dev/null 2>&1 || { say "winetricks is not installed."; exit 127; }
+    need_wine; have winetricks || { say "winetricks is not installed."; exit 127; }
     prepare; exec winetricks -q "$@" ;;
+  --programs)
+    need_wine; have zenity || { say "zenity is not installed."; exit 127; }
+    while :; do
+      pick=$(zenity --list --title="Windows programs" --width=480 --height=360 --text="Windows programs run with Wine." --column=" " --column="What" \
+        open "Open a Windows program (.exe or .msi)…" popular "Add a popular program…" parts "Add Windows components…" \
+        installed "Show the programs added so far" reset "Start over with an empty Windows folder…" 2>/dev/null) || exit 0
+      case "$pick" in
+        open)
+          f=$(zenity --file-selection --title="Open a Windows program" --file-filter="Windows programs | *.exe *.EXE *.msi *.MSI" 2>/dev/null) && [ -n "$f" ] && { "$0" "$f" & } ;;
+        popular)
+          have winetricks || { say "winetricks is not installed."; continue; }
+          prepare
+          # winetricks checks each file it downloads; the list is its own (internet needed once).
+          apps=$(winetricks apps list 2>/dev/null | awk 'NF { n = $1; $1 = ""; sub(/^ +/, ""); print n; print $0 }')
+          [ -n "$apps" ] || { zenity --info --text="No list of programs is available (internet needed once)." 2>/dev/null; continue; }
+          app=$(printf '%s\n' "$apps" | zenity --list --title="Popular programs" --width=560 --height=420 --text="Each download is checked by winetricks." --column=Name --column=What 2>/dev/null) &&
+            [ -n "$app" ] && { winetricks -q "$app" && say "$app is installed." || say "Could not install $app."; } ;;
+        parts)
+          have winetricks || { say "winetricks is not installed."; continue; }
+          sel=$(zenity --list --checklist --title="Windows components" --width=520 --height=380 --text="Add what a program asks for:" --column=" " --column=Name --column=What \
+            FALSE corefonts "Windows fonts (Arial, Times…)" FALSE vcrun2022 "Visual C++ 2015-2022" FALSE dotnet48 ".NET Framework 4.8" \
+            FALSE d3dx9 "DirectX 9 libraries" FALSE dxvk "Faster graphics for DirectX games" 2>/dev/null) &&
+            [ -n "$sel" ] && { prepare; winetricks -q $(echo "$sel" | tr '|' ' ') && say "Added." || say "Could not add them."; } ;;
+        installed) zenity --info --width=360 --title="Windows programs" --text="$("$0" --list | head -30)" 2>/dev/null ;;
+        reset) zenity --question --text="Start over? The old Windows folder is kept as ~/.wine.old." 2>/dev/null && "$0" --reset ;;
+      esac
+    done ;;
 esac
 
 need_wine
 file="$1"; shift
 [ -e "$file" ] || { say "There is no file $file."; exit 1; }
 prepare
-case "${file,,}" in
-  *.msi) exec wine msiexec /i "$(winepath -w "$file" 2>/dev/null || echo "$file")" "$@" ;;
-  *) exec wine start /unix "$file" "$@" ;;
-esac
+
+# Run the program and wait for it (an installer asks for its components while it runs). If it stops for a missing component, offer to
+# add it and run it once more.
+logdir="${XDG_CACHE_HOME:-$HOME/.cache}/scorpion-windows"; mkdir -p "$logdir"
+run_once() {
+  : > "$logdir/last.log"
+  case "${file,,}" in
+    *.msi) WINEDEBUG="err+module,$WINEDEBUG" wine msiexec /i "$(winepath -w "$file" 2>/dev/null || echo "$file")" "$@" 2> "$logdir/last.log" ;;
+    *) WINEDEBUG="err+module,$WINEDEBUG" wine start /wait /unix "$file" "$@" 2> "$logdir/last.log" ;;
+  esac
+}
+run_once "$@"; code=$?
+if [ "$code" -ne 0 ] || grep -qiE 'c0000135|import_dll' "$logdir/last.log" 2>/dev/null; then
+  need=$(components_for_log "$logdir/last.log" | tr '\n' ' ')
+  if [ -n "${need// /}" ] && ask "This program needs: $need
+Add them now (internet needed) and try again?"; then
+    # shellcheck disable=SC2086
+    winetricks -q $need && { run_once "$@"; code=$?; }
+  fi
+fi
+exit "$code"

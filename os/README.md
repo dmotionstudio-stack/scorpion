@@ -118,9 +118,13 @@ Manager**. To make Windows the default, in Scorpion OS edit `/etc/default/grub`
 
 ## After installing
 
-- **NVIDIA graphics**: connect to the internet, then labwc's menu (or Scorpion's
-  settings) → **Additional drivers**, pick the recommended NVIDIA driver, restart.
-  Scorpion's models then run on the GPU through Vulkan.
+- **NVIDIA graphics**: the first time the installed system starts with the
+  internet connected, it installs the driver Ubuntu recommends by itself
+  (`scorpion-drivers`, after a snapshot) and Scorpion says **Restart to finish**.
+  It tries again at the next start if there was no internet (three tries). Turn
+  it off with `AUTO_DRIVERS=off` in `/etc/scorpion/drivers.conf`; by hand:
+  labwc's menu (or Scorpion's settings) → **Additional drivers**. Scorpion's
+  models then run on the GPU through Vulkan.
 - **Updates**: **Software Updater** (`update-manager`) brings Ubuntu's updates
   and new versions of Scorpion, from Scorpion's own repository
   (<https://dmotionstudio-stack.github.io/scorpion/apt>, signed with the key in
@@ -195,3 +199,14 @@ components some of them need. Nothing to set up:
 - The installer is in English; Calamares has translations, not yet set up here.
 - Tested by the automatic boot test in QEMU and by installing in VirtualBox. Real
   computers vary; please report what works and what doesn't.
+
+## Windows programs window, and recovery
+
+- **Windows programs** (menu entry, or `scorpion-windows --programs`): open an .exe or .msi, add a popular program from winetricks'
+  own list (each download is checked by winetricks), add Windows components, or start over. A program that stops for a missing
+  component (Visual C++, .NET, DirectX, XAudio) is recognised from Wine's log (`scorpion-windows --components-for LOG`); Scorpion
+  offers to add it and runs the program again.
+- **Recovery** (boot menu: *Scorpion OS recovery*): from the USB stick, fixes an installed Scorpion OS without erasing anything:
+  go back to a snapshot (`@undone-<time>` keeps what it was; `/home` is never touched), repair the boot loader, copy your files to an
+  external disk first, or open a terminal inside the installed system. Also by command: `scorpion-recovery --help`. It works on
+  systems installed on Btrfs (the installer's default). Reinstalling while keeping your files is not part of it.

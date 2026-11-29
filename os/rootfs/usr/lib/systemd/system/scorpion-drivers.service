@@ -1,0 +1,15 @@
+[Unit]
+Description=Scorpion OS: install the recommended drivers (first start of the installed system)
+# The installed system only: the live system runs from a USB stick and has nothing to keep.
+ConditionKernelCommandLine=!boot=casper
+ConditionPathExists=!/var/lib/scorpion-os/drivers-done
+After=network-online.target NetworkManager-wait-online.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/scorpion-os/scorpion-drivers
+TimeoutStartSec=3600
+
+[Install]
+WantedBy=multi-user.target

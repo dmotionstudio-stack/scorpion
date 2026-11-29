@@ -1,0 +1,49 @@
+#!/bin/bash
+# Scorpion OS: the graphics (and other) drivers the computer needs, installed by themselves the first time the installed system
+# starts online (scorpion-drivers.service), so a computer with an NVIDIA card has its driver without anyone opening "Additional
+# drivers". Never in the live system. A snapshot is taken first (Btrfs), so it can be undone, and Scorpion says "Restart to finish".
+#
+#   scorpion-drivers            install what Ubuntu recommends for this computer's hardware, once
+#   scorpion-drivers --force    again (after new hardware)
+#
+# Off with:  echo 'AUTO_DRIVERS=off' | sudo tee /etc/scorpion/drivers.conf
+# A failure (no internet yet) is tried again at the next start, three times; then it stops trying (the state is in /var/lib/scorpion-os).
+set -u
+STATE="${SCORPION_DRIVERS_STATE:-/var/lib/scorpion-os}"
+CONF="${SCORPION_DRIVERS_CONF:-/etc/scorpion/drivers.conf}"
+AUTO_DRIVERS=on
+[ -r "$CONF" ] && . "$CONF"
+log() { echo "scorpion-drivers: $*"; logger -t scorpion-drivers "$*" 2>/dev/null || true; }
+
+mkdir -p "$STATE"
+if [ "${1:-}" != "--force" ]; then
+  [ "$AUTO_DRIVERS" = off ] && { log "off in $CONF"; exit 0; }
+  [ -e "$STATE/drivers-done" ] && exit 0
+fi
+
+tries=$(cat "$STATE/drivers-tries" 2>/dev/null || echo 0)
+if [ "${1:-}" != "--force" ] && [ "$tries" -ge 3 ]; then log "gave up after $tries tries"; touch "$STATE/drivers-done"; exit 0; fi
+echo $((tries + 1)) > "$STATE/drivers-tries"
+
+# Nothing recommended (most computers: the open drivers in the kernel do the work): done, nothing installed.
+if ! ubuntu-drivers devices 2>/dev/null | grep -q 'recommended'; then
+  log "no extra driver is recommended for this computer"
+  touch "$STATE/drivers-done"
+  exit 0
+fi
+
+# Drivers come from the internet.
+if ! timeout 20 apt-get -o DPkg::Lock::Timeout=300 -q update >/dev/null 2>&1; then log "no internet yet: trying again at the next start"; exit 0; fi
+
+command -v scorpion-snapshot >/dev/null 2>&1 && scorpion-snapshot create "Before installing drivers" >/dev/null 2>&1 || true
+log "installing the recommended drivers"
+if DEBIAN_FRONTEND=noninteractive ubuntu-drivers install >"$STATE/drivers.log" 2>&1; then
+  log "installed: restart to use them"
+  touch "$STATE/drivers-done"
+  # The same sign Ubuntu's own updates leave: Scorpion shows "Restart to finish".
+  touch /var/run/reboot-required 2>/dev/null || true
+  echo ubuntu-drivers >> /var/run/reboot-required.pkgs 2>/dev/null || true
+else
+  log "the install failed (see $STATE/drivers.log): trying again at the next start"
+fi
+exit 0

@@ -14,6 +14,11 @@ on:
       model:
         description: 'Built-in models, comma separated catalog ids (Scorpion picks the one that suits the computer), or none'
         default: qwen3.5-4b,qwen3-1.7b,lfm3-1.7b,embeddinggemma-2
+      variant:
+        description: 'full (with the built-in models and voice) or lite (a much smaller image: Scorpion fetches the model from inside the app)'
+        type: choice
+        options: [full, lite]
+        default: full
       publish:
         description: Publish this Scorpion build to the update repository
         type: boolean
@@ -23,7 +28,8 @@ on:
 
 env:
   SCORPION_OS_VERSION: ${{ inputs.version || '0.1' }}
-  SCORPION_MODEL: ${{ inputs.model || 'qwen3.5-4b,qwen3-1.7b,lfm3-1.7b,embeddinggemma-2' }}
+  SCORPION_OS_VARIANT: ${{ inputs.variant || 'full' }}
+  SCORPION_MODEL: ${{ inputs.variant == 'lite' && 'none' || inputs.model || 'qwen3.5-4b,qwen3-1.7b,lfm3-1.7b,embeddinggemma-2' }}
 
 jobs:
   linux-app:
@@ -170,7 +176,7 @@ jobs:
             apt-${{ env.WEEK }}-
             apt-
       - name: Build the ISO
-        run: sudo --preserve-env=SCORPION_OS_VERSION APT_CACHE=/mnt/apt-cache WORK=/mnt/scorpion-os OUT="$PWD/out" BUNDLE="$([ -d bundle ] && echo "$PWD/bundle")" bash os/build-iso.sh app/*.deb
+        run: sudo --preserve-env=SCORPION_OS_VERSION,SCORPION_OS_VARIANT APT_CACHE=/mnt/apt-cache WORK=/mnt/scorpion-os OUT="$PWD/out" BUNDLE="$([ -d bundle ] && echo "$PWD/bundle")" bash os/build-iso.sh app/*.deb
       - uses: actions/upload-artifact@v4
         with:
           name: scorpion-os-iso
@@ -226,6 +232,14 @@ jobs:
         with:
           name: scorpion-os-iso
           path: out
+      # The checksum of the image, signed with Scorpion's release key (website/verify.html says how to check it).
+      - uses: actions/checkout@v4
+        if: env.HAS_R2 == 'true'
+      - name: Sign the checksum
+        if: env.HAS_R2 == 'true'
+        env:
+          APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
+        run: bash scripts/sign-checksums.sh out/*.sha256
       - name: Upload
         if: env.HAS_R2 == 'true'
         env:
@@ -237,7 +251,7 @@ jobs:
           R2_ENDPOINT: https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
         run: |
           ls -la out
-          for f in out/*.iso out/*.sha256; do
+          for f in out/*.iso out/*.sha256 out/*.sha256.asc; do
             [ -e "$f" ] && aws s3 cp "$f" "s3://$R2_BUCKET/os/$(basename "$f")" --endpoint-url "$R2_ENDPOINT" --no-progress
           done
           true

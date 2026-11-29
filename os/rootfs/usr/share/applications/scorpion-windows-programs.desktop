@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Windows programs
+Comment=Open or add Windows programs (Wine), and the components they need
+Exec=scorpion-windows --programs
+Icon=wine
+Terminal=false
+Categories=Utility;System;

@@ -174,6 +174,7 @@ jobs:
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
+          APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
         run: |
           # GitHub turns spaces in file names into dots, but latest.yml names
           # the installer with dashes (Scorpion-Setup-x.y.z.exe): rename to
@@ -189,9 +190,12 @@ jobs:
           want="dist/$(sed -n 's/^path: //p' dist/latest.yml)"
           [ -f "$want" ] || { echo "latest.yml names $want, which isn't here"; exit 1; }
           grep -q "^version: ${GITHUB_REF_NAME#v}$" dist/latest.yml || { echo "latest.yml isn't version ${GITHUB_REF_NAME#v}"; exit 1; }
+          # The checksums of every installer, signed with Scorpion's release key (website/verify.html).
+          (cd dist && sha256sum *.exe *.dmg *.zip > SHA256SUMS)
+          APT_SIGNING_KEY="$APT_SIGNING_KEY" bash scripts/sign-checksums.sh dist/SHA256SUMS
           notes="docs/releases/${GITHUB_REF_NAME}.md"
           if [ -f "$notes" ]; then set -- --notes-file "$notes"; else set -- --generate-notes; fi
-          gh release create "$GITHUB_REF_NAME" dist/*.exe dist/*.exe.blockmap dist/latest.yml dist/*.dmg dist/*.zip dist/*.zip.blockmap dist/latest-mac.yml --title "Scorpion ${GITHUB_REF_NAME#v}" "$@"
+          gh release create "$GITHUB_REF_NAME" dist/*.exe dist/*.exe.blockmap dist/latest.yml dist/*.dmg dist/*.zip dist/*.zip.blockmap dist/latest-mac.yml dist/SHA256SUMS* --title "Scorpion ${GITHUB_REF_NAME#v}" "$@"
       # The website's downloads come from Cloudflare R2 (a GitHub release holds files up to 2 GB; this is also where
       # the big Scorpion OS image goes). Files go to <bucket>/<version>/ under the names the website's catalog uses.
       - name: Copy the installers to Cloudflare R2
@@ -206,6 +210,7 @@ jobs:
         run: |
           v="${GITHUB_REF_NAME#v}"
           put() { aws s3 cp "$1" "s3://$R2_BUCKET/$v/$2" --endpoint-url "$R2_ENDPOINT" --no-progress; }
+          put dist/SHA256SUMS SHA256SUMS; [ -f dist/SHA256SUMS.asc ] && put dist/SHA256SUMS.asc SHA256SUMS.asc
           for f in dist/*.exe; do put "$f" "Scorpion Setup $v.exe"; done
           for f in dist/*arm64.dmg; do put "$f" "Scorpion-$v-arm64.dmg"; done
           for f in dist/*.dmg; do case "$f" in *arm64.dmg) ;; *) put "$f" "Scorpion-$v.dmg";; esac; done

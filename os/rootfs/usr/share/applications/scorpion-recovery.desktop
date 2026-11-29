@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Scorpion OS recovery
+Comment=Repair or restore an installed Scorpion OS from this USB stick
+Exec=scorpion-recovery
+Icon=system-software-update
+Terminal=false
+Categories=System;

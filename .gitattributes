@@ -5,3 +5,4 @@ src/vendor/** -text
 os/**/*.sh text eol=lf
 os/base/* text eol=lf
 os/rootfs/usr/bin/* text eol=lf
+scripts/*.sh text eol=lf

@@ -13,6 +13,9 @@ for agent in /usr/lib/policykit-1-gnome/polkit-gnome-authentication-agent-1 /usr
   [ -x "$agent" ] && { "$agent" & break; }
 done
 
+# Booted from the boot menu's "Scorpion OS recovery": the recovery window opens by itself, over the desktop.
+grep -qw scorpion.recovery /proc/cmdline 2>/dev/null && { sleep 8; /usr/bin/scorpion-recovery; } >/dev/null 2>&1 &
+
 # This session's logs (Scorpion and its shell), with the last session's kept
 # beside them as *.old.log.
 logs="${XDG_STATE_HOME:-$HOME/.local/state}/scorpion"

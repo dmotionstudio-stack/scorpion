@@ -1,0 +1,147 @@
+#!/bin/bash
+# Scorpion OS recovery: fix an installed Scorpion OS from the USB stick (boot menu: "Scorpion OS recovery"), without losing anything.
+#
+#   scorpion-recovery                        the window (what the boot menu entry opens)
+#   scorpion-recovery find                   the installed Scorpion OS systems on this computer (one device per line)
+#   scorpion-recovery snapshots DEVICE       its snapshots, newest first (id, date, why)
+#   scorpion-recovery undo DEVICE ID         put that system back as it was in a snapshot (files in /home stay as they are)
+#   scorpion-recovery repair-boot DEVICE     put the boot loader back (when the computer no longer starts Scorpion OS)
+#   scorpion-recovery backup DEVICE FOLDER   copy the files in /home to a folder (an external disk) first
+#   scorpion-recovery shell DEVICE           a terminal inside that system, to fix it by hand
+#
+# An installed system is a Btrfs volume with the system in @, the files in @home and the snapshots in @snapshots (see scorpion-snapshot).
+# Nothing here erases anything: an undo keeps what the system was as @undone-<time>.
+# SCORPION_RECOVERY_TOP (a folder standing in for the volume) and SCORPION_RECOVERY_DRY (print the commands) are for the tests.
+set -uo pipefail
+
+say() { echo "$*"; }
+die() { echo "scorpion-recovery: $*" >&2; exit 1; }
+run() { if [ -n "${SCORPION_RECOVERY_DRY:-}" ]; then echo "+ $*"; else "$@"; fi; }
+[ "$(id -u)" -eq 0 ] || [ -n "${SCORPION_RECOVERY_TOP:-}" ] || exec sudo -n "$0" "$@"
+
+TOP=/run/scorpion-recovery/top
+mount_top() { # DEVICE: the volume's top (every subvolume), mounted for the work
+  if [ -n "${SCORPION_RECOVERY_TOP:-}" ]; then TOP="$SCORPION_RECOVERY_TOP"; return 0; fi
+  mkdir -p "$TOP"; mountpoint -q "$TOP" && umount "$TOP"
+  mount -o subvolid=5 "$1" "$TOP" || die "cannot open $1"
+}
+unmount_top() { [ -n "${SCORPION_RECOVERY_TOP:-}" ] || { mountpoint -q "$TOP" && umount "$TOP"; }; return 0; }
+device() { [ -n "${1:-}" ] || die "which device? (scorpion-recovery find)"; echo "$1"; }
+
+find_systems() {
+  if [ -n "${SCORPION_RECOVERY_TOP:-}" ]; then echo "test-device"; return 0; fi
+  local dev probe
+  for dev in $(lsblk -rpno NAME,FSTYPE | awk '$2 == "btrfs" { print $1 }'); do
+    probe=$(mktemp -d); mount -o ro,subvolid=5 "$dev" "$probe" 2>/dev/null || { rmdir "$probe"; continue; }
+    [ -d "$probe/@" ] && [ -d "$probe/@/etc/scorpion" -o -e "$probe/@/usr/bin/scorpion-snapshot" ] && echo "$dev"
+    umount "$probe"; rmdir "$probe"
+  done
+}
+
+snapshots() {
+  mount_top "$(device "${1:-}")"
+  local id date reason
+  for id in $(ls -1 "$TOP/@snapshots" 2>/dev/null | grep -E '^[0-9]{8}-[0-9]{6}$' | sort -r); do
+    IFS=$'\t' read -r date reason < "$TOP/@snapshots/$id.info" 2>/dev/null || { date=""; reason=""; }
+    printf '%s\t%s\t%s\n' "$id" "$date" "$reason"
+  done
+  unmount_top
+}
+
+undo() {
+  local id="${2:-}"
+  [[ "$id" =~ ^[0-9]{8}-[0-9]{6}$ ]] || die "which snapshot? (scorpion-recovery snapshots DEVICE)"
+  mount_top "$(device "${1:-}")"
+  [ -d "$TOP/@snapshots/$id" ] || { unmount_top; die "no snapshot $id"; }
+  local stamp; stamp=$(date +%Y%m%d-%H%M%S)
+  mv "$TOP/@" "$TOP/@undone-$stamp" || { unmount_top; die "cannot move the system aside"; }
+  run btrfs subvolume snapshot "$TOP/@snapshots/$id" "$TOP/@" >/dev/null || { mv "$TOP/@undone-$stamp" "$TOP/@"; unmount_top; die "the undo failed; nothing was changed"; }
+  local old
+  for old in $(ls -1 "$TOP" | grep -E '^@undone-' | sort -r | tail -n +3); do btrfs subvolume delete "$TOP/$old" >/dev/null 2>&1 || true; done
+  unmount_top
+  say "The system is back as it was in $id. Restart the computer without the USB stick. Your files in /home are as they were."
+}
+
+backup() {
+  local dest="${2:?which folder?}"
+  mount_top "$(device "${1:-}")"
+  [ -d "$TOP/@home" ] || { unmount_top; die "no files found to copy"; }
+  local to="$dest/scorpion-files-$(date +%Y%m%d-%H%M%S)"
+  mkdir -p "$to" && run rsync -a "$TOP/@home/" "$to/" || { unmount_top; die "the copy failed"; }
+  unmount_top
+  say "Your files are copied to $to"
+}
+
+repair_boot() {
+  local dev; dev=$(device "${1:-}")
+  local target=/run/scorpion-recovery/target
+  mkdir -p "$target"
+  run mount -o subvol=@ "$dev" "$target" || die "cannot open the system on $dev"
+  # The boot partition (EFI System Partition) of the same disk, when there is one.
+  local disk esp
+  disk=$(lsblk -rpno PKNAME "$dev" 2>/dev/null | head -n 1)
+  esp=$(lsblk -rpno NAME,PARTTYPE "${disk:-/dev/null}" 2>/dev/null | awk 'tolower($2) == "c12a7328-f81f-11d2-ba4b-00a0c93ec93b" { print $1; exit }')
+  [ -n "$esp" ] && { run mkdir -p "$target/boot/efi"; run mount "$esp" "$target/boot/efi"; }
+  local m
+  for m in dev proc sys run; do run mount --rbind "/$m" "$target/$m"; done
+  if [ -n "$esp" ]; then
+    run chroot "$target" grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=ubuntu --recheck
+  else
+    run chroot "$target" grub-install --target=i386-pc "${disk:-/dev/sda}"
+  fi
+  run chroot "$target" update-grub
+  for m in run sys proc dev; do run umount -R "$target/$m" 2>/dev/null; done
+  [ -n "$esp" ] && run umount "$target/boot/efi"
+  run umount "$target"
+  say "The boot loader is back. Restart the computer without the USB stick."
+}
+
+shell_in() {
+  local dev; dev=$(device "${1:-}") target=/run/scorpion-recovery/target m
+  mkdir -p "$target"; run mount -o subvol=@ "$dev" "$target" || die "cannot open $dev"
+  for m in dev proc sys run; do run mount --rbind "/$m" "$target/$m"; done
+  say "A terminal inside the installed system. Type exit to leave."
+  run chroot "$target" /bin/bash
+  for m in run sys proc dev; do run umount -R "$target/$m" 2>/dev/null; done
+  run umount "$target"
+}
+
+gui() {
+  command -v zenity >/dev/null 2>&1 || die "zenity is not installed (use the commands: scorpion-recovery --help)"
+  local systems dev
+  systems=$(find_systems)
+  [ -n "$systems" ] || { zenity --error --title="Scorpion OS recovery" --text="No installed Scorpion OS was found on this computer." 2>/dev/null; exit 1; }
+  dev=$(printf '%s\n' "$systems" | head -n 1)
+  [ "$(printf '%s\n' "$systems" | wc -l)" -gt 1 ] && dev=$(printf '%s\n' "$systems" | zenity --list --title="Scorpion OS recovery" --text="Which system?" --column=Disk 2>/dev/null) || true
+  [ -n "$dev" ] || exit 0
+  while :; do
+    pick=$(zenity --list --title="Scorpion OS recovery" --width=520 --height=360 --text="Fixing the system on $dev. Nothing is erased." --column=" " --column="What" \
+      undo "Go back to an earlier snapshot (it worked then)" boot "The computer does not start Scorpion OS: repair the boot loader" \
+      backup "Copy my files to an external disk first" shell "A terminal inside the system (for experts)" 2>/dev/null) || exit 0
+    case "$pick" in
+      undo)
+        list=$(snapshots "$dev" | awk -F'\t' '{ print $1; print $2 "  " $3 }')
+        [ -n "$list" ] || { zenity --info --text="This system has no snapshots." 2>/dev/null; continue; }
+        id=$(printf '%s\n' "$list" | zenity --list --title="Snapshots" --width=620 --height=380 --text="Pick the moment to go back to:" --column=Snapshot --column=When 2>/dev/null) || continue
+        zenity --question --text="Go back to $id? Your files in /home stay as they are." 2>/dev/null && zenity --info --text="$(undo "$dev" "$id" 2>&1)" 2>/dev/null ;;
+      boot) zenity --question --text="Repair the boot loader of the system on $dev?" 2>/dev/null && zenity --info --text="$(repair_boot "$dev" 2>&1 | tail -3)" 2>/dev/null ;;
+      backup)
+        to=$(zenity --file-selection --directory --title="Copy my files to which folder (an external disk)?" 2>/dev/null) || continue
+        zenity --info --text="$(backup "$dev" "$to" 2>&1)" 2>/dev/null ;;
+      shell) foot -e "$0" shell "$dev" ;;
+    esac
+  done
+}
+
+cmd="${1:-gui}"; shift || true
+case "$cmd" in
+  gui) gui ;;
+  find) find_systems ;;
+  snapshots) snapshots "$@" ;;
+  undo) undo "$@" ;;
+  backup) backup "$@" ;;
+  repair-boot) repair_boot "$@" ;;
+  shell) shell_in "$@" ;;
+  -h|--help) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//' ;;
+  *) die "unknown command $cmd (scorpion-recovery --help)" ;;
+esac
