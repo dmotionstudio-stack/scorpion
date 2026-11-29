@@ -259,14 +259,15 @@ jobs:
     env:
       HAS_R2: ${{ secrets.R2_BUCKET != '' && secrets.R2_ACCOUNT_ID != '' && secrets.R2_ACCESS_KEY_ID != '' && secrets.R2_SECRET_ACCESS_KEY != '' }}
     steps:
+      # (The checkout comes first: it cleans the folder, which would delete the downloaded image.)
+      - uses: actions/checkout@v4
+        if: env.HAS_R2 == 'true'
       - uses: actions/download-artifact@v4
         if: env.HAS_R2 == 'true'
         with:
           name: scorpion-os-iso
           path: out
       # The checksum of the image, signed with Scorpion's release key (website/verify.html says how to check it).
-      - uses: actions/checkout@v4
-        if: env.HAS_R2 == 'true'
       - name: Sign the checksum
         if: env.HAS_R2 == 'true'
         env:

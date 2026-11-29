@@ -99,3 +99,11 @@ test('the image build is given the scorpion package itself, not the first .deb i
   assert.match(run, /build-iso\.sh app\/scorpion_\*\.deb/);
   assert.ok(!/build-iso\.sh app\/\*\.deb/.test(run));
 });
+
+test('in the R2 job the checkout comes before the image is downloaded (a checkout cleans the folder, and deleted the image)', () => {
+  const steps = load('scorpion-os.yml').jobs['publish-r2'].steps;
+  const at = (re) => steps.findIndex((s) => re.test(String(s.uses || s.name)));
+  assert.ok(at(/actions\/checkout/) < at(/download-artifact/));
+  assert.ok(at(/download-artifact/) < at(/Sign the checksum/));
+  assert.ok(at(/Sign the checksum/) < at(/^Upload$/));
+});
