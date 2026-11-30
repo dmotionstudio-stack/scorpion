@@ -4,6 +4,7 @@ const NAV = [
   ['features.html', 'Features'],
   ['orb.html', 'The ORB'],
   ['os.html', 'Scorpion OS'],
+  ['android.html', 'Mobile'],
   ['download.html', 'Pricing'],
   ['updates.html', 'Updates'],
   ['guide.html', 'Guide'],

@@ -34,6 +34,20 @@
       </div>
     </section>
 
+    <section class="section" id="platforms" style="padding-top:20px">
+      <div class="wrap">
+        <div class="section-head center">
+          <span class="eyebrow">Mobile</span>
+          <h2>Scorpion beyond the computer</h2>
+        </div>
+        <div class="grid grid-3">
+          <div class="card feature"><h3>Android phones</h3><p>Available now. The AI runs on the phone itself, with a model built in, so it works with no internet from the first start.</p><p><span class="tag release">Available now</span></p></div>
+          <div class="card feature"><h3>iPhone</h3><p>A version for iPhone is planned, with the same promise: the AI on the phone, and what you say stays there.</p><p><span class="tag">Coming soon</span></p></div>
+          <div class="card feature"><h3>Tablets</h3><p>A layout made for the bigger screen of a tablet is planned too.</p><p><span class="tag">Coming soon</span></p></div>
+        </div>
+      </div>
+    </section>
+
     <section class="section" id="install">
       <div class="wrap">
         <div class="section-head center">
@@ -88,7 +102,7 @@
   <script type="module" src="assets/site.js"></script>
   <script type="module">
     // The newest Android app (the Android workflow writes android/latest.json into our bucket after each release).
-    const button = document.querySelector('[data-android-download]');
+    const buttons = document.querySelectorAll('[data-android-download]');
     const note = document.querySelector('[data-android-note]');
     const check = document.querySelector('[data-android-check]');
     try {
@@ -96,12 +110,11 @@
       if (!res.ok) throw new Error('not published');
       const info = await res.json();
       const gb = info.bytes ? (info.bytes / 1e9).toFixed(2) + ' GB' : '';
-      button.href = '/android/download';
+      buttons.forEach((b) => { b.href = '/android/download'; });
       note.textContent = `Version ${info.version}${gb ? ', ' + gb : ''}. Free.`;
       if (info.sha256) check.textContent = `To check the download, its SHA-256 is ${info.sha256}.`;
     } catch {
-      button.removeAttribute('href');
-      button.setAttribute('aria-disabled', 'true');
+      buttons.forEach((b) => { b.removeAttribute('href'); b.setAttribute('aria-disabled', 'true'); });
       note.textContent = 'The Android app is not published here yet. Please check back soon.';
     }
   </script>

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>The ORB: Scorpion</title>
-  <meta name="description" content="Interact turns Scorpion into a holographic orb you talk to face to face, control with your hands, and use to run your whole computer.">
+  <meta name="description" content="Interact turns Scorpion into a holographic orb you talk to face to face, control with your voice, and use to run your whole computer.">
   <link rel="icon" href="assets/icon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -39,9 +39,9 @@
             <button class="chip" data-orb-state="speaking" aria-pressed="false">Speaking</button>
           </div>
           <ul class="checks">
-            <li>Shortcuts and every open window orbit the orb: say a name, click, or point and pinch</li>
-            <li>Apps open in a panel beside the orb; sweep your hand to switch</li>
-            <li>Your hand sweeps between apps, and thumbs up or down answers its questions</li>
+            <li>Shortcuts and every open window orbit the orb: say a name or click</li>
+            <li>Apps open in a panel beside the orb; click to switch</li>
+            <li>Say yes or no to answer its questions</li>
             <li>Say "Scorpion" to start talking; camera and voice never leave your computer</li>
           </ul>
           <p class="orb-info" data-demo-info hidden></p>
@@ -67,7 +67,7 @@
         <div>
           <span class="eyebrow">The humanoid</span>
           <h2>The orb can become a humanoid.</h2>
-          <p class="lead">Scorpion can show itself as a holographic orb or as a living humanoid, and change between the two when you ask. It listens, thinks and speaks, follows your hand and face, and reacts. Move your pointer over it.</p>
+          <p class="lead">Scorpion can show itself as a holographic orb or as a living humanoid, and change between the two when you ask. It listens, thinks and speaks, follows your face, and reacts. Move your pointer over it.</p>
           <div class="state-buttons" role="group" aria-label="State">
             <button class="chip" data-forms-state-btn="standby" aria-pressed="true">Standby</button>
             <button class="chip" data-forms-state-btn="listening" aria-pressed="false">Listening</button>
@@ -80,7 +80,7 @@
           </div>
           <ul class="checks">
             <li>It enters in a different way each time: from its heart, dissolving, a spiral, a spin, a jelly pop, a fly-in, or growing from a seed of light</li>
-            <li>It sways its head hello to an open palm, nods to a thumbs-up, and bows when you say goodbye</li>
+            <li>It nods when a command goes well, shakes its head at an alert, and bows when you say goodbye</li>
             <li>Say "transform into the humanoid" or "show me the orb", and it changes in slow motion</li>
             <li>It waits until you have finished, and listens for your voice, not the room</li>
           </ul>
@@ -102,39 +102,12 @@
           <h2>You always know what Scorpion is doing.</h2>
         </div>
         <div class="grid grid-3">
-          <div class="card feature"><h3>Standby</h3><p>Calm and slow. Say "Scorpion", press Space, or give a thumbs up to start talking.</p></div>
+          <div class="card feature"><h3>Standby</h3><p>Calm and slow. Say "Scorpion" or press Space to start talking.</p></div>
           <div class="card feature"><h3>Listening</h3><p>The core pulses with your voice while Whisper turns speech into text on your computer. It waits until you have finished, and hears your voice, not the fans and keyboards.</p></div>
           <div class="card feature"><h3>Thinking</h3><p>The shells spin faster and the code around it races while the model works out an answer.</p></div>
           <div class="card feature"><h3>Working</h3><p>A tool is running: opening an app, reading files, changing a setting. The scan rings sweep.</p></div>
-          <div class="card feature"><h3>Asking you</h3><p>It holds still and waits. Answer out loud, click, or give a thumbs up or down.</p></div>
+          <div class="card feature"><h3>Asking you</h3><p>It holds still and waits. Answer out loud or click.</p></div>
           <div class="card feature"><h3>Speaking</h3><p>It glows with its own voice, and starts the first sentence as soon as it is ready. Interrupt any time with Space.</p></div>
-        </div>
-      </div>
-    </section>
-
-    <section class="section" id="gestures">
-      <div class="wrap">
-        <div class="section-head center">
-          <span class="eyebrow">Hand gestures</span>
-          <h2>Your hand runs the orb.</h2>
-          <p class="lead">With gestures on, the webcam follows your hands. Video stays on your computer and is never recorded or sent anywhere.</p>
-        </div>
-        <div class="table-wrap">
-          <table class="table">
-            <thead><tr><th>Gesture</th><th>On the orb</th><th>Inside an app</th></tr></thead>
-            <tbody>
-              <tr><td>Point (index finger up)</td><td>Highlight a shortcut</td><td>Move the mouse pointer</td></tr>
-              <tr><td>Quick pinch, thumb and index</td><td>Open the shortcut</td><td>Click</td></tr>
-              <tr><td>Pinch, hold and move</td><td>Spin the orb</td><td>Drag</td></tr>
-              <tr><td>Two fingers up, move up or down</td><td>Turn the shortcut rings</td><td>Scroll</td></tr>
-              <tr><td>Both hands pinched, spread or close</td><td>Zoom the orb</td><td>Zoom the app</td></tr>
-              <tr><td>Open hand, sweep left or right</td><td>Previous or next app</td><td>Previous or next app</td></tr>
-              <tr><td>Open hand, push toward the screen</td><td>Back</td><td>Back to the orb</td></tr>
-              <tr><td>Closed hand, thrown toward the screen</td><td colspan="2">Swaps the orb and the humanoid, as often as you like</td></tr>
-              <tr><td>Thumb up or down, held</td><td colspan="2">Yes or no to a question; otherwise talk or stop</td></tr>
-              <tr><td>Open palm, shown to the camera</td><td colspan="2">The humanoid sways its head to say hello; a thumbs-up makes it nod</td></tr>
-            </tbody>
-          </table>
         </div>
       </div>
     </section>
@@ -147,8 +120,8 @@
         </div>
         <div class="grid grid-3">
           <div class="card feature"><h3>Apps inside the orb</h3><p>Every app you open gets a tile beside the orb, up to six at once, like Windows Snap, and the orb stays on screen. Leave the orb and every app gets its normal window back.</p></div>
-          <div class="card feature"><h3>Ask out loud</h3><p>"Switch to Outlook", "open Wi-Fi settings", "lock the screen", "turn off hand gestures", "what's that noise?". Anything that changes something is asked out loud first.</p></div>
-          <div class="card feature"><h3>The humanoid</h3><p>A second form of the orb: a 3D hologram figure that follows your hand and face, listens, speaks and reacts. "Transform into the humanoid" and "show me the orb" switch between them, in slow motion.</p></div>
+          <div class="card feature"><h3>Ask out loud</h3><p>"Switch to Outlook", "open Wi-Fi settings", "lock the screen", "what's that noise?". Anything that changes something is asked out loud first.</p></div>
+          <div class="card feature"><h3>The humanoid</h3><p>A second form of the orb: a 3D hologram figure that follows your face, listens, speaks and reacts. "Transform into the humanoid" and "show me the orb" switch between them, in slow motion.</p></div>
           <div class="card feature"><h3>Looks you can change</h3><p>Hologram, Glass or Wireframe, a soft, normal or bright glow, background lines on or off, and soft sounds when it starts listening and finishes thinking.</p></div>
           <div class="card feature"><h3>It knows you</h3><p>With face recognition on, it turns toward whoever is talking and greets them by name.</p></div>
           <div class="card feature"><h3>Gentle alerts</h3><p>It pulses for low battery, finished downloads, schedules and check-ins, and can say them aloud.</p></div>
@@ -162,7 +135,7 @@
         <div class="cta-band">
           <div>
             <h2>The orb and the humanoid are free on Windows and Mac.</h2>
-            <p>Download Scorpion at no cost. Every edition includes Interact, voice and hand gestures.</p>
+            <p>Download Scorpion at no cost. Every edition includes Interact and voice.</p>
           </div>
           <a class="btn btn-gold" href="download.html">Get Scorpion</a>
         </div>
