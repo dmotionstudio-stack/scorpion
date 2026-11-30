@@ -228,6 +228,6 @@ export function orbHint(language, voiceOnly = false) {
   if (voiceOnly) return `${key(orbT(language, 'say'))} ${t('andAsk')} ${key('Space')} ${t('talkInterrupt')} ${key('Esc')} ${t('leave')}`;
   return [
     [key('Click'), t('shortcut')], [key('Space'), t('talkInterrupt')], [key('Drag'), t('spin')], [key('Scroll'), t('zoom')],
-    [key('F'), t('face')], [key('R'), t('reset')], [key('Esc'), t('exit')],
+    [key('F'), t('face')], [key('G'), t('gestures')], [key('R'), t('reset')], [key('Esc'), t('exit')],
   ].map(([k, label]) => `${k} ${label}`).join(' ');
 }

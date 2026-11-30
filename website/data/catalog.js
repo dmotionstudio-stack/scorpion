@@ -77,7 +77,7 @@ export const EDITIONS = [
     features: [
       'One platform: Windows, Mac or Linux',
       'Chat, agent, voice and memory',
-      'The ORB and its humanoid, and voice commands',
+      'The ORB and its humanoid, hand gestures and voice commands',
       'Download the model inside the app',
       'The version you buy, yours forever',
     ],

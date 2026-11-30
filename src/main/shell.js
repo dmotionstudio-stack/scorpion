@@ -341,7 +341,7 @@ export async function startShell(kind) {
     // The desktop: Scorpion's home screen, filling the screen above the taskbar.
     const main = deps.getMainWindow();
     main?.maximize();
-    // The desktop keeps listening for the wake word while apps
+    // The desktop keeps listening for gestures and the wake word while apps
     // are in front of it.
     main?.webContents.setBackgroundThrottling(false);
     deps.showView('desktop', { signin: true });

@@ -9,6 +9,8 @@ import { initHome } from './home-ui.js';
 import { initDesktop } from './desktop-ui.js';
 import { initOrbSystem } from './orb-system.js';
 import { orbT, orbHint } from './orb-text.js';
+import { initHandControl } from './hand-control.js';
+import { HandTracker, cameraError } from './gestures.js';
 import { initWelcome } from './welcome.js';
 import { initLookSettings } from './settings-look.js';
 import { initInteractTaskbar } from './interact-taskbar.js';
@@ -164,6 +166,7 @@ let extras = null; // Skills, Personality, Connections and the Memory page extra
 let home = null; // the home screen (home-ui.js)
 let desktopUi = null; // Apps, Files and Settings → Windows desktop (desktop-ui.js)
 let orbSys = null; // the orb as the whole system (orb-system.js)
+let hands = null; // hand gestures on Scorpion's own screens (hand-control.js)
 let welcome = null; // the spoken first start (welcome.js)
 let lookSettings = null; // Settings → General: Performance, the orb's look (settings-look.js)
 let interactBar = null; // Scorpion's taskbar inside the orb's screen (interact-taskbar.js)
@@ -1245,9 +1248,10 @@ function applyOrbText() {
 
 // The orb and the humanoid are two forms of one thing: switch between them while the orb is open (a spoken "transform
 // into the humanoid" / "show me the orb"). The new one is made on top of the old, the old fades out as it fades in.
-// Scorpion turns its own switches on and off ("enable face tracking", "turn the wake word on"; the
+// Scorpion turns its own switches on and off ("turn off hand gestures", "enable face tracking", "turn the wake word on"; the
 // words are parsed in orb-commands.js). Each says what it did, or why it could not.
 const SWITCHES = {
+  gestures: { name: 'Hand gestures', plural: true, get: () => G.on || G.wanted === true, set: (on) => toggleHands(on) },
   face: {
     name: 'Face tracking',
     get: () => FX.on,
@@ -1480,7 +1484,9 @@ async function openInteract(opts = {}) {
   // A fresh install (no chats yet): the spoken first start, once.
   if (!S.settings.welcomeDone && !S.threads?.length) welcome?.start();
   else if (S.settings.orbLook === 'humanoid') introduceHumanoid();
-  // Listening only when asked for (the Talk button), or from the start when Settings says so.
+  // Hands and listening only when asked for (G, the Gestures and Talk
+  // buttons), or from the start when Settings says so.
+  if (G.wanted) startGestures();
   if (S.settings.talkAtStart === true && S.voice?.installed && !desktop) startTalk();
   else $('#ix-input').focus();
 }
@@ -1493,6 +1499,7 @@ function closeInteract() {
   clearInterval(IX.timer);
   IX.orb?.stop();
   if (V.talk) stopTalk();
+  if (!handIsMouse()) stopGestures(); // as the mouse, hands keep working everywhere
   stopFace();
   orbSys?.onClose();
   $('#interact').classList.add('hidden');
@@ -1513,16 +1520,31 @@ function interactState() {
 // Performance (Settings → General): the orb's frames per second, in front,
 // while the model writes, and behind other windows.
 const PERF_FPS = { full: { on: 60, thinking: 30, away: 12 }, balanced: { on: 40, thinking: 24, away: 10 }, light: { on: 24, thinking: 15, away: 8 } };
-const orbFps = (when = 'on') => (PERF_FPS[S.perf] || PERF_FPS.full)[when];
-// The orb's pace for now.
+// While the hands are followed, the orb leaves room on the graphics chip for
+// the hand model: at most the camera's own 30 frames a second, and fewer
+// pixels. Behind a full orb (2880×1800 on a laptop's built-in graphics) each
+// hand frame took 3 to 6 times longer, and a hand seen late is a slow pointer.
+const HANDS_ORB_FPS = 30;
+const HANDS_ORB_DETAIL = 2 / 3;
+const handsTracked = () => G.on && !G.paused && G.phase === 'on';
+const orbFps = (when = 'on') => {
+  const fps = (PERF_FPS[S.perf] || PERF_FPS.full)[when];
+  return handsTracked() ? Math.min(fps, HANDS_ORB_FPS) : fps;
+};
+// The orb's pace and detail for now (gestures started or stopped).
 function applyOrbCap() {
   const when = !document.hasFocus() && orbSys?.desktop ? 'away' : interactState() === 'thinking' ? 'thinking' : 'on';
   IX.orb?.setFrameCap?.(orbFps(when));
+  IX.orb?.setMaxDetail?.(handsTracked() ? HANDS_ORB_DETAIL : 1);
 }
+// Hand tracking: which camera frames are looked at, with a hand in view and without.
+// With no hand in view, every second frame at Full (a hand coming in is seen at once).
+const PERF_STRIDE = { full: { active: 1, idle: 2 }, balanced: { active: 1, idle: 3 }, light: { active: 2, idle: 6 } };
 function applyPerf(level) {
   S.perf = PERF_FPS[level] ? level : 'full';
   document.documentElement.dataset.perf = S.perf;
   IX.orb?.setFrameCap?.(orbFps(document.hasFocus() ? 'on' : 'away'));
+  if (G.tracker) G.tracker.stride = PERF_STRIDE[S.perf];
   if (S.view === 'settings') renderSettings();
 }
 
@@ -1585,20 +1607,170 @@ function renderInteract() {
   renderOrbControls();
   if (FX.on && FX.speaker && !V.download && !V.langDownload) $('#ix-model').textContent = '· with ' + FX.speaker.name + ($('#ix-model').textContent ? ' ' + $('#ix-model').textContent : '');
 }
-// Face tracking can run without showing its camera view: the view stays on, out of sight, so the tracking still sees (Settings → General → Orb).
-function applyTrackingView() {
-  document.body.classList.toggle('tracking-hidden', S.settings.trackingShown === false);
-}
-document.addEventListener('settings-saved', () => applyTrackingView());
 // The orb's switches in Settings → General → Orb: the camera features that are on right now, and the wake word.
 function renderOrbControls() {
   const set = (id, on) => { const el = $(id); if (el) el.checked = Boolean(on); };
   set('#orb-face', FX.on);
+  set('#orb-hands', G.on);
   set('#orb-wake', S.settings.wakeWord);
   set('#orb-camview', S.settings.trackingShown !== false);
-  applyTrackingView();
   set('#orb-pet', S.settings.orbPet !== false);
 }
+
+// Hand tracking (gestures.js): on Windows, gestures on means the hand is the
+// mouse everywhere, whenever Scorpion is open; on a Mac they work in the orb
+// (orb-system.js) and the places over it (hand-control.js). G or Settings →
+// General turns them off, remembered. Nothing of the hand is drawn on screen,
+// only a small status line. It pauses while Scorpion is minimized. The hand
+// model is a one-time ~8 MB download.
+// wanted: on for this session (asked for with G or a button, or from the start by Settings).
+const G = { on: false, wanted: false, phase: '', tracker: null, error: '', download: null, hands: 0, mode: 'idle' };
+const GESTURE_MODE = { spin: 'Pinch', zoom: 'Zoom' };
+const GESTURE_POSE = { point: 'Pointing', two: 'Scroll', open: 'Open hand', fist: 'Fist', thumbUp: 'Thumb up', thumbDown: 'Thumb down', other: 'Hand' };
+const GESTURE_MODEL_URL = '/gestures/hand_landmarker.task';
+
+async function startGestures() {
+  if (G.on) return;
+  Object.assign(G, { on: true, error: '', hands: 0, mode: 'idle' });
+  try {
+    if (!S.gestures?.downloaded) {
+      G.phase = 'download';
+      G.download = { loaded: 0, total: S.gestures?.bytes || 8 * 1024 ** 2 };
+      renderGestures();
+      try {
+        S.gestures = await api.installGestures();
+      } catch (err) {
+        throw new Error(`HAND MODEL DOWNLOAD FAILED (${errText(err)}). Gestures need a one-time 8 MB download: connect to the internet, then press G.`);
+      } finally {
+        G.download = null;
+      }
+    }
+    if (!G.on) return;
+    G.phase = 'loading';
+    renderGestures();
+    G.tracker ??= new HandTracker($('#ix-cam-video'), $('#ix-cam-overlay'), { onFrame: onGestureFrame });
+    G.tracker.stride = PERF_STRIDE[S.perf] || PERF_STRIDE.full;
+    G.tracker.preview = false; // the camera's picture isn't shown
+    G.tracker.color = accentColor();
+    try {
+      await G.tracker.load(GESTURE_MODEL_URL);
+    } catch (err) {
+      // A model that never loaded is downloaded again next time.
+      if (!S.gestures.installed) S.gestures = await api.uninstallGestures();
+      throw new Error(`HAND TRACKER FAILED TO LOAD (${errText(err)}).`);
+    }
+    if (!S.gestures.installed) S.gestures = await api.gesturesLoaded();
+    if (!G.on) return;
+    G.phase = 'camera';
+    renderGestures();
+    try {
+      if (!(await api.gesturesCamera(true))) throw Object.assign(new Error('Camera access denied'), { name: 'NotAllowedError' });
+      await G.tracker.startCamera();
+    } catch (err) {
+      throw new Error(cameraError(err));
+    }
+    if (!G.on) { G.tracker.stopCamera(); api.gesturesCamera(false); return; }
+    G.phase = 'on';
+    renderGestures();
+    if (document.hidden) pauseGestures(); // started in the tray: wait until Scorpion is on screen
+  } catch (err) {
+    if (G.on) stopGestures(errText(err));
+  }
+}
+
+function stopGestures(error = '') {
+  if (!G.on && !G.error && !error) return;
+  Object.assign(G, { on: false, phase: '', error, paused: false });
+  G.tracker?.stopCamera();
+  api.gesturesCamera(false);
+  hands?.hideCursor();
+  renderGestures();
+  // With gestures off, the camera's box goes away: a problem is shown for a
+  // few seconds (G or the Gestures button tries again), not left in the corner.
+  clearTimeout(G.errorTimer);
+  if (error) G.errorTimer = setTimeout(() => { if (!G.on && G.error === error) { G.error = ''; renderGestures(); } }, 8000);
+}
+
+// The G key, the orb's Gestures button and Off: on or off until Scorpion is
+// closed. The Settings switch (keep) also decides how they start next time.
+async function toggleHands(on = !G.on, { keep = false } = {}) {
+  G.wanted = on;
+  if (keep) { S.settings = await api.updateSettings({ handsAlwaysOn: on }); $('#hands-always').checked = on; }
+  if (on) startGestures(); else stopGestures();
+}
+
+// Off screen (minimized, in the tray): the camera rests until Scorpion is back.
+function pauseGestures() {
+  if (!G.on || G.paused || G.phase !== 'on') return;
+  G.paused = true;
+  G.tracker.stopCamera();
+  api.gesturesCamera(false);
+  hands?.hideCursor();
+  renderGestures();
+}
+async function resumeGestures() {
+  if (!G.paused) return;
+  G.paused = false;
+  if (!G.on) return;
+  try {
+    if (!(await api.gesturesCamera(true))) throw Object.assign(new Error('Camera access denied'), { name: 'NotAllowedError' });
+    await G.tracker.startCamera();
+  } catch (err) { stopGestures(cameraError(err)); return; }
+  renderGestures();
+}
+document.addEventListener('visibilitychange', () => (document.hidden ? pauseGestures() : resumeGestures()));
+
+// Hand gestures never drive the real mouse: on Windows and on a Mac alike they work on the orb, inside the apps it opens and in Scorpion's own
+// screens, while Scorpion is open (not as a mouse over the whole desktop).
+const handIsMouse = () => false;
+
+function onGestureFrame(r) {
+  // The orb (with the apps inside it) when it is on screen, else Scorpion's
+  // own screens. What the orb doesn't use turns it.
+  const used = (IX.open && !orbSys?.away ? orbSys?.handleGesture(r) : hands?.handle(r)) || {};
+  if (r.rotate && !used.rotate) IX.orb?.rotateBy(...r.rotate);
+  if (r.zoom && !used.zoom) IX.orb?.zoomBy(r.zoom);
+  // The guide says "no hands" only once the hand has been gone for half a second (a frame the model misses is not a hand leaving).
+  const now = performance.now();
+  if (r.hands) G.lastHandAt = now;
+  const hold = r.hands === 0 && G.hands > 0 && now - (G.lastHandAt || 0) < 500;
+  if (!hold && (r.hands !== G.hands || r.mode !== G.mode || r.pose !== G.pose)) {
+    Object.assign(G, { hands: r.hands, mode: r.mode, pose: r.pose });
+    renderGestures();
+  }
+}
+
+// Hand gestures and face tracking can run without showing anything: the camera view and the status stay on, out of sight, so the
+// tracking still sees (Settings → General → Orb). An error still shows, so a camera that does not work is not a silent failure.
+function applyTrackingView() {
+  document.body.classList.toggle('tracking-hidden', S.settings.trackingShown === false);
+}
+document.addEventListener('settings-saved', () => applyTrackingView());
+function renderGestures() {
+  applyTrackingView();
+  applyOrbCap();
+  renderOrbControls();
+  const cam = $('#ix-cam');
+  cam.classList.toggle('hidden', (!G.on && !G.error) || G.paused);
+  cam.toggleAttribute('data-error', Boolean(G.error));
+  const d = G.download;
+  $('#ix-cam-status').textContent = G.error
+    || (G.phase === 'download' ? `DOWNLOADING HAND MODEL ${Math.min(100, Math.round(((d?.loaded || 0) / (d?.total || 1)) * 100))}%`
+      : G.phase === 'loading' ? 'Loading hand tracker…'
+        : G.phase === 'camera' ? 'Starting camera…'
+          : G.hands ? `${G.hands} HAND${G.hands > 1 ? 'S' : ''} · ${GESTURE_MODE[G.mode] || GESTURE_POSE[G.pose] || 'Hand'}`
+            : `NO HANDS · SHOW ONE HAND TO THE CAMERA · ? FOR THE GESTURE GUIDE${trackerNote()}`);
+}
+// With no hand in view, what the tracker is doing: the way to tell "sees nothing" from "is not working" (the camera box says it).
+function trackerNote() {
+  const h = G.tracker?.health?.();
+  if (!h || G.phase !== 'on') return '';
+  const bits = [h.delegate, h.fps != null ? `${h.fps} fps` : '', h.modelMs ? `${h.modelMs} ms` : '', h.gamma < 0.97 ? 'dark picture lifted' : ''].filter(Boolean);
+  if (h.healed) bits.push('switched to CPU');
+  if (h.errors || (h.lastError && !h.everSeen)) bits.push(`problem: ${h.lastError || 'frames failing'}`);
+  return bits.length ? ` · [${bits.join(' · ')}]` : '';
+}
+setInterval(() => { if (G.on && G.phase === 'on' && !G.hands && !G.paused) renderGestures(); }, 2000);
 
 // Markdown reads badly as a caption: keep the words.
 const captionText = (text) => text
@@ -1621,13 +1793,21 @@ function wireInteract() {
   $('#ix-talk').onclick = () => (V.talk ? stopTalk() : startTalk());
   // The orb's own settings live in Settings → General → Orb.
   for (const [id, key] of [['#orb-captions', 'orbCaptions'], ['#orb-title', 'orbTitle'], ['#orb-tiles', 'orbTiles'], ['#orb-thinking', 'orbThinking']]) $(id).onchange = async (e) => { await setSetting({ [key]: e.target.value }); orbSys?.refreshShortcuts(); };
+  $('#orb-hands').onchange = (e) => toggleHands(e.target.checked);
   $('#orb-pet').onchange = (e) => setSetting({ orbPet: e.target.checked });
   $('#orb-camview').onchange = async (e) => { await setSetting({ trackingShown: e.target.checked }); applyTrackingView(); };
   const viewControl = (what) => () => { if (IX.orb) IX.orb[what]?.(); else toast('Open the orb first: the view applies to the orb on its screen.'); };
   $('#orb-zoom-in').onclick = viewControl('zoomIn');
   $('#orb-zoom-out').onclick = viewControl('zoomOut');
   $('#orb-reset-view').onclick = viewControl('resetView');
+  $('#hand-off').onclick = () => toggleHands(false);
+  $('#hands-always').onchange = (e) => toggleHands(e.target.checked, { keep: true });
   $('#talk-at-start').onchange = async (e) => { S.settings = await api.updateSettings({ talkAtStart: e.target.checked }); };
+  api.onGesturesDownload((p) => {
+    if (G.phase !== 'download') return;
+    G.download = p.done ? null : p;
+    renderGestures();
+  });
   $('#ix-ask').onsubmit = (e) => {
     e.preventDefault();
     const text = $('#ix-input').value.trim();
@@ -1666,7 +1846,9 @@ function wireInteract() {
       $('#ix-talk').click();
     }
     else if (e.key === 'r' || e.key === 'R') IX.orb?.resetView();
+    else if (e.key === 'g' || e.key === 'G') toggleHands();
     else if (e.key === 'f' || e.key === 'F') (FX.on ? stopFace() : startFace());
+    else if (e.key === '?' || e.key === 'h' || e.key === 'H') orbSys?.toggleGuide();
     else if (e.key === '+' || e.key === '=') IX.orb?.zoomIn();
     else if (e.key === '-' || e.key === '_') IX.orb?.zoomOut();
   });
@@ -2055,6 +2237,7 @@ function renderSettings() {
   $('#full-at-start').checked = S.settings.fullModeAtStart !== false;
   const wall = S.settings.fullWallpaper ?? 'system';
   $('#full-wall-pick').value = ['system', 'theme', 'none'].includes(wall) ? wall : 'custom';
+  $('#hands-always').checked = S.settings.handsAlwaysOn === true;
   $('#talk-at-start').checked = S.settings.talkAtStart === true;
   $('#file-access-hint').textContent = full
     ? 'Scorpion can read, create, edit and move files anywhere on this computer. Changes and commands still ask first unless Auto-approve is on. System folders (Windows, Program Files) stay read-only.'
@@ -2360,8 +2543,9 @@ function wire() {
   wirePeople();
   const libraryView = initLibrary({ api, $, esc, toast, errText, gb });
   desktopUi = initDesktop({ api, $, esc, toast, errText, setView, S });
-  orbSys = initOrbSystem({ voiceBusy, orbThread: () => OT.thread, api, $, S, IX, V, speaker, recorder, toast, errText, listen, sendMessage, setView, closeInteract, openInteract, startFace, stopFace, FX, desktopUi, renderInteract, insets: () => interactBar?.insets() || { top: 0, right: 0, bottom: 0, left: 0 }, switchLook, applySwitch, listenToRoom: async () => (await import('./voice-focus.js')).listenToRoom(), orbFps, runIntent: (it) => palette?.run(it) });
+  orbSys = initOrbSystem({ voiceBusy, orbThread: () => OT.thread, api, $, S, IX, V, speaker, recorder, toast, errText, listen, sendMessage, setView, closeInteract, openInteract, startFace, stopFace, FX, desktopUi, renderInteract, insets: () => interactBar?.insets() || { top: 0, right: 0, bottom: 0, left: 0 }, pageGestures: (r) => hands?.handle(r, { globals: false }), switchLook, applySwitch, listenToRoom: async () => (await import('./voice-focus.js')).listenToRoom(), handIsMouse, orbFps, runIntent: (it) => palette?.run(it) });
   home = initHome({ api, $, esc, toast, errText, S, setView, newThread, sendMessage, openThread, openInteract, desktopUi });
+  hands = initHandControl({ api, $, S, V, IX, orbSys, setView, desktopUi });
   welcome = initWelcome({ api, $, S, speaker, listen, toast, errText, installVoice });
   interactBar = initInteractTaskbar({
     api, $, S, isOpen: () => IX.open && !orbSys?.away,
@@ -2819,6 +3003,10 @@ await refresh();
 if (S.threads[0]) await openThread(S.threads[0].id);
 setView('home');
 if (S.settings.chatModel && !S.engine?.chatModel) api.loadModel().catch(() => {});
+// Hand gestures start only if Settings says so (Windows: the hand is then
+// the mouse whenever Scorpion is open); otherwise the camera stays off.
+G.wanted = S.settings.handsAlwaysOn === true;
+if (handIsMouse() && G.wanted) startGestures();
 // Room for Scorpion's taskbar while Scorpion is full screen: at the bottom
 // for the bar, on the right for the edge rail.
 const setInset = (inset) => {
