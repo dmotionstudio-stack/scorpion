@@ -10,6 +10,7 @@ import { SCAN_SCRIPT, describe as describePage } from './agent-browser.js';
 import { createDrives, driveLabel } from './drives.js';
 import { downloadFile, fetchJson, humanSize } from './fetcher.js';
 import { recommend, replyTokens } from './speed.js';
+import { idleDue } from './idle-unload.js';
 import { NEW_KINDS, createItem } from './new-items.js';
 import path from 'node:path';
 import os from 'node:os';
@@ -159,6 +160,7 @@ function setLoginStart(mode) {
 // --shell: Scorpion is the desktop (Windows' Winlogon shell, or Scorpion OS's session).
 const shellLaunch = process.argv.includes('--shell') && (process.platform === 'win32' || process.platform === 'linux');
 const running = new Map(); // threadId -> AbortController
+let lastModelUse = Date.now(); // when the chat model last answered or loaded (for the idle unload)
 // The chats being answered right now, as they are in memory: the answer so far is not in the saved file yet, so opening such a chat
 // again (after Home or another chat) must read this one, or the answer would seem to vanish.
 const liveThreads = new Map();
@@ -747,7 +749,18 @@ async function switchModelForPerf() {
   if ((await engine.engineInfo()).chatModel !== (await effectiveChatModel())) await loadChat();
 }
 
+// Frees the chat model's memory once nothing has used it for the time chosen in Settings; the next message (or dream, or voice turn)
+// loads it again, as it does at start-up. Never while a chat is answering.
+async function unloadIfIdle() {
+  const minutes = Number(store.getSettings().idleUnloadMinutes) || 0;
+  if (running.size) { lastModelUse = Date.now(); return; }
+  if (!idleDue({ minutes, last: lastModelUse, now: Date.now(), ready: engine.isChatReady() })) return;
+  await engine.unloadChatModel();
+  send('model:status', { loading: false, info: await engine.engineInfo(), idle: true });
+}
+
 async function loadChat() {
+  lastModelUse = Date.now();
   const s = store.getSettings();
   if (!s.chatModel) return engine.engineInfo();
   const file = await effectiveChatModel();
@@ -1434,6 +1447,7 @@ async function runAgentTurn({ thread, text, displayText = text, approve, workspa
   } catch (err) {
     assistant.error = err?.message || String(err);
   } finally {
+    lastModelUse = Date.now();
     running.delete(threadId);
     liveThreads.delete(threadId);
     store.saveThread(thread);
@@ -3040,6 +3054,7 @@ app.whenReady().then(async () => {
   persona.initPersona(app.getPath('userData'));
   setInterval(() => runHeartbeat().catch(() => {}), 60_000); // check-ins, when due
   setInterval(() => runDream().catch(() => {}), 10 * 60_000); // dreaming, once a day when idle
+  setInterval(() => unloadIfIdle().catch(() => {}), 30_000); // the model's memory, freed after the idle time in Settings
   allowMicAndGestureCamera();
   await autoSelectModels();
   serveApp();

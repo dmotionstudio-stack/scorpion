@@ -2082,6 +2082,7 @@ function renderSettings() {
     : 'Voice and Interact replies come from this model; typed chats keep the chat model.';
   $('#ctx-size').value = String(S.settings.contextSize);
   $('#parallel-chats').value = String(S.settings.parallelChats ?? 2);
+  $('#idle-unload').value = String(S.settings.idleUnloadMinutes ?? 0);
   renderMods();
   $('#parallel-note').textContent = S.engine?.parallelChats ? `This model answers ${S.engine.parallelChats} chat${S.engine.parallelChats === 1 ? '' : 's'} at once on this computer. Each needs its own working memory; the others wait their turn. Changing it reloads the model.` : 'Each chat answering needs its own working memory. Scorpion uses as many as fit and the others wait their turn. Changing it reloads the model.';
   $('#gpu-layers').value = String(S.settings.gpuLayers ?? 'auto');
@@ -2625,6 +2626,7 @@ function wire() {
 
   $('#ctx-size').onchange = (e) => setSetting({ contextSize: Number(e.target.value) });
   $('#parallel-chats').onchange = (e) => setSetting({ parallelChats: Number(e.target.value) });
+  $('#idle-unload').onchange = (e) => setSetting({ idleUnloadMinutes: Number(e.target.value) });
   // Mods (Settings → System): turn one off, roll it back a version, open the folder, restart in safe mode.
   $('#mods-open').onclick = () => api.modsOpen();
   $('#mods-safe').onclick = () => { if (confirm('Restart Scorpion once with every mod off?')) api.modsSafeMode(); };

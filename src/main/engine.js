@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { getLlama, LlamaChatSession, LlamaLogLevel, HarmonyChatWrapper } from 'node-llama-cpp';
+import { readFit, writeFit, fitKeyFor } from './engine-fit.js';
 import { measureMemoryTrusted, THINK_BUDGET } from './speed.js';
 
 let llama = null;
@@ -236,9 +237,15 @@ async function loadChatModelNow(modelPath, { contextSize = 8192, gpuLayers: requ
   const hw = await hardwareInfo();
   const bytes = fs.statSync(modelPath).size;
   let loadErr;
-  const attempts = requested === 0 || (requested === 'auto' && prefersCpu(bytes, hw)) ? [0]
+  let attempts = requested === 0 || (requested === 'auto' && prefersCpu(bytes, hw)) ? [0]
     : typeof requested === 'number' ? [requested, ...[8, 0].filter((n) => n < requested)]
     : [requested, 16, 8, 0];
+  // What fitted the last time on this computer (the first load works it out by trying, and the result is kept): the next loads start
+  // there and skip the failed tries. The memory estimates are not reliable across graphics cards (shared memory is counted as free), so
+  // trying is the one thing that works on any computer. A different card, setting or context size is a different key, so it is learned again.
+  const fitKey = fitKeyFor(modelPath, bytes, hw, contextSize, lanesWanted, requested);
+  const known = attempts[0] === 0 ? null : readFit(modelPath, fitKey);
+  if (known !== null && known < (attempts[0] === 'auto' ? Infinity : attempts[0])) attempts = [known, ...attempts.filter((n) => n !== 'auto' && n < known)];
   for (const gpuLayers of attempts) {
     recentLog.length = 0;
     try {
@@ -265,6 +272,7 @@ async function loadChatModelNow(modelPath, { contextSize = 8192, gpuLayers: requ
     err.cause = loadErr;
     throw err;
   }
+  if (attempts[0] !== 0) writeFit(modelPath, fitKey, chat.backend === 'cpu' ? 0 : chat.model.gpuLayers);
   chat.name = name;
   chat.requestedGpuLayers = requested;
   chat.lanesWanted = lanesWanted;

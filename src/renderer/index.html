@@ -536,6 +536,11 @@
             <select id="parallel-chats"><option value="1">1 (one at a time)</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select>
             <p class="muted small" id="parallel-note">Each chat answering needs its own working memory. If the computer has room for fewer than you ask, Scorpion uses as many as fit and the others wait their turn. Changing it reloads the model.</p>
           </div>
+          <div class="field" data-sec="system">
+            <label for="idle-unload">Free the model's memory when idle</label>
+            <select id="idle-unload"><option value="0">Never (answers start fastest)</option><option value="5">After 5 minutes</option><option value="15">After 15 minutes</option><option value="30">After 30 minutes</option><option value="60">After 1 hour</option></select>
+            <p class="muted small">The model takes several GB of memory while it is loaded. After this idle time Scorpion frees it, and the next message loads it again (a few seconds).</p>
+          </div>
           <div class="field" data-sec="chat">
             <label for="temperature">Creativity (temperature): <span id="temp-val"></span></label>
             <input type="range" id="temperature" min="0" max="1.5" step="0.05">

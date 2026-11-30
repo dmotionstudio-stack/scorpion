@@ -95,7 +95,9 @@ export class FaceCam {
           onUpdate?.(this.tracker.update(faces), res);
         }
       } catch (err) { onUpdate?.([], { error: err }); }
-      if (this.running) this.timer = setTimeout(loop, Math.max(0, 1000 / fps - (performance.now() - t0)));
+      // Hidden or minimized: nobody is looking at the preview, so once a second is enough to notice someone arriving.
+      const rate = typeof document !== 'undefined' && document.hidden ? Math.min(fps, 1) : fps;
+      if (this.running) this.timer = setTimeout(loop, Math.max(0, 1000 / rate - (performance.now() - t0)));
     };
     loop();
   }
