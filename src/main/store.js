@@ -93,7 +93,6 @@ const DEFAULT_SETTINGS = {
   appUpdateUnit: 'days',
   appUpdateChecked: 0, // when it last looked (epoch ms), so a restart does not start the wait again
   appUpdateNotify: true, // a notification when a new version is available and when it needs a restart
-  handsAlwaysOn: false, // hand gestures turn on by themselves when Scorpion starts (camera); off: only when asked for (G in the orb, the Gestures button)
   talkAtStart: false, // the orb starts listening (microphone) as soon as it opens; off: only when asked for (the Talk button, the wake word)
   orbTileClip: {}, // per app (its program path): how much of the app's own title bar is cut off inside the orb, in points
   orbCaptions: 'below', // the orb's screen: what is said shows 'below' the orb, 'above' it or is 'hidden'
@@ -128,7 +127,7 @@ const MIGRATIONS = [
   (s) => {
     // The model someone chose stays the model: only a fresh install picks by speed.
     if (s.chatModel) s.modelAuto = false;
-    s.handsAlwaysOn = false; s.talkAtStart = false; s.wakeWord = false;
+    delete s.handsAlwaysOn; s.talkAtStart = false; s.wakeWord = false;
     for (const k of ['stage', 'minimizeToStage', 'summonDot', 'dotAt']) delete s[k];
     if (s.wheel && typeof s.wheel === 'object') delete s.wheel.button;
   },

@@ -100,8 +100,7 @@ internet connection to chat.
   an app, so you never leave it (the tile's ✕, or Esc, closes the page and the orb has
   the whole screen again); the
   language, the voice, the wake word, the camera features and the zoom are in
-  Settings → General → Orb. Its colours follow your theme. Optional [hand gestures](#hand-gestures) spin and zoom
-  the orb with your webcam.
+  Settings → General → Orb. Its colours follow your theme.
 - **Face recognition** (optional, Settings → People): add people from photos or
   the camera. Interact then tracks faces, turns the orb toward the person and
   knows who is talking (it greets them and answers them by name); the agent can
@@ -150,7 +149,7 @@ internet connection to chat.
 - **Settings keep themselves**: a change is saved the moment you make it, and a
   "✓ Saved" note shows in the Settings bar (custom instructions save as you type;
   the summon shortcut applies when you press Enter or click away). General has a
-  tab for each part: Look, Desktop, Privacy, Chat, Voice and hands, System.
+  tab for each part: Look, Desktop, Privacy, Chat, Voice, System.
 - **More model sources** (Settings → Connections): Ollama, LM Studio, or any
   OpenAI-compatible server, on your computer or in the cloud with your own key
   (stored encrypted), with a fallback model if the chosen one fails.
@@ -217,10 +216,10 @@ internet connection to chat.
 - **Performance** (Settings → General): **Full** is everything as designed.
   **Balanced** draws the orb at 40 frames a second (24 while Scorpion writes, 10
   behind other windows), checks the taskbar's windows every 2.5 s instead of 1.5 s,
-  and looks at fewer camera frames for hand tracking while no hand is in view.
+  
   **Light**, for a slower PC or a laptop on battery, goes further: the orb in lower
   detail at 24 frames a second, no frosted-glass blur, the taskbar's windows every
-  4 s, hand tracking on every other frame, background media work (Library, faces) on
+  4 s, background media work (Library, faces) on
   fewer cores, and runs Scorpion on the smaller, faster model: while Light is on, also when
   it is on only because you are on battery, Scorpion loads no other model, even one you
   chose (Settings asks before turning it on, and a notice says which model is used).
@@ -245,14 +244,14 @@ internet connection to chat.
     **Background lines** (Subtle, Full or Off) and **Soft sounds** (a short cue when it starts listening, a chime when it
     finishes thinking). With apps open in the orb it frames its whole figure inside its own tile. If frames keep dropping it
     turns its glow off and then draws at fewer pixels by itself.
-  - Voice, hand gestures, apps inside the orb and the orb shortcut (Super+Space; Settings → General → Orb) work the same as
+  - Voice, apps inside the orb and the orb shortcut (Super+Space; Settings → General → Orb) work the same as
     with the orb sphere. The constellation launcher it replaced is gone.
-- **Scorpion switches itself.** In the orb, say or type "turn off hand gestures", "turn on face tracking", "turn off talk
+- **Scorpion switches itself.** In the orb, say or type "turn on face tracking", "turn off talk
   mode", "turn off spoken replies", "turn off text" (the typing box), "turn the wake word on", "turn off soft sounds",
   "disable the background lines" or "block background noises" (and the opposites); it says what it did, or what it needs
   first (the voice or face download). English only.
 - **The orb as a voice chat** (on by default once the voice is installed; Settings →
-  Voice and hands → *The orb*): the orb's screen is just the orb, the captions and
+  Voice → *The orb*): the orb's screen is just the orb, the captions and
   Talk. Say "Scorpion" and ask; the answer is spoken, as a conversation (no file or
   command tools). There is no typing box, shortcut ring, apps or camera on it, and it
   listens for its name whenever it is open. Turn the setting off for the full orb below.
@@ -284,8 +283,7 @@ internet connection to chat.
   and it can **hide by itself** until the pointer reaches its edge. Its **Show** menu can also hide
   the USB drives icon and the Orb settings button; the grouped status dropdown lists every icon in it. It is hidden when
   Scorpion's own taskbar window is already on the screen, so there are never two. Say a place or a window ("files",
-  "switch to Outlook") or use the taskbar; with Gestures on, sweep your hand sideways to
-  switch windows; say "back" or push your open hand toward the screen to put the front app
+  "switch to Outlook") or use the taskbar; say "back" to put the front app
   away. Spoken requests run Windows through the agent, and anything that changes
   something is asked out loud ("Should I close Word? Say yes or no"). The orb shows
   what it's doing (listening, thinking, working, waiting for you), pulses for low
@@ -417,7 +415,7 @@ Any other distribution: make the AppImage executable and run it:
 chmod +x Scorpion-x.y.z.AppImage && ./Scorpion-x.y.z.AppImage
 ```
 
-Chat, agents, voice, faces, hand gestures and the models work anywhere. Running
+Chat, agents, voice, faces and the models work anywhere. Running
 the computer for you (apps, windows, volume, Wi-Fi, power) uses Wayland and
 freedesktop tools: `wlrctl` and `lswt` for windows (on wlroots desktops such as
 labwc and Sway), PipeWire (`wpctl`), `playerctl`, `brightnessctl`,
@@ -537,8 +535,7 @@ Choose a workspace folder (the folder button in the top bar), then try:
 
 Whatever you say is typed into the app in front: an email, a document, a chat,
 a search box. Click where the words should go, then press **Win+Alt+T** (or
-**Ctrl+Alt+T** when Windows keeps that one), or, with hand gestures on, put your
-thumb and little finger out while another app is in front. A small pill at the
+**Ctrl+Alt+T** when Windows keeps that one), while another app is in front. A small pill at the
 bottom of the screen shows it's listening. Say "new line" or "new paragraph"
 for a break, "delete that" to take back the last sentence, and "stop typing" to
 finish (it also stops after 20 seconds of quiet, or with the same key or sign).
@@ -567,7 +564,7 @@ Choose your language, the voice and the speed in **Settings → Voice** (or the
 language menu in Interact). Picking a language with an MMS voice downloads that
 voice once (~38 MB); French, Spanish, Italian, Portuguese, Hindi and Haitian Creole use Kokoro and need nothing. The microphone is only used while the microphone or conversation button is listening.
 Audio never leaves the computer. The page can't use the camera (except for
-Interact's hand gestures, while you have them on) or the screen.
+face tracking and face lock, while you have them on) or the screen.
 
 Spoken turns are answered in one to three short sentences, and Scorpion starts
 talking as soon as the first phrase is ready. For the quickest replies use a small
@@ -577,65 +574,6 @@ If Scorpion says the microphone is muted or blocked: on Windows, check the mic
 key on your keyboard and **Settings → Privacy & security → Microphone** ("Let
 desktop apps access your microphone"); on a Mac, allow Scorpion in **System
 Settings → Privacy & Security → Microphone**.
-
-## Hand gestures
-
-**Whenever hand gestures are on, your hand is the mouse** (Windows, Settings → General
-→ Hand gestures, on by default): hand tracking runs whenever Scorpion is open, even
-behind other windows, and rests only while Scorpion is minimized. Your index finger moves the real Windows
-pointer over the whole screen; a quick pinch clicks, thumb + middle right-clicks, a
-fist then open hand double-clicks, a held pinch drags, two fingers up scroll, and both
-hands spreading or closing zoom (Ctrl + wheel). This works in every app, in Scorpion
-and on its taskbar. Sweeps, push, thumbs and signs keep their meanings below, and a
-**held fist pauses** everything until you hold a fist again. A **closed hand thrown forward**, toward the screen (it looks bigger,
-fast, staying about where it is), **swaps the orb and the humanoid**, as many times as you like, in the same slow transformation as
-the voice command. Turn the camera off with
-**G** in the orb, **Off** by the status line, or the switch in Settings. Your hand
-isn't drawn on screen; a small status line says how many hands it sees and names each
-gesture as it happens. With no hand in view the tracker checks only every third camera
-frame, to save power.
-
-On a Mac (no hand-as-mouse), the same gestures work on the orb, inside the apps it opens (your hand moves the
-real mouse pointer) and in the places that open over it (Files, Apps, Library,
-Settings…, with a hand cursor). Press **?** or **H** (or **Gesture guide** by the
-status line) for the gestures on screen:
-
-| Gesture | On the orb | Inside an app / a place |
-|---|---|---|
-| Point (index finger up) | Aim at a shortcut; **hold 1 s to open it** | Move the pointer / hand cursor |
-| Quick pinch, thumb + index | Open the shortcut | Click |
-| Quick pinch, thumb + middle | | Right-click |
-| Pinch, hold and move | Spin the orb | Drag |
-| Fist, then open wide ("zoom in") | Open the shortcut | Double-click (open a file or folder) |
-| Both hands pinched, spread | Aimed at a shortcut: **fly into it and open it**; else zoom in | Files: **open the folder**; apps: zoom in |
-| Both hands pinched, close | Zoom out | Files: **up a folder**; apps: zoom out |
-| Two fingers up, move up or down | Turn the shortcut rings | Scroll |
-| Three fingers up | Files | Files |
-| Open hand, sweep left or right | Previous / next app | Previous / next app |
-| Open hand, sweep up | Home | Home (the orb; the app waits, minimized) |
-| Open hand, sweep down | Apps | Apps |
-| Open hand, push toward the screen | Back | Back |
-| Thumb + little finger out | Talk / stop talking | same |
-| Thumb up or down, held | Yes / No to a question | same |
-| Open palm, held still | Stop (Scorpion stops speaking) | same |
-| Fist, held | Pause / resume your hands | same |
-
-Inside an app the hand moves the real mouse pointer, but only within that app's
-panel: a gesture can never click anything else. On Scorpion's screens: point to move the hand cursor, quick pinch to click, fist-then-open to double-click (open a file in Files), thumb + middle for the right-click menu, two fingers to scroll; sweeping left or right brings your other apps forward. Press **G** again to turn
-gestures and the camera off.
-
-The camera's picture isn't shown; a small status line says how many hands Scorpion sees
-and what they're doing. Hand tracking uses
-Google's MediaPipe hand landmarker, which runs inside Scorpion. The first time you
-turn gestures on, Scorpion downloads its hand model once (about 8 MB); after that
-it works offline.
-
-The camera is off by default. It is only on while gestures are on, and goes off
-when you leave Interact. Video stays on your computer and is never recorded or
-sent anywhere. If the preview says the camera is blocked: on Windows, allow
-**Settings → Privacy & security → Camera** ("Let desktop apps access your
-camera"); on a Mac, allow Scorpion in **System Settings → Privacy & Security →
-Camera**.
 
 ## Face recognition
 
@@ -669,7 +607,7 @@ Scorpion already ships, so it works the same on Windows and Mac:
 
 People are stored as face prints (and a small thumbnail) in `faces.json` in
 Scorpion's data folder. Photos are never copied or uploaded, and the camera is
-only on while FACE, gestures, enrolling or the lock screen is using it.
+only on while FACE, enrolling or the lock screen is using it.
 
 ## Getting a model with no internet at all
 
@@ -828,9 +766,7 @@ The Interact orb is adapted from [ULTRON Orb UI](https://github.com/SAGAR-TAMANG
 by Sagar Tamang (MIT, see `src/renderer/ORB-LICENSE.txt`). It uses
 [three.js](https://threejs.org) (MIT); the few add-ons it needs are copied in
 `src/vendor/three-addons` because installers leave out `node_modules` example folders.
-Its hand gestures follow the same project's hand tracker and use
-[MediaPipe Tasks Vision](https://www.npmjs.com/package/@mediapipe/tasks-vision)
-(Apache-2.0, © Google), whose hand model is downloaded from Google on first use.
+
 
 Face recognition uses YuNet (MIT, © Shiqi Yu) and SFace (Apache-2.0) from the
 OpenCV Model Zoo, downloaded from Hugging Face on first use; its design follows

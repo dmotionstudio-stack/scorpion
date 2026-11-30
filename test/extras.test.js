@@ -663,11 +663,3 @@ test('apps that draw their own title bar are framed too, and a refusal says why'
   assert.match(whyNotFramed(own, { selfPid: 1, skip: new Set(['777']) }), /administrator/);
 });
 
-test('the air mouse stays inside the framed app', async () => {
-  const { toPanel } = await import('../src/main/orb-frame.js');
-  const area = { x: 100, y: 200, w: 800, h: 600 };
-  assert.deepEqual(toPanel({ x: 0.5, y: 0.5 }, area), { x: 500, y: 500 });
-  // Far outside the camera's middle: clamped to the panel's edges.
-  assert.deepEqual(toPanel({ x: -1, y: 2 }, area), { x: 100, y: 799 });
-  assert.deepEqual(toPanel({ x: 0.95, y: 0.05 }, area), { x: 899, y: 200 });
-});

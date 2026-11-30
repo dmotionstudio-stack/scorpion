@@ -391,11 +391,6 @@
             <label>Voice chat</label>
             <label class="toggle"><input type="checkbox" id="orb-voice-only"><span>The orb is a voice chat only: say "Scorpion" and ask a question, and the answer is spoken. No typing box, shortcuts, apps or camera on its screen, and it listens for its name whenever the orb is open. Needs the voice installed.</span></label>
           </div>
-          <div class="field" data-sec="orb">
-            <label>Hand gestures</label>
-            <label class="toggle"><input type="checkbox" id="hands-always"><span>Turn hand gestures on when Scorpion starts (camera). On Windows your hand is the mouse, everywhere: your index finger moves the real pointer over the whole screen; pinch clicks, thumb + middle right-clicks, fist then open double-clicks, a held pinch drags, two fingers scroll. A held fist pauses it</span></label>
-            <p class="muted small">Off, the camera stays off at start: turn gestures on when you want them with G in the orb or the switch under "On the orb's screen" below, until you close Scorpion. While gestures are on, the camera runs whenever Scorpion is open (even behind other windows) and rests while Scorpion is minimized; on a Mac, only while the orb is open. Your hand isn't shown on screen, only a small status line. The video stays on this computer and is never recorded. With no hand in view it checks less often, to save power.</p>
-          </div>
           <div class="field" data-sec="system">
             <label for="perf-level">Performance</label>
             <select id="perf-level">
@@ -410,10 +405,9 @@
           <div class="field" data-sec="orb">
             <label>On the orb's screen</label>
             <label class="toggle"><input type="checkbox" id="orb-wake"><span>Wake word: say "Scorpion" to start (listens and transcribes on this computer only; needs the voice installed). On by itself when the orb is a voice chat.</span></label>
-            <label class="toggle"><input type="checkbox" id="orb-hands"><span>Hand gestures now (uses the camera): point, pick, switch windows and spin the orb with your hands (G)</span></label>
             <label class="toggle"><input type="checkbox" id="orb-face"><span>Face tracking now (uses the camera): know who is talking (F)</span></label>
             <label class="toggle"><input type="checkbox" id="orb-pet"><span>Keep the orb on the screen while apps are open (Windows desktop: it moves into the free space and shrinks as windows take room)</span></label>
-            <label class="toggle"><input type="checkbox" id="orb-camview"><span>Show the camera view and tracking status on the screen (turn off to track without showing anything)</span></label>
+            <label class="toggle"><input type="checkbox" id="orb-camview"><span>Show the camera view of face tracking on the screen (turn off to track without showing anything)</span></label>
             <div class="row"><span>Thinking</span><select id="orb-thinking" aria-label="How long the orb thinks before it answers"><option value="off">Off (fastest)</option><option value="low">Quick</option><option value="medium">Normal</option></select></div>
             <p class="muted small" id="orb-model"></p>
             <p class="muted small" id="orb-timing">Last answer: nothing yet. After each spoken answer this shows where the time went.</p>
@@ -421,7 +415,7 @@
             <div class="row"><span>Title</span><select id="orb-title" aria-label="Where the title shows"><option value="left">Top left</option><option value="center">Top center</option><option value="right">Top right</option><option value="hidden">Hidden</option></select></div>
             <div class="row"><span>Tiles</span><select id="orb-tiles" aria-label="How the tiles are laid out"><option value="auto">Automatic</option><option value="columns">Side by side</option><option value="rows">One above the other</option><option value="grid">A grid of two rows</option></select></div>
             <div class="row"><span>Orb view</span><button class="btn small" id="orb-zoom-in" type="button">Zoom in</button><button class="btn small" id="orb-zoom-out" type="button">Zoom out</button><button class="btn small" id="orb-reset-view" type="button">Reset view</button></div>
-            <p class="muted small">The voice download, reading replies aloud and the language you speak are under Voice and hands. Esc, or the Scorpion button on the orb's taskbar, leaves the orb. The taskbar there is Scorpion's own, with everything the Windows desktop one has.</p>
+            <p class="muted small">The voice download, reading replies aloud and the language you speak are under Voice. Esc, or the Scorpion button on the orb's taskbar, leaves the orb. The taskbar there is Scorpion's own, with everything the Windows desktop one has.</p>
           </div>
           <div class="field" data-sec="orb">
             <label for="orb-look">Orb look</label>
@@ -498,7 +492,7 @@
               <p class="muted small" id="voice-language-note"></p>
               <div class="dictation-help" id="dictation-help" hidden>
                 <div class="row"><b>Type what I say</b><button class="btn small" id="dictation-try" type="button">Start</button></div>
-                <p class="muted small">Whatever you say is typed into the app in front, in the language above. Start or stop it with <kbd id="dictation-key">Win+Alt+T</kbd>, or with your thumb and little finger out (hand gestures) while another app is in front. Say "new line", "new paragraph", "delete that" to take back the last sentence, and "stop typing" to finish; it also stops after 20 seconds of quiet.</p>
+                <p class="muted small">Whatever you say is typed into the app in front, in the language above. Start or stop it with <kbd id="dictation-key">Win+Alt+T</kbd> while another app is in front. Say "new line", "new paragraph", "delete that" to take back the last sentence, and "stop typing" to finish; it also stops after 20 seconds of quiet.</p>
               </div>
               <div class="row"><button class="btn small" id="voice-uninstall" type="button">Uninstall voice</button></div>
             </div>
@@ -593,44 +587,13 @@
     <div class="ix-event hidden" id="ix-event" aria-live="polite"></div>
     <div class="ix-tiles hidden" id="ix-tiles" aria-label="Apps and the orb">
     </div>
-    <div class="ix-pointer hidden" id="ix-pointer"></div>
-    <div class="ix-hud ix-hint" id="ix-hint"><span class="key">Click</span> a shortcut <span class="key">Space</span> talk / interrupt <span class="key">Drag</span> spin <span class="key">Scroll</span> zoom <span class="key">F</span> face <span class="key">G</span> gestures <span class="key">R</span> reset <span class="key">Esc</span> exit</div>
+    <div class="ix-hud ix-hint" id="ix-hint"><span class="key">Click</span> a shortcut <span class="key">Space</span> talk / interrupt <span class="key">Drag</span> spin <span class="key">Scroll</span> zoom <span class="key">F</span> face <span class="key">R</span> reset <span class="key">Esc</span> exit</div>
     <div class="ix-facecam hidden" id="ix-facecam" aria-live="polite">
       <div class="ix-cam-view"><video id="ix-face-video" muted playsinline></video><canvas id="ix-face-overlay" width="320" height="240"></canvas></div>
       <div class="ix-cam-status" id="ix-face-status"></div>
       <div class="ix-face-info" id="ix-face-info"></div>
     </div>
   </div>
-  <!-- Hand tracking: its status line (the camera's video is hidden), the gesture guide and the hand cursor, for all of Scorpion -->
-  <div class="ix-cam hand-cam hidden" id="ix-cam" aria-live="polite">
-    <div class="ix-cam-view"><video id="ix-cam-video" muted playsinline></video><canvas id="ix-cam-overlay" width="208" height="156"></canvas></div>
-    <div class="ix-cam-status" id="ix-cam-status"></div>
-    <div class="ix-gesture-flash" id="ix-gesture-flash" aria-live="polite"></div>
-    <div class="hand-cam-row"><button type="button" class="ix-btn ix-guide-btn" id="hand-off" title="Turn hand gestures and the camera off (Settings → General to turn them back on)">Off</button></div>
-  </div>
-  <div class="ix-guide hand-guide hidden" id="ix-guide" role="dialog" aria-label="Hand gestures">
-    <div class="ix-guide-head"><span>Hand gestures</span><button type="button" class="ix-btn" id="ix-guide-close" aria-label="Close the guide">✕</button></div>
-    <table>
-        <tr><th>Point (index finger up)</th><td>Move the mouse pointer</td></tr>
-        <tr><th>Quick pinch, thumb + index</th><td>Click</td></tr>
-        <tr><th>Quick pinch, thumb + middle</th><td>Right-click</td></tr>
-        <tr><th>Pinch, hold and move</th><td>Drag</td></tr>
-        <tr><th>Fist, then open wide</th><td>Double-click</td></tr>
-        <tr><th>Two fingers up, move up or down</th><td>Scroll</td></tr>
-        <tr><th>Both hands pinched, spread or close</th><td>Zoom in / out (Ctrl + wheel)</td></tr>
-        <tr><th>Three fingers up</th><td>Files</td></tr>
-        <tr><th>Open hand, sweep left or right</th><td>Previous / next app</td></tr>
-        <tr><th>Open hand, sweep up</th><td>Home: the orb</td></tr>
-        <tr><th>Open hand, sweep down</th><td>Apps</td></tr>
-        <tr><th>Open hand, push toward the screen</th><td>Back</td></tr>
-        <tr><th>Thumb + little finger out</th><td>Talk / stop talking</td></tr>
-        <tr><th>Thumb up or down, hold</th><td>Yes / no to a question</td></tr>
-        <tr><th>Open palm, held still</th><td>Stop: Scorpion stops speaking</td></tr>
-        <tr><th>Fist, held</th><td>Pause / resume your hands</td></tr>
-    </table>
-    <p class="ix-dim">While gestures are on, your hand is the mouse everywhere (Windows): the index finger moves the real pointer over the whole screen, and the clicks, drags and scrolling work in any app. A held fist pauses it. Press ? or H in the orb for this guide.</p>
-  </div>
-  <div class="hand-pointer hidden" id="hand-pointer" aria-hidden="true"></div>
   <!-- Enrolling a person with the camera -->
   <div class="face-capture hidden" id="face-capture" role="dialog" aria-modal="true" aria-labelledby="face-capture-title">
     <div class="face-capture-card">

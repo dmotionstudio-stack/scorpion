@@ -33,7 +33,6 @@ import * as lock from './lock.js';
 import * as library from './library.js';
 import { initMediaModels, installMediaModels, uninstallMediaModels, mediaModelStatus, setLowCpu } from './media-models.js';
 import { Readable } from 'node:stream';
-import * as gestures from './gestures.js';
 import * as skills from './skills.js';
 import * as persona from './persona.js';
 import { summarizeIfLong, dream, dreamDue, dreamState } from './consolidate.js';
@@ -75,10 +74,6 @@ const THREE_BUILD = path.join(APP_ROOT, 'node_modules', 'three', 'build');
 // The orb's few Three.js add-ons are vendored (installers drop node_modules
 // "examples" folders); test/orb.test.js keeps them in step with three.
 const THREE_ADDONS = path.join(APP_ROOT, 'src', 'vendor', 'three-addons');
-// Hand tracking for Interact's gestures: MediaPipe's vision bundle and the one
-// WebAssembly build Chromium needs (with SIMD; the others aren't packaged).
-const MEDIAPIPE = path.join(APP_ROOT, 'node_modules', '@mediapipe', 'tasks-vision');
-const MEDIAPIPE_FILES = new Set(['vision_bundle.mjs', 'wasm/vision_wasm_internal.js', 'wasm/vision_wasm_internal.wasm']);
 const VENDOR = {
   'marked.js': path.join(APP_ROOT, 'node_modules', 'marked', 'lib', 'marked.esm.js'),
   'purify.js': path.join(APP_ROOT, 'node_modules', 'dompurify', 'dist', 'purify.es.mjs'),
@@ -210,14 +205,7 @@ function serveApp() {
       const build = /^build\/(three\.(module|core)\.js)$/.exec(sub);
       const addon = /^examples\/jsm\/((controls|postprocessing|shaders)\/\w+\.js)$/.exec(sub);
       file = build ? path.join(THREE_BUILD, build[1]) : addon ? path.join(THREE_ADDONS, addon[1]) : null;
-    } else if (rel.startsWith('vendor/mediapipe/')) {
-      const sub = rel.slice('vendor/mediapipe/'.length);
-      file = MEDIAPIPE_FILES.has(sub) ? path.join(MEDIAPIPE, sub) : null;
     } else if (rel.startsWith('vendor/')) file = VENDOR[rel.slice('vendor/'.length)];
-    else if (rel === `gestures/${gestures.MODEL_FILE}`) {
-      file = gestures.modelPath();
-      if (file && !fs.existsSync(file)) file = null;
-    }
     else if (rel.startsWith('shared/')) {
       file = path.join(SHARED_DIR, rel.slice('shared/'.length));
       if (path.relative(SHARED_DIR, file).startsWith('..')) file = null;
@@ -630,7 +618,6 @@ async function state() {
     insights: insights.insightsStatus(),
     library: library.libraryStatus(),
     lock: lock.lockStatus(),
-    gestures: gestures.gesturesStatus(),
     skills: skills.listSkills(),
     sources: sourcesView(),
     engine: await engine.engineInfo().catch((e) => ({ error: e.message })),
@@ -2230,15 +2217,6 @@ function registerIpc() {
     if (systemPreferences.getMediaAccessStatus('microphone') === 'granted') return true;
     return systemPreferences.askForMediaAccess('microphone');
   });
-  h('gestures:install', async () => {
-    await gestures.installGestures((p) => send('gestures:download', p));
-    return gestures.gesturesStatus();
-  });
-  h('gestures:loaded', () => gestures.markLoaded());
-  h('gestures:uninstall', () => gestures.uninstallGestures());
-  // The camera is allowed only while gestures are on. macOS asks the user
-  // once; Windows uses its own privacy setting.
-  h('gestures:camera', (on) => useCamera('gestures', on));
   h('camera:use', ({ reason, on }) => useCamera(String(reason), on));
   async function useCamera(reason, on) {
     if (on) cameraUsers.add(reason); else cameraUsers.delete(reason);
@@ -2380,14 +2358,6 @@ function registerIpc() {
   h('shell:status', desktopStatus);
   h('nav:ready', () => { navReady = true; const p = pendingNav; pendingNav = null; return p; });
   h('pc:events', (on) => { if (on) startPcEvents(); else stopPcEvents(); return true; });
-  // Hand gestures inside the framed app: the real pointer, clicks, drags, the wheel (only within its panel).
-  h('orb:mouse', (cmd) => (process.platform === 'win32' ? appFrame.mouse(cmd) : false));
-  // Hands replacing the mouse: the real pointer over the whole (main) screen.
-  h('hand:mouse', (cmd) => {
-    if (process.platform !== 'win32') return false;
-    const p = screen.dipToScreenRect(null, screen.getPrimaryDisplay().bounds);
-    return appFrame.mouse(cmd, { area: { x: p.x, y: p.y, w: p.width, h: p.height } });
-  });
   // The orb's app panel: where it is (or null), a place covering the orb, an app to show, or a strip button.
   h('orb:frame', async ({ panel, away, frame, action, layout, hwnd, dip } = {}) => {
     if (process.platform !== 'win32') return null;
@@ -3003,10 +2973,10 @@ function registerIpc() {
 }
 
 // The UI may use the microphone (for voice chat), and the camera only while
-// a feature you turned on needs it (hand gestures, faces, face lock). Nothing else: no screen, location or
+// a feature you turned on needs it (faces, face lock). Nothing else: no screen, location or
 // notifications from the page.
 let cameraAllowed = false;
-const cameraUsers = new Set(); // gestures, faces, enroll, lock
+const cameraUsers = new Set(); // faces, enroll, lock
 function allowMicAndGestureCamera() {
   const isOwnPage = (url) => String(url || '').startsWith('scorpion://');
   const allowedType = (t) => t === 'audio' || (t === 'video' && cameraAllowed);
@@ -3085,7 +3055,6 @@ app.whenReady().then(async () => {
   setInterval(() => runHeartbeat().catch(() => {}), 60_000); // check-ins, when due
   setInterval(() => runDream().catch(() => {}), 10 * 60_000); // dreaming, once a day when idle
   setInterval(() => unloadIfIdle().catch(() => {}), 30_000); // the model's memory, freed after the idle time in Settings
-  gestures.initGestures(store.paths.models);
   allowMicAndGestureCamera();
   await autoSelectModels();
   serveApp();
