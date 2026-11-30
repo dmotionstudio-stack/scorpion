@@ -1,0 +1,71 @@
+name: Scorpion for Android
+
+# Builds the Android app (android/) into an APK you can install on a phone. Push a tag android-v0.1.0 to publish it as a GitHub release,
+# or run it by hand (Actions -> Scorpion for Android -> Run workflow) to get the APK as a build artifact.
+on:
+  push:
+    tags: ['android-v*']
+    branches: [main]
+    paths: ['android/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.8'
+
+      - name: Version
+        id: ver
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/android-v* ]]; then v="${GITHUB_REF_NAME#android-v}"; else v="0.1.0-dev.${GITHUB_RUN_NUMBER}"; fi
+          echo "name=$v" >> "$GITHUB_OUTPUT"
+          echo "code=$GITHUB_RUN_NUMBER" >> "$GITHUB_OUTPUT"
+
+      - name: Build the APK
+        id: build
+        run: |
+          set +e
+          cd android
+          gradle --no-daemon --console=plain assembleDebug -PappVersion="${{ steps.ver.outputs.name }}" -PappCode="${{ steps.ver.outputs.code }}" 2>&1 | tee ../build.log
+          code=${PIPESTATUS[0]}
+          cd ..
+          if [ "$code" != 0 ]; then
+            # The first errors, as annotations (they show on the run page without opening the log).
+            grep -E '^e: |error:|What went wrong|Could not|Execution failed|FAILURE' -A2 build.log | head -40 | while IFS= read -r line; do echo "::error::${line:0:300}"; done
+            exit "$code"
+          fi
+
+      - name: Name the APK
+        run: |
+          mkdir -p out
+          cp android/app/build/outputs/apk/debug/app-debug.apk "out/Scorpion-Android-${{ steps.ver.outputs.name }}.apk"
+          sha256sum out/*.apk | tee out/SHA256SUMS-android
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scorpion-android-apk
+          path: out/*
+
+      - name: Publish the release
+        if: startsWith(github.ref, 'refs/tags/android-v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" out/* --title "Scorpion for Android ${{ steps.ver.outputs.name }}" --prerelease \
+            --notes "Scorpion for Android (test build): the AI model runs on the phone. Install the .apk (allow installs from this source when the phone asks), open the app, then Menu > Models to download a model once."
