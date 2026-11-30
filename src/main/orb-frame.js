@@ -130,6 +130,35 @@ public static class ScorpionFrame {
 }
 '@;`;
 
+// The air mouse: the real pointer, clicks, drags and the wheel, for hand
+// gestures inside the framed app.
+const MOUSE = `Add-Type -TypeDefinition @'
+using System; using System.Runtime.InteropServices;
+public static class ScorpionMouse {
+  [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] static extern void mouse_event(uint f, int dx, int dy, int data, UIntPtr e);
+  [DllImport("user32.dll")] static extern void keybd_event(byte k, byte s, uint f, UIntPtr e);
+  [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr c);
+  static void At(int x, int y) { try { SetThreadDpiAwarenessContext(new IntPtr(-4)); } catch { } SetCursorPos(x, y); }
+  public struct P { public int X, Y; }
+  [DllImport("user32.dll")] static extern bool GetCursorPos(out P p);
+  public static string Pos() { try { SetThreadDpiAwarenessContext(new IntPtr(-4)); } catch { } P p; GetCursorPos(out p); return p.X + " " + p.Y; }
+  public static void Move(int x, int y) { At(x, y); }
+  public static void Click(int x, int y, bool right, int times) {
+    At(x, y);
+    for (int i = 0; i < times; i++) { mouse_event(right ? 0x8u : 0x2u, 0, 0, 0, UIntPtr.Zero); mouse_event(right ? 0x10u : 0x4u, 0, 0, 0, UIntPtr.Zero); }
+  }
+  public static void Down(int x, int y) { At(x, y); mouse_event(0x2, 0, 0, 0, UIntPtr.Zero); }
+  public static void Up(int x, int y) { At(x, y); mouse_event(0x4, 0, 0, 0, UIntPtr.Zero); }
+  public static void Wheel(int x, int y, int notches, bool ctrl) {
+    At(x, y);
+    if (ctrl) keybd_event(0x11, 0, 0, UIntPtr.Zero);
+    mouse_event(0x800, 0, 0, notches * 120, UIntPtr.Zero);
+    if (ctrl) keybd_event(0x11, 0, 2, UIntPtr.Zero);
+  }
+}
+'@;`;
+
 const WS_CAPTION = 0x00C00000;
 const WS_EX_TOOLWINDOW = 0x80;
 const WS_EX_TOPMOST = 0x8;
@@ -391,6 +420,71 @@ export async function foregroundApp() {
 
 export const frameWindow = (hwnd) => { released.delete(String(hwnd)); return frame(String(hwnd)); };
 
+// ---------- the air mouse ----------
+// Hand positions (0..1 across the camera) map onto the framed app's panel,
+// stretched a little so the edges are reachable. The pointer never leaves the
+// panel, so a gesture can only ever click inside the app the user is looking at.
+const clamp01 = (v) => Math.max(0, Math.min(1, v));
+export function toPanel(p, area) {
+  return {
+    x: Math.round(area.x + clamp01((p.x - 0.5) * 1.7 + 0.5) * (area.w - 1)),
+    y: Math.round(area.y + clamp01((p.y - 0.5) * 1.7 + 0.5) * (area.h - 1)),
+  };
+}
+let pendingMove = null;
+let moving = false;
+const mouseRun = (script) => win.runPsKept(`${MOUSE} ${script}`);
+// The helper when it's there (a move in a millisecond, so a moving hand keeps
+// up); else the same through PowerShell.
+const PS_MOUSE = {
+  move: (x, y) => `[ScorpionMouse]::Move(${x}, ${y})`,
+  click: (x, y, right, times) => `[ScorpionMouse]::Click(${x}, ${y}, ${right === 1}, ${times})`,
+  down: (x, y) => `[ScorpionMouse]::Down(${x}, ${y})`,
+  up: (x, y) => `[ScorpionMouse]::Up(${x}, ${y})`,
+  wheel: (x, y, n, ctrl) => `[ScorpionMouse]::Wheel(${x}, ${y}, ${n}, ${ctrl === 1})`,
+  pos: () => '[ScorpionMouse]::Pos()',
+};
+async function mouseDo(cmd, ...args) {
+  if (helper.helperUsable()) { try { return await helper.call(cmd, ...args); } catch { /* PowerShell below */ } }
+  return mouseRun(PS_MOUSE[cmd](...args));
+}
+
+// cmd: { move: p } | { click: 'left'|'right'|'double', at: p } |
+// { drag: 'start'|'move'|'end', at: p } | { wheel: notches, ctrl?: true, at?: p }
+// area: physical screen pixels { x, y, w, h }; by default the framed app's panel
+// (hands replacing the mouse pass the whole screen).
+export async function mouse(cmd = {}, { area = null } = {}) {
+  const t = tiles.get(focus) || tiles.values().next().value;
+  const a = area || (panel && t ? t.at : null);
+  if (!a) return false;
+  if (cmd.move) {
+    // Moves arrive many times a second: only the newest one waiting counts.
+    pendingMove = toPanel(cmd.move, a);
+    if (moving) return true;
+    moving = true;
+    try {
+      while (pendingMove) { const m = pendingMove; pendingMove = null; await mouseDo('move', m.x, m.y); }
+    } finally { moving = false; }
+    return true;
+  }
+  const at = cmd.at ? toPanel(cmd.at, a) : { x: Math.round(a.x + a.w / 2), y: Math.round(a.y + a.h / 2) };
+  pendingMove = null;
+  if (cmd.click) return mouseDo('click', at.x, at.y, cmd.click === 'right' ? 1 : 0, cmd.click === 'double' ? 2 : 1).then(() => true);
+  if (cmd.drag === 'start') return mouseDo('down', at.x, at.y).then(() => true);
+  if (cmd.drag === 'move') return mouseDo('move', at.x, at.y).then(() => true);
+  if (cmd.drag === 'end') return mouseDo('up', at.x, at.y).then(() => true);
+  if (cmd.wheel) {
+    const n = Math.max(-20, Math.min(20, Math.round(cmd.wheel)));
+    if (!n) return false;
+    // The wheel goes to whatever is under the pointer: keep it in the area.
+    const where = cmd.at ? at : await mouseDo('pos').then((o) => {
+      const [x, y] = o.split(' ').map(Number);
+      return x >= a.x && x < a.x + a.w && y >= a.y && y < a.y + a.h ? { x, y } : at;
+    }).catch(() => at);
+    return mouseDo('wheel', where.x, where.y, n, cmd.ctrl ? 1 : 0).then(() => true);
+  }
+  return false;
+}
 export const framed = () => view();
 export const framedCount = () => tiles.size;
 

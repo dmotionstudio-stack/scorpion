@@ -83,7 +83,7 @@ Presentation {
     }
     Slide {
         Text { anchors.horizontalCenter: parent.horizontalCenter; y: parent.height * 0.12 + 220; width: parent.width * 0.7; wrapMode: Text.WordWrap; horizontalAlignment: Text.AlignHCenter; color: "#f2eee2"; font.pixelSize: 18
-               text: "Your AI runs on this computer: models, voice and faces never leave it." }
+               text: "Your AI runs on this computer: models, voice, faces and hand gestures never leave it." }
     }
     Slide {
         Text { anchors.horizontalCenter: parent.horizontalCenter; y: parent.height * 0.12 + 220; width: parent.width * 0.7; wrapMode: Text.WordWrap; horizontalAlignment: Text.AlignHCenter; color: "#f2eee2"; font.pixelSize: 18

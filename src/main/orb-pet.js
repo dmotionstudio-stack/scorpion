@@ -1,7 +1,7 @@
 // The orb on the desktop while apps are open (Scorpion as the Windows desktop). When apps cover the orb's screen, a small see-through
 // window with the orb in it floats above them, in the free space: it moves as windows are moved, shrinks as they take room, and
 // steps aside when an app fills the whole screen. Click it to bring Scorpion back. It only mirrors the orb: Scorpion's own window
-// (the voice and the wake word) keeps doing the listening and answering and tells this window what the orb is doing.
+// (the voice, the wake word, the gestures) keeps doing the listening and answering and tells this window what the orb is doing.
 //
 // Where windows are comes from the Windows helper (windows-control.windowRects); without it the orb simply stays on the desktop.
 import { petPlacement, PET_MIN } from '../shared/orb-pet.js';

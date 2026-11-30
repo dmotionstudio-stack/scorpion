@@ -103,9 +103,10 @@ export function parseMusic(text, { lang = 'en' } = {}) {
   return null;
 }
 
-// Switches Scorpion turns on and off itself: "enable face tracking", "turn the wake word on",
+// Switches Scorpion turns on and off itself: "turn off hand gestures", "enable face tracking", "turn the wake word on",
 // "stop face tracking", "start talk mode". Returns { key, on } or null. English only. The switches are listed in app.js (applySwitch).
 const SWITCH_WORDS = {
+  gestures: /^(?:the |my |your )?(?:hand |hands |finger )?(?:gestures?|tracking|control|hands?)(?: tracking| control| gestures?)?$|^hand (?:gestures?|tracking|control)$/,
   face: /^(?:the |my |your )?(?:face|facial)(?: tracking| tracker| recognition| detection| id| camera| cam)?$|^face (?:tracking|tracker|recognition|detection|id|camera)$/,
   talk: /^(?:the |my |your )?(?:talk|talk mode|conversation|conversation mode|listening|microphone|mic)$/,
   voice: /^(?:the |my |your )?(?:voice|voice replies|spoken replies|speech|read aloud|reading aloud|reading replies aloud|read replies aloud|replies aloud|spoken answers)$/,

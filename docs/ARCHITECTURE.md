@@ -14,7 +14,7 @@ The same code is the desktop in all three. Only a thin system layer differs per 
 ┌──────────────────────────────────────────────────────────────────────┐
 │ Scorpion (Electron: HTML, CSS, JavaScript)                           │
 │  src/renderer  the orb, home, chats, Files, Apps, the taskbar         │
-│                (edge rail), voice                      │
+│                (edge rail), hand gestures, voice                      │
 │  src/main      the agent, local models (llama.cpp), voice, faces,     │
 │                memory, library, schedules, the taskbar windows         │
 ├──────────────────────────────────────────────────────────────────────┤
@@ -34,7 +34,7 @@ The same code is the desktop in all three. Only a thin system layer differs per 
 
 | Layer | Technology |
 |---|---|
-| Interface | Electron 44 (Chromium + Node.js), plain ES modules, no framework; Three.js for the orb |
+| Interface | Electron 44 (Chromium + Node.js), plain ES modules, no framework; Three.js for the orb; MediaPipe for hand tracking |
 | AI | node-llama-cpp (llama.cpp: CPU, Vulkan on any GPU, CUDA on Windows), GGUF models; ONNX Runtime for faces and media; Kokoro for the voice; all offline |
 | Windows integration | PowerShell with small C# helpers (Win32 window list, focus, work area, keyboard hook), Start menu and Store app activation |
 | Linux integration | `.desktop` entries (apps), `lswt` + `wlrctl` (Wayland foreign-toplevel: the window list, focus, minimize, close), `wpctl` (PipeWire volume), `playerctl` (media), `brightnessctl`, `nmcli` (network), `/sys/class/power_supply` (battery), `loginctl`/`systemctl` (power), `gio` (Trash), `grim` (screenshots), `xdg-open`/`xdg-mime` |

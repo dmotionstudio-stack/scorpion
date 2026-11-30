@@ -9,7 +9,7 @@
 // while listening, bobs with its voice while speaking, nods when you pick something or a command goes well and shakes its head
 // at an alert; the lines ripple, the rings pulse, the dust and the constellation stir while thinking, the camera sways a
 // little (drag to look around, scroll to come closer), and the face's light and the veins brighten with the voice. It offers
-// the same calls as the 3D orb (orb.js), so voice, apps inside the orb and Scorpion's own shortcuts work
+// the same calls as the 3D orb (orb.js), so voice, hand gestures, apps inside the orb and Scorpion's own shortcuts work
 // unchanged; the orb's shortcut rings are not part of it.
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';

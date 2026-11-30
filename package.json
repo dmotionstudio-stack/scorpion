@@ -1,7 +1,7 @@
 {
   "name": "scorpion",
   "productName": "Scorpion",
-  "version": "0.1.77",
+  "version": "0.1.78",
   "description": "Offline AI assistant and agent. Runs local GGUF models with llama.cpp - no API key, no internet.",
   "type": "module",
   "main": "src/main/main.js",
@@ -20,6 +20,7 @@
   },
   "dependencies": {
     "@huggingface/transformers": "3.8.1",
+    "@mediapipe/tasks-vision": "0.10.35",
     "@rapideditor/country-coder": "5.6.1",
     "dompurify": "3.4.17",
     "electron-updater": "6.8.11",
@@ -69,7 +70,10 @@
       "!node_modules/three/build/three.cjs",
       "!node_modules/three/build/three.webgpu*.js",
       "!node_modules/three/build/three.tsl.js",
-      "!node_modules/three/examples/**"
+      "!node_modules/three/examples/**",
+      "!node_modules/@mediapipe/tasks-vision/vision_bundle.cjs",
+      "!node_modules/@mediapipe/tasks-vision/wasm/vision_wasm_nosimd_internal.*",
+      "!node_modules/@mediapipe/tasks-vision/wasm/vision_wasm_module_internal.*"
     ],
     "electronLanguages": [
       "en-US"
@@ -133,8 +137,8 @@
       ],
       "extendInfo": {
         "NSMicrophoneUsageDescription": "Scorpion listens to your voice so you can talk to it. Speech is processed on this Mac and never sent anywhere.",
-        "NSCameraUsageDescription": "Scorpion uses the camera only while face tracking or face lock is on, to know who is talking. Video is processed on this Mac and never sent anywhere.",
-        "NSAppleEventsUsageDescription": "Scorpion controls other apps for you (opens them, lists and switches their windows) when you ask. Nothing leaves this Mac."
+        "NSCameraUsageDescription": "Scorpion watches your hands, only while Interact's gestures are on, so you can spin and zoom the orb. Video is processed on this Mac and never sent anywhere.",
+      "NSAppleEventsUsageDescription": "Scorpion controls other apps for you (opens them, lists and switches their windows) when you ask. Nothing leaves this Mac."
       }
     },
     "linux": {
