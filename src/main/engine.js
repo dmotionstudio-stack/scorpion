@@ -181,6 +181,7 @@ export function loadChatModel(modelPath, options = {}) {
 // the size asked for, then half of it, down to 2048. Throws when even that
 // doesn't fit (loadChatModelNow then tries fewer layers on the graphics card).
 const noFit = new Set();
+const ALLOC_FAIL = /failed to allocate|memory allocation of size|ErrorOutOfDeviceMemory|out of memory|cudaMalloc/i;
 async function makeContext(chat, hw, contextSize, parallel = 1) {
   // A second sequence lets a helper agent run while the main chat waits on it,
   // but each sequence costs a full context of memory. The main chat's context
@@ -213,6 +214,10 @@ async function makeContext(chat, hw, contextSize, parallel = 1) {
     try {
       chat.context = await chat.model.createContext({ contextSize: { min: Math.min(2048, size), max: size }, flashAttention: fa });
     } catch (err) {
+      // On the graphics card a context that will not fit means too many layers are on it: smaller sizes and a second go without flash
+      // attention only repeat the failed allocation (about 40 of them, seconds each, on a 4 GB card). Give this split up at once, and
+      // the next one (fewer layers) keeps the context size that was asked for.
+      if (chat.backend !== 'cpu' && recentLog.some((l) => ALLOC_FAIL.test(l))) throw err;
       if (fa) { fa = false; size *= 2; continue; } // retry this size without flash attention
       if (size <= 2048) throw err;
     }
