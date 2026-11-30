@@ -10,6 +10,7 @@
 
 // Signing in (My downloads) is five more: an emailed code, the check of it, signing out, the list of paid orders,
 // and the Stripe webhook that feeds that list. They keep their data in the KV namespace bound as AUTH_KV.
+import * as android from './api/android.js';
 import * as authLogout from './api/auth-logout.js';
 import * as authRequest from './api/auth-request.js';
 import * as authVerify from './api/auth-verify.js';
@@ -25,6 +26,8 @@ import * as stripeWebhook from './api/stripe-webhook.js';
 import { countDownload, isOurFile } from './lib/downloads.js';
 
 const routes = {
+  '/android/download': android, // the Android app (a free .apk), streamed from our bucket
+  '/android/latest.json': android,
   '/api/checkout': checkout,
   '/api/download': download,
   '/api/downloads-count': downloadsCount, // how many times Scorpion has been downloaded, for the home page

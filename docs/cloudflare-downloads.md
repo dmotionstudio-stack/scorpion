@@ -112,3 +112,19 @@ paid editions only protect the link, not the file.
 
 The `.deb` and AppImage come from the Scorpion OS workflow's first job; they are not copied
 to R2 yet.
+
+## Scorpion for Android (the `scorpion_mobile` repository)
+
+The Android app has its own repository (https://github.com/dmotionstudio-stack/scorpion_mobile) and its own workflow. A GitHub release holds
+files up to 2 GB, and the app (with its built-in model) is about 1.1 GB, so the website's copy comes from R2, which has no such limit.
+
+- **Secrets:** add the same four secrets to the `scorpion_mobile` repository (Settings, Secrets and variables, Actions): `R2_ACCOUNT_ID`,
+  `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` and `R2_BUCKET` (`scorpion-downloads`). Without them the release is still made on GitHub, and the
+  run shows a warning saying that the copy to R2 was skipped.
+- **What a tag `android-v0.1.3` does there:** builds the APK, makes the GitHub release, then copies the APK and its checksum to
+  `android/<version>/` in the bucket and writes `android/latest.json` last.
+- **What the site does:** `/android` is the page, `/android/download` streams the newest APK from the private bucket (with resume, and counted
+  like the other downloads), and `/android/latest.json` gives the page its version, size and SHA-256. Until the first copy exists the page says
+  that the app is not published yet.
+- **Bigger than 2 GB:** a single file inside an APK cannot be larger than 2 GB, so a model of that size is never bundled; the app downloads it
+  (Menu, Model) instead.

@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Scorpion for Android: your AI on your phone</title>
+  <meta name="description" content="Scorpion for Android runs an AI model on the phone itself: chat, talk with Hey Scorpion, the 3D orb or humanoid, and larger models to download. A light model is built in, so it works with no internet from the first start.">
+  <link rel="icon" href="assets/icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+  <header class="site-header" data-site-header></header>
+
+  <main>
+    <section class="section page-hero" id="android">
+      <div class="wrap">
+        <span class="eyebrow">Scorpion for Android</span>
+        <h1>Your AI, on your phone.</h1>
+        <p class="lead">Scorpion for Android runs an AI model on the phone itself, so what you say stays on the phone. A light model comes built in, so it works with no internet from the first start. Download larger, more accurate ones whenever you have Wi-Fi.</p>
+        <ul class="checks">
+          <li>Chat, or just talk: tap the orb, or say &ldquo;Hey Scorpion&rdquo; (the phone&rsquo;s own speech recognition, nothing is sent away)</li>
+          <li>The 3D orb or a glowing humanoid, small above the chat or filling the whole phone</li>
+          <li>Models sorted by size, accuracy and speed, with a note on how each one will run on your phone</li>
+          <li>Eight colour themes, a spoken hello, and answers read aloud while they are written</li>
+        </ul>
+        <div class="hero-buttons">
+          <a class="btn btn-gold" data-android-download>Download for Android</a>
+          <a class="btn" href="#install">How to install</a>
+        </div>
+        <p class="note" data-android-note>Checking the newest version &hellip;</p>
+      </div>
+    </section>
+
+    <section class="section" id="install">
+      <div class="wrap">
+        <div class="section-head center">
+          <span class="eyebrow">Install</span>
+          <h2>Four steps</h2>
+        </div>
+        <ol class="steps">
+          <li><b>Download it on the phone</b> (use Wi-Fi: the file is about 1 GB, because a model is inside it).</li>
+          <li><b>Allow the install</b> when Android asks about installing from your browser or files app. It is a test build, so Android shows its usual warning.</li>
+          <li><b>Open Scorpion.</b> The first start copies the built-in model out of the app, which takes a few seconds while a short introduction plays.</li>
+          <li><b>Talk to it.</b> For better answers open Menu, then Model, and download a larger one, such as Qwen3 4B, or any of the models in the other categories.</li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="wrap">
+        <div class="section-head center">
+          <span class="eyebrow">Good to know</span>
+          <h2>What it needs, and what it doesn&rsquo;t do yet</h2>
+        </div>
+        <div class="table-wrap">
+          <table class="table">
+            <tbody>
+              <tr><th>Phone</th><td>Android 8 or newer, 64-bit ARM. 8 GB of memory or more is best: the 9-billion-parameter models need about 7 to 9 GB.</td></tr>
+              <tr><th>Speed</th><td>The model runs on the phone&rsquo;s processor, so a bigger model answers more slowly. Each model in the list says what to expect on your phone.</td></tr>
+              <tr><th>Always listening</th><td>Needs Android 13 or newer with the phone&rsquo;s offline speech pack for your language, so nothing is sent away. It listens while the app is open.</td></tr>
+              <tr><th>Uncensored models</th><td>Some optional models have had their refusals removed. A warning is shown before they are downloaded.</td></tr>
+              <tr><th>This build</th><td>A test build, signed with a development key. It is free, and not on Google Play.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="muted center" style="margin-top:16px" data-android-check></p>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="wrap">
+        <div class="cta-band">
+          <div>
+            <h2>On a computer instead?</h2>
+            <p>Scorpion for Windows and Mac, and Scorpion OS on a USB stick, are on the Download page.</p>
+          </div>
+          <a class="btn btn-gold" href="download.html">See downloads</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer" data-site-footer></footer>
+
+  <script type="module" src="assets/site.js"></script>
+  <script type="module">
+    // The newest Android app (the Android workflow writes android/latest.json into our bucket after each release).
+    const button = document.querySelector('[data-android-download]');
+    const note = document.querySelector('[data-android-note]');
+    const check = document.querySelector('[data-android-check]');
+    try {
+      const res = await fetch('/android/latest.json');
+      if (!res.ok) throw new Error('not published');
+      const info = await res.json();
+      const gb = info.bytes ? (info.bytes / 1e9).toFixed(2) + ' GB' : '';
+      button.href = '/android/download';
+      note.textContent = `Version ${info.version}${gb ? ', ' + gb : ''}. Free.`;
+      if (info.sha256) check.textContent = `To check the download, its SHA-256 is ${info.sha256}.`;
+    } catch {
+      button.removeAttribute('href');
+      button.setAttribute('aria-disabled', 'true');
+      note.textContent = 'The Android app is not published here yet. Please check back soon.';
+    }
+  </script>
+</body>
+</html>

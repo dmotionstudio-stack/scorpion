@@ -51,6 +51,7 @@ function footer() {
             <li><a href="features.html">Features</a></li>
             <li><a href="orb.html">The ORB</a></li>
             <li><a href="os.html">Scorpion OS</a></li>
+            <li><a href="android.html">Scorpion for Android</a></li>
             <li><a href="download.html">Pricing and download</a></li>
             <li><a href="usb.html">The USB stick</a></li>
             <li><a href="account.html">My downloads</a></li>
