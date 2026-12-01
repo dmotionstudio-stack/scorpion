@@ -14,7 +14,7 @@ const KB = 1024;
 const size = (n) => (n == null ? '' : n < KB ? `${n} B` : n < KB ** 2 ? `${(n / KB).toFixed(0)} KB` : n < KB ** 3 ? `${(n / KB ** 2).toFixed(1)} MB` : `${(n / KB ** 3).toFixed(1)} GB`);
 
 export function initDesktop({ api, $, esc, toast, errText, setView, S }) {
-  const A = { apps: [], icons: {}, query: '', store: false, found: null, searching: '', installing: new Set(), storeError: '', tab: 'mine', shelf: 'popular', storeQ: '' };
+  const A = { apps: [], icons: {}, query: '', store: false, found: null, searching: '', installing: new Set(), storeError: '', tab: 'mine', shelf: 'popular', storeQ: '', winQ: '', detail: null, wantTab: null };
   const F = { dir: null, parent: null, items: [], selected: new Set(), clip: null, hidden: false, renaming: null, history: [] };
 
   // ---------- Apps ----------
@@ -54,8 +54,8 @@ export function initDesktop({ api, $, esc, toast, errText, setView, S }) {
 
   // ---------- the store (Scorpion OS): tabs for My apps, Store (Flathub's popular apps and categories, with search),
   // Installed (open or remove) and Updates (one app or all) ----------
-  const TABS = [['mine', 'My apps'], ['store', 'Store'], ['installed', 'Installed'], ['updates', 'Updates']];
-  const byId = (id) => [A.shelfApps, A.storeFound, A.installedApps, A.updatesApps].flatMap((l) => l || []).find((a) => a.id === id);
+  const TABS = [['mine', 'My apps'], ['store', 'Store'], ['windows', 'Windows'], ['installed', 'Installed'], ['updates', 'Updates']];
+  const byId = (id) => [A.shelfApps, A.storeFound, A.installedApps, A.updatesApps, A.detail?.app ? [A.detail.app] : []].flatMap((l) => l || []).find((a) => a.id === id);
   function renderTabs() {
     const bar = $('#apps-tabs');
     if (!bar) return;
@@ -69,10 +69,16 @@ export function initDesktop({ api, $, esc, toast, errText, setView, S }) {
   const storeIcon = (a) => (a.icon
     ? `<img class="store-icon" src="${esc(a.icon)}" alt="" loading="lazy" referrerpolicy="no-referrer">`
     : `<span class="app-initial">${esc(a.name.slice(0, 1).toUpperCase())}</span>`);
-  const storeRow = (a, buttons) => `<div class="store-app">${storeIcon(a)}<div class="store-text"><b>${esc(a.name)}</b><span class="muted small">${esc(a.description || (a.version ? `Version ${a.version}` : ''))}</span></div><div class="store-actions">${buttons}</div></div>`;
+  const storeRow = (a, buttons) => `<div class="store-app">${storeIcon(a)}<div class="store-text${a.source === 'flathub' ? ' store-link' : ''}"${a.source === 'flathub' ? ` role="button" tabindex="0" title="About ${esc(a.name)}" data-detail="${esc(a.id)}"` : ''}><b>${esc(a.name)}</b><span class="muted small">${esc(a.description || (a.version ? `Version ${a.version}` : ''))}</span></div><div class="store-actions">${buttons}</div></div>`;
   function renderPaneHead() {
     const head = $('#store-head');
     if (!head) return;
+    if (A.detail) { head.innerHTML = '<button type="button" class="btn small" id="store-back">← Back</button>'; return; }
+    if (A.tab === 'windows') {
+      head.innerHTML = `<input class="text-input apps-search" id="win-q" placeholder="Search Windows programs (7-Zip, Notepad++, foobar2000…)" aria-label="Search Windows programs" autocomplete="off" value="${esc(A.winQ || '')}">`
+        + '<div class="store-bar"><span class="muted small">Windows programs run with Wine: most everyday programs and many games, not all.</span><button type="button" class="btn small" id="win-run">Open a Windows program (.exe or .msi)…</button></div>';
+      return;
+    }
     if (A.tab === 'store') {
       head.innerHTML = `<input class="text-input apps-search" id="store-q" placeholder="Search Flathub (Spotify, GIMP, VLC…)" aria-label="Search the store" autocomplete="off" value="${esc(A.storeQ || '')}">`
         + `<div class="store-chips" role="group" aria-label="Groups of apps">${(A.shelves || []).map((s) => `<button type="button" class="chip${!A.storeQ && A.shelf === s.id ? ' on' : ''}" data-shelf="${esc(s.id)}">${esc(s.name)}</button>`).join('')}</div>`;
@@ -87,9 +93,18 @@ export function initDesktop({ api, $, esc, toast, errText, setView, S }) {
   function renderPaneList() {
     const list = $('#store-list');
     if (!list || A.tab === 'mine') return;
+    if (A.detail) { list.innerHTML = detailHtml(); return; }
     if (A.paneLoading) { list.innerHTML = '<p class="muted small">Loading…</p>'; return; }
     if (A.paneError) { list.innerHTML = `<p class="muted small">${esc(A.paneError)}</p>`; return; }
-    if (A.tab === 'store') {
+    if (A.tab === 'windows') {
+      const q = (A.winQ || '').trim().toLowerCase();
+      const mine = (A.winInstalled || []).filter((a) => !q || a.name.toLowerCase().includes(q));
+      const rest = (A.winApps || []).filter((a) => !q || a.id.includes(q) || a.name.toLowerCase().includes(q)).slice(0, 80);
+      const btn = (a) => (a.installed ? '<span class="muted small">Installed</span>' : A.installing.has(a.id) ? '<button type="button" class="btn small" disabled>Installing…</button>' : `<button type="button" class="btn small primary" data-wininstall="${esc(a.id)}">Install</button>`);
+      list.innerHTML = (mine.length ? `<h2 class="apps-letter">Added so far</h2>${mine.map((a) => storeRow(a, `<button type="button" class="btn small" data-winopen="${esc(a.id)}">Open</button>`)).join('')}` : '')
+        + `<h2 class="apps-letter">Popular Windows programs</h2>`
+        + (rest.length ? rest.map((a) => storeRow(a, btn(a))).join('') : `<p class="muted small">${q ? 'No program in the list matches that. If it has an installer, use Open a Windows program.' : 'No list of programs is available (internet needed once).'}</p>`);
+    } else if (A.tab === 'store') {
       const apps = A.storeQ ? (A.storeFound || []) : (A.shelfApps || []);
       const btn = (a) => (a.installed ? `<button type="button" class="btn small" data-open="${esc(a.id)}">Open</button>`
         : A.installing.has(a.id) ? '<button type="button" class="btn small" disabled>Installing…</button>'
@@ -125,13 +140,41 @@ export function initDesktop({ api, $, esc, toast, errText, setView, S }) {
     try { A.updatesApps = (await api.sysApps({ action: 'updates' })).apps; } catch (err) { A.paneError = errText(err); }
     A.paneLoading = false; renderPaneHead(); renderPaneList(); renderTabs();
   }
+  async function loadWindows() {
+    A.paneLoading = !A.winApps; A.paneError = ''; renderPaneHead(); renderPaneList();
+    try {
+      const [list, mine] = await Promise.all([api.sysApps({ action: 'winlist' }), api.sysApps({ action: 'wininstalled' })]);
+      A.winApps = list.apps; A.winInstalled = mine.apps;
+    } catch (err) { A.paneError = errText(err); }
+    A.paneLoading = false; renderPaneHead(); renderPaneList();
+  }
+  // One app's page: screenshots, what it is, who makes it, its licence, and the buttons.
+  function detailHtml() {
+    const d = A.detail;
+    if (d.loading) return '<p class="muted small">Loading…</p>';
+    if (d.error) return `<p class="muted small">${esc(d.error)}</p>`;
+    const a = d.app;
+    const btn = a.installed ? `<button type="button" class="btn small" data-open="${esc(a.id)}">Open</button><button type="button" class="btn small danger" data-rm="${esc(a.id)}">${A.sure === a.id ? 'Click again to remove' : 'Remove'}</button>`
+      : A.installing.has(a.id) ? '<button type="button" class="btn small" disabled>Installing…</button>' : `<button type="button" class="btn small primary" data-get="${esc(a.id)}">Install</button>`;
+    const meta = [a.developer && `By ${a.developer}`, a.license && `Licence: ${a.license}`, a.version && `Version ${a.version}`, a.categories.length && a.categories.join(', ')].filter(Boolean).map(esc).join(' · ');
+    return `<div class="store-detail"><div class="store-detail-head">${storeIcon(a)}<div class="store-text"><b class="store-detail-name">${esc(a.name)}</b><span class="muted small">${esc(a.summary)}</span></div><div class="store-actions">${btn}</div></div>`
+      + (a.screenshots.length ? `<div class="store-shots">${a.screenshots.map((u) => `<img src="${esc(u)}" alt="Screenshot of ${esc(a.name)}" loading="lazy" referrerpolicy="no-referrer">`).join('')}</div>` : '')
+      + (a.description ? `<p class="store-detail-text">${esc(a.description)}</p>` : '')
+      + (meta ? `<p class="muted small">${meta}</p>` : '') + '</div>';
+  }
+  async function openDetail(id) {
+    A.detail = { loading: true }; renderPaneHead(); renderPaneList();
+    try { A.detail = { app: (await api.sysApps({ action: 'detail', id })).app }; } catch (err) { A.detail = { error: errText(err) }; }
+    renderPaneHead(); renderPaneList();
+  }
   async function openTab(tab) {
-    A.tab = tab; A.sure = null;
+    A.tab = tab; A.sure = null; A.detail = null;
     renderTabs();
     if (tab === 'mine') { $('#apps-search').focus(); return; }
     $('#store-pane').innerHTML = '<div id="store-head"></div><div class="store-list" id="store-list"></div>';
     renderPaneHead(); renderPaneList();
     if (tab === 'store') { if (!A.shelfApps) await loadShelf(A.shelf || 'popular'); else renderPaneList(); }
+    else if (tab === 'windows') await loadWindows();
     else if (tab === 'installed') await loadInstalled();
     else await loadUpdates();
   }
@@ -142,6 +185,7 @@ export function initDesktop({ api, $, esc, toast, errText, setView, S }) {
       await api.sysApps({ action: 'install', id: app.id });
       app.installed = true;
       for (const l of [A.shelfApps, A.storeFound, A.found]) for (const x of l || []) if (x.id === app.id) x.installed = true;
+      if (A.detail?.app?.id === app.id) A.detail.app.installed = true;
       A.installedApps = null;
       toast(`${app.name} is installed.`);
       loadApps(true);
@@ -150,9 +194,24 @@ export function initDesktop({ api, $, esc, toast, errText, setView, S }) {
   }
   async function storePaneClick(e) {
     const t = e.target.closest('button');
-    if (!t) return;
+    if (!t) { const row = e.target.closest('[data-detail]'); if (row) openDetail(row.dataset.detail); return; }
     const d = t.dataset;
     try {
+      if (t.id === 'store-back') { A.detail = null; A.sure = null; renderPaneHead(); renderPaneList(); return; }
+      if (t.id === 'win-run') { const r = await api.sysApps({ action: 'winrun' }); if (r.message) toast(r.message, 9000); return; }
+      if (d.winopen) { const r = await api.sysApps({ action: 'winopen', id: d.winopen }); toast(r.message); return; }
+      if (d.wininstall) {
+        const app = (A.winApps || []).find((a) => a.id === d.wininstall);
+        A.installing.add(d.wininstall); renderPaneList();
+        toast(`Adding ${app?.name || d.wininstall}… (this can take several minutes)`, 9000);
+        try {
+          const r = await api.sysApps({ action: 'wininstall', id: d.wininstall });
+          if (app) app.installed = true;
+          A.winInstalled = (await api.sysApps({ action: 'wininstalled' })).apps;
+          toast(r.message); loadApps(true);
+        } finally { A.installing.delete(d.wininstall); }
+        renderPaneList(); return;
+      }
       if (d.shelf) { A.storeQ = ''; A.shelf = d.shelf; A.shelfApps = null; renderPaneHead(); await loadShelf(d.shelf); return; }
       if (t.id === 'store-more') { t.disabled = true; await loadShelf(A.shelf, (A.shelfPage || 1) + 1); return; }
       if (t.id === 'store-recheck') { await loadUpdates(); return; }
@@ -167,6 +226,7 @@ export function initDesktop({ api, $, esc, toast, errText, setView, S }) {
         await api.sysApps({ action: 'remove', id: d.rm });
         A.installedApps = (A.installedApps || []).filter((a) => a.id !== d.rm);
         for (const l of [A.shelfApps, A.storeFound]) for (const x of l || []) if (x.id === d.rm) x.installed = false;
+        if (A.detail?.app?.id === d.rm) A.detail.app.installed = false;
         renderPaneList(); loadApps(true);
         toast(`${app?.name || d.rm} is removed.`);
         return;
@@ -214,8 +274,9 @@ export function initDesktop({ api, $, esc, toast, errText, setView, S }) {
     $('#apps-letters').innerHTML = [...groups.keys()].map((l) => `<button type="button" data-letter="${l === '#' ? 'num' : l}">${l}</button>`).join('');
   }
 
-  async function showApps() {
+  async function showApps(tab) {
     setView('apps');
+    if (tab && A.store) openTab(tab); else A.wantTab = tab || null;
     if (!$('#apps-page').dataset.ready) {
       $('#apps-page').dataset.ready = '1';
       $('#apps-page').innerHTML = `
@@ -236,11 +297,20 @@ export function initDesktop({ api, $, esc, toast, errText, setView, S }) {
           ? 'Click to open. To add apps, install Scorpion OS first (the Install button on the right): apps added now would be gone at the next restart.'
           : 'Click to open. Right-click to pin to the taskbar. To add an app, search for it and choose Search Flathub.';
         renderTabs();
+        if (A.wantTab) { const t = A.wantTab; A.wantTab = null; openTab(t); }
       }).catch(() => {});
       $('#apps-tabs').addEventListener('click', (e) => { const tab = e.target.closest('[data-tab]')?.dataset.tab; if (tab && tab !== A.tab) openTab(tab); });
       $('#store-pane').addEventListener('click', storePaneClick);
-      $('#store-pane').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id === 'store-q') searchFlathub(e.target.value); });
-      $('#store-pane').addEventListener('input', (e) => { if (e.target.id === 'store-q' && !e.target.value.trim() && A.storeQ) searchFlathub(''); });
+      // A screenshot that does not load (no connection) leaves no empty box.
+      $('#store-pane').addEventListener('error', (e) => { if (e.target.tagName === 'IMG' && e.target.closest('.store-shots')) e.target.remove(); }, true);
+      $('#store-pane').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && e.target.id === 'store-q') searchFlathub(e.target.value);
+        else if ((e.key === 'Enter' || e.key === ' ') && e.target.dataset?.detail) { e.preventDefault(); openDetail(e.target.dataset.detail); }
+      });
+      $('#store-pane').addEventListener('input', (e) => {
+        if (e.target.id === 'store-q' && !e.target.value.trim() && A.storeQ) searchFlathub('');
+        else if (e.target.id === 'win-q') { A.winQ = e.target.value; renderPaneList(); }
+      });
       $('#apps-store').addEventListener('click', async (e) => {
         if (e.target.closest('#store-search')) { searchStore(); return; }
         const id = e.target.closest('[data-get]')?.dataset.get;

@@ -17,6 +17,7 @@ const ICONS = {
   settings: svg('<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>'),
   apps: svg('<rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><rect x="14" y="14" width="6" height="6" rx="1.5"/>'),
   files: svg('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'),
+  store: svg('<path d="M4 8l1.5-4h13L20 8M4 8v12h16V8M4 8h16"/><path d="M9 20v-6h6v6"/>'),
 };
 
 export function initHome({ api, $, esc, toast, errText, S, setView, newThread, sendMessage, openThread, openInteract, desktopUi }) {
@@ -42,6 +43,7 @@ export function initHome({ api, $, esc, toast, errText, S, setView, newThread, s
         { key: 'apps', name: 'Apps', note: 'Everything installed on this PC', run: () => desktopUi.showApps() },
         { key: 'files', name: 'Files', note: 'Drives, folders and files', run: () => desktopUi.showFiles() },
       ] : []),
+      ...(navigator.userAgent.includes('Linux') ? [{ key: 'store', name: 'Store', note: 'Get apps for Scorpion OS', run: () => desktopUi.showApps('store') }] : []),
       { key: 'library', name: 'Library', note: lib?.total ? `${lib.total} photos, videos and songs` : 'Tag your photos, videos and music', run: () => $('#open-library').click() },
       { key: 'docs', name: 'Documents', note: st.documents?.length ? plural(st.documents.length, 'document') : 'Chat with your files', view: 'docs' },
       { key: 'skills', name: 'Skills', note: plural(enabledSkills, 'skill'), view: 'skills' },

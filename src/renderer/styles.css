@@ -825,6 +825,17 @@ body.sidebar-hidden .composer { padding-left: max(56px, calc((100% - 852px) / 2)
 .chip.on { border-color: var(--accent); color: var(--accent-text, var(--accent)); font-weight: 600; }
 .store-list { display: flex; flex-direction: column; gap: 6px; }
 .store-icon { flex: none; width: 34px; height: 34px; border-radius: 9px; object-fit: contain; }
+.store-link { cursor: pointer; border-radius: 8px; }
+.store-link:hover b, .store-link:focus-visible b { text-decoration: underline; }
+.store-link:focus-visible { outline: 2px solid var(--accent, currentColor); outline-offset: 2px; }
+.store-detail { display: flex; flex-direction: column; gap: 14px; }
+.store-detail-head { display: flex; align-items: center; gap: 14px; }
+.store-detail-head .store-icon, .store-detail-head .app-initial { width: 64px; height: 64px; border-radius: 14px; font-size: 1.6rem; }
+.store-detail-name { font-size: 1.25rem; }
+.store-detail-head .store-text .small { white-space: normal; }
+.store-shots { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 6px; }
+.store-shots img { height: 220px; width: auto; flex: none; border-radius: 10px; border: 1px solid var(--border); background: var(--panel); }
+.store-detail-text { white-space: pre-line; line-height: 1.5; margin: 0; max-width: 70ch; }
 .store-actions { flex: none; display: flex; gap: 6px; }
 .store-bar { display: flex; align-items: center; gap: 8px; }
 .store-more { align-self: flex-start; }

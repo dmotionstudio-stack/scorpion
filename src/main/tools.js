@@ -1091,6 +1091,29 @@ export const TOOLS = {
       return win.installApp({ source, id });
     },
   },
+  find_windows_programs: {
+    access: 'system', requires: 'linux', noWorkspace: true,
+    description: 'Search the Windows programs that can be added here with Wine (winetricks\' own list: 7-Zip, Notepad++, foobar2000, Steam and others). Returns an id for install_windows_program. Use it for Windows-only programs; for most apps use find_apps first.',
+    params: { type: 'object', properties: { query: { type: 'string' } } },
+    async run({ query }) {
+      const q = String(query || '').trim().toLowerCase();
+      if (!q) throw new Error('Which Windows program?');
+      const all = await win.windowsPrograms();
+      const found = all.filter((a) => a.id.includes(q) || a.name.toLowerCase().includes(q)).slice(0, 10);
+      return found.length ? found.map((a) => `[windows] ${a.name} (id: ${a.id})${a.installed ? ' (installed)' : ''}: ${a.description}`).join('\n') : `No Windows program called "${query}" in the list. If it has an installer (.exe or .msi), download it (download_file) and open it with open_path.`;
+    },
+  },
+  install_windows_program: {
+    access: 'system', requires: 'linux', noWorkspace: true, changes: true,
+    approve: () => 'always',
+    describeAction: ({ id }) => `install the Windows program ${id} (Wine)`,
+    description: 'Install a Windows program found with find_windows_programs (its id). It runs with Wine, and can take several minutes. A snapshot is taken first where the system supports it. Wine runs most programs, not all: say so plainly if it fails.',
+    params: { type: 'object', properties: { id: { type: 'string' } } },
+    async run({ id }) {
+      await win.snapshot(`before installing ${id}`);
+      return win.installWindowsProgram(id);
+    },
+  },
   remove_app: {
     access: 'system', requires: 'linux', noWorkspace: true, changes: true,
     approve: () => 'always',

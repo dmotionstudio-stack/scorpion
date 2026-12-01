@@ -2560,6 +2560,21 @@ function registerIpc() {
       return { supported: true, message: await winctl.updateApps(id ? String(id) : undefined) };
     }
     if (action === 'open') return { supported: true, message: winctl.openFlatpak(String(id)) };
+    // One app's page (screenshots, description, licence).
+    if (action === 'detail') return { supported: true, live, app: await winctl.flathubDetail(String(id)) };
+    // Windows programs (Wine): winetricks' list, what is installed, adding one, opening one, and running a program's own installer.
+    if (action === 'winlist') return { supported: true, live, apps: await winctl.windowsPrograms() };
+    if (action === 'wininstalled') return { supported: true, live, apps: winctl.installedWindowsPrograms() };
+    if (action === 'wininstall') {
+      if (live) throw new Error('Programs added now would live in memory and be gone at the next restart. Install Scorpion OS first (the Install button on the right), then add programs.');
+      return { supported: true, message: await winctl.installWindowsProgram(String(id)) };
+    }
+    if (action === 'winopen') return { supported: true, message: winctl.openWindowsProgram(String(id)) };
+    if (action === 'winrun') {
+      const r = await dialog.showOpenDialog(win && !win.isDestroyed() && win.isVisible() ? win : undefined, { title: 'Open a Windows program', properties: ['openFile'], filters: [{ name: 'Windows programs', extensions: ['exe', 'msi'] }] });
+      if (r.canceled || !r.filePaths[0]) return { supported: true, message: '' };
+      return { supported: true, message: winctl.runWindowsFile(r.filePaths[0]) };
+    }
     return { supported: true, live, results: await winctl.flathubSearch(query) };
   });
   // Accessibility (the welcome, Settings → General): bigger text, a screen

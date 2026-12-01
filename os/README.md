@@ -153,8 +153,18 @@ Manager**. To make Windows the default, in Scorpion OS edit `/etc/default/grub`
   The system is as it was then from the next restart; your files in `/home` stay
   as they are. The newest 10 snapshots are kept (`/etc/scorpion/snapshots.conf`).
   Choosing ext4 in the installer turns this off.
-- **Apps from Flathub**: Flatpak is set up with Flathub, so `flatpak install flathub
-  <app>` (or asking Scorpion) installs apps like Spotify or GIMP.
+- **The Store** (Home → Store, or Apps → Store): Scorpion's own app store, with no terminal.
+  - **Store tab**: Flathub's popular apps, new ones and categories, with search. Click an app's name for its page
+    (screenshots, description, who makes it, licence), then Install, Open or Remove.
+  - **Windows tab**: popular Windows programs (7-Zip, Notepad++ and the rest of winetricks' own list), one click to add
+    each, the ones added so far, and *Open a Windows program (.exe or .msi)…* for an installer of your own. They run
+    with Wine (see Windows programs below).
+  - **Installed** and **Updates** tabs: open or remove what you added, update one app or all.
+  - **By voice**: "install VLC" or "get 7-Zip for Windows". Scorpion finds it and asks before installing. A snapshot
+    is taken first.
+  - Needs the internet. On the live USB session nothing is added (it would be gone at the next restart): install
+    Scorpion OS first.
+- **Apps from Flathub** also work from a terminal: `flatpak install flathub <app>`.
 - **The built-in model and voice** are in `/usr/share/scorpion`. Models you
   download in **Settings → Models** go to your own folder, as usual.
 - **Wi-Fi**: the rail's network icon, or `nm-connection-editor`.

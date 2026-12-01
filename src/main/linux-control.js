@@ -795,6 +795,118 @@ export function openFlatpak(id) {
   return `Opening ${id}.`;
 }
 
+// ---------- one app's page (screenshots, description, licence) ----------
+// Flathub's appstream entry for an app (https://flathub.org/api/v2/appstream/<id>): text only, no HTML is passed on, and pictures only from
+// Flathub's own server (the page's security policy allows nothing else).
+const FLATHUB_MEDIA = 'https://dl.flathub.org/';
+const plainText = (html) => String(html || '')
+  .replace(/<\/(p|li|ul|ol)>/gi, '\n').replace(/<li[^>]*>/gi, '• ').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '')
+  .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
+  .split('\n').map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n');
+// The picture of each screenshot closest to 750 px wide (big enough to read, small enough to load quickly).
+const screenshotUrl = (s) => {
+  const sizes = (Array.isArray(s?.sizes) ? s.sizes : []).filter((z) => typeof z?.src === 'string' && z.src.startsWith(FLATHUB_MEDIA));
+  sizes.sort((a, b) => Math.abs(Number(a.width) - 750) - Math.abs(Number(b.width) - 750));
+  return sizes[0]?.src || '';
+};
+export function parseFlathubDetail(id, json, installed = false) {
+  if (!json || typeof json !== 'object') throw new Error('Flathub has no page for that app.');
+  const home = json.urls?.homepage;
+  return {
+    source: 'flathub', id, installed,
+    name: String(json.name || id).trim(),
+    summary: String(json.summary || '').trim(),
+    description: plainText(json.description),
+    developer: String(json.developer_name || '').trim(),
+    license: String(json.project_license || '').trim(),
+    categories: (Array.isArray(json.categories) ? json.categories : []).filter((c) => typeof c === 'string').slice(0, 6),
+    version: String(json.releases?.[0]?.version || '').trim(),
+    icon: typeof json.icon === 'string' && json.icon.startsWith(FLATHUB_MEDIA) ? json.icon : '',
+    screenshots: (Array.isArray(json.screenshots) ? json.screenshots : []).map(screenshotUrl).filter(Boolean).slice(0, 6),
+    homepage: typeof home === 'string' && /^https:\/\//.test(home) ? home : '',
+  };
+}
+export async function flathubDetail(id) {
+  if (!id || !/^[\w.+-]+$/.test(id)) throw new Error('Which app?');
+  let json;
+  try {
+    const res = await fetch(`${FLATHUB_API}/appstream/${encodeURIComponent(id)}`, { signal: AbortSignal.timeout(20000), headers: { accept: 'application/json' } });
+    if (res.status === 404) throw new Error('Flathub has no page for that app.');
+    if (!res.ok) throw new Error('unreachable');
+    json = await res.json();
+  } catch (err) { throw new Error(/no page/.test(err.message) ? err.message : 'Flathub can\'t be reached. Check the internet connection.'); }
+  return parseFlathubDetail(id, json, (await installedIds()).has(id));
+}
+
+// ---------- Windows programs in the store (Wine and winetricks, through scorpion-windows) ----------
+// `winetricks apps list`: one program a line, "7zip   7-Zip 9.20 (Igor Pavlov, 2010) [downloadable]". The names winetricks installs by,
+// each download checked by winetricks itself.
+export function parseWinetricksApps(out) {
+  return String(out).split('\n').map((l) => /^([a-z0-9][a-z0-9_.+-]*)\s+(.+)$/.exec(l.trim())).filter(Boolean).map(([, id, rest]) => {
+    const text = rest.replace(/\s*\[[^\]]*\]\s*$/, '').trim();
+    const by = /\(([^)]*)\)\s*$/.exec(text);
+    const name = (by ? text.slice(0, by.index) : text).trim() || id;
+    return { source: 'windows', id, name, description: by ? by[1].replace(/,?\s*\d{4}$/, '').trim() : '' };
+  });
+}
+// winetricks writes the name of everything it added to winetricks.log in the Windows folder.
+export function parseWinetricksLog(text) {
+  return new Set(String(text).split('\n').map((l) => l.trim()).filter((l) => /^[a-z0-9][a-z0-9_.+-]*$/.test(l)));
+}
+const winePrefix = () => process.env.WINEPREFIX || path.join(os.homedir(), '.wine');
+let winApps = null; // the list does not change while Scorpion runs
+export async function windowsPrograms() {
+  if (!(await run('winetricks', ['--version']).then(() => true, () => false))) throw new Error('Windows support is not installed on this system (winetricks).');
+  winApps ??= parseWinetricksApps(await run('winetricks', ['apps', 'list'], { timeout: 60000 }));
+  let log = '';
+  try { log = fs.readFileSync(path.join(winePrefix(), 'winetricks.log'), 'utf8'); } catch { /* nothing added yet */ }
+  const done = parseWinetricksLog(log);
+  return winApps.map((a) => ({ ...a, installed: done.has(a.id) }));
+}
+// Only a name from winetricks' own list is ever passed on.
+export async function installWindowsProgram(id) {
+  if (!id || !/^[a-z0-9][a-z0-9_.+-]*$/.test(id)) throw new Error('Pick a program from the list first.');
+  const app = (await windowsPrograms()).find((a) => a.id === id);
+  if (!app) throw new Error(`${id} is not in the list of Windows programs.`);
+  await run('scorpion-windows', ['--add', id], { timeout: 40 * 60_000 });
+  appCache = { at: 0, apps: [] };
+  return `Installed ${app.name}.`;
+}
+// The Windows programs added so far: their menu entries in ~/.local/share/applications/wine/Programs.
+const WINE_MENU = () => path.join(os.homedir(), '.local/share/applications/wine/Programs');
+export function installedWindowsPrograms() {
+  const root = WINE_MENU();
+  const out = [];
+  const walk = (dir) => {
+    let names = [];
+    try { names = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const e of names) {
+      const file = path.join(dir, e.name);
+      if (e.isDirectory()) walk(file);
+      else if (e.name.endsWith('.desktop')) {
+        const entry = parseDesktopEntry(fs.readFileSync(file, 'utf8'));
+        if (entry.Name && entry.NoDisplay !== 'true') out.push({ source: 'windows', id: path.relative(root, file), name: entry.Name, description: '', installed: true });
+      }
+    }
+  };
+  walk(root);
+  return out.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
+}
+export function openWindowsProgram(id) {
+  const root = WINE_MENU();
+  const file = path.resolve(root, String(id || ''));
+  if (path.relative(root, file).startsWith('..') || !file.endsWith('.desktop') || !fs.existsSync(file)) throw new Error('That Windows program is not installed.');
+  launchEntry(parseDesktopEntry(fs.readFileSync(file, 'utf8')));
+  return `Opening ${String(id).replace(/\.desktop$/, '')}.`;
+}
+// A Windows program's own installer (.exe or .msi), opened the way a double-click does.
+export function runWindowsFile(file) {
+  const p = path.resolve(String(file || ''));
+  if (!/\.(exe|msi)$/i.test(p) || !fs.existsSync(p)) throw new Error('Choose a Windows program (.exe or .msi).');
+  detach('scorpion-windows', [p], { cwd: path.dirname(p) });
+  return `Opening ${path.basename(p)}. A Windows program from the internet can do anything on this computer: only run ones you trust.`;
+}
+
 // ---------- troubleshooting ----------
 // What to look at for a kind of problem: the state of the parts involved and
 // their recent warnings, for the agent to explain (nothing is changed).
