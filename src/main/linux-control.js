@@ -126,6 +126,15 @@ function desktopFiles() {
   return found;
 }
 
+// What an app can be removed with: 'flathub' (an app from the store: its .desktop file is in a Flatpak exports folder) or 'windows' (a program
+// added with Wine). Everything else came with the system and is not offered for removal here.
+export function removableKind(file, id) {
+  const f = String(file).split(path.sep).join('/');
+  if (/\/flatpak\/exports\/share\/applications\//.test(f) && /^[\w.+-]+\.desktop$/.test(id)) return 'flathub';
+  if (/\/\.local\/share\/applications\/wine\//.test(f)) return 'windows';
+  return null;
+}
+
 // ---------- apps ----------
 let appCache = { at: 0, apps: [] };
 export async function listApps({ fresh = false } = {}) {
@@ -136,7 +145,7 @@ export async function listApps({ fresh = false } = {}) {
     try { entry = parseDesktopEntry(fs.readFileSync(file, 'utf8')); } catch { continue; }
     if (!showsHere(entry)) continue;
     if (/^scorpion/i.test(id)) continue; // Scorpion itself
-    apps.push({ id, name: entry.Name, icon: entry.Icon || null, exec: entry.Exec, wmClass: entry.StartupWMClass || null });
+    apps.push({ id, name: entry.Name, icon: entry.Icon || null, exec: entry.Exec, wmClass: entry.StartupWMClass || null, removable: removableKind(file, id) });
   }
   apps.sort((a, b) => a.name.localeCompare(b.name));
   appCache = { at: Date.now(), apps };
@@ -907,6 +916,45 @@ export function runWindowsFile(file) {
   return `Opening ${path.basename(p)}. A Windows program from the internet can do anything on this computer: only run ones you trust.`;
 }
 
+// Removing an app from the apps list: a store app with flatpak, a Windows program with Wine's own uninstaller (the program's uninstall
+// window opens, as it does on Windows). Nothing that came with the system is removed here.
+export async function uninstallApp(id) {
+  const app = (await listApps({ fresh: true })).find((a) => a.id === id);
+  if (!app) throw new Error('That app is not installed.');
+  if (app.removable === 'flathub') {
+    await removeApp({ source: 'flathub', id: String(id).replace(/\.desktop$/, '') });
+    return `Removed ${app.name}.`;
+  }
+  if (app.removable === 'windows') return uninstallWindowsProgram(app.name);
+  throw new Error(`${app.name} came with Scorpion OS and is not removed here.`);
+}
+// `wine uninstaller --list`: one program a line, "{key}|||Display Name".
+export function parseWineUninstallList(out) {
+  return String(out).split('\n').map((l) => l.trim().split('|||')).filter((p) => p.length >= 2 && p[0] && p[1]).map(([key, name]) => ({ key, name: name.trim() }));
+}
+export function matchUninstallEntry(list, name) {
+  const n = String(name || '').trim().toLowerCase();
+  if (!n) return null;
+  return list.find((e) => e.name.toLowerCase() === n) || list.find((e) => e.name.toLowerCase().includes(n) || n.includes(e.name.toLowerCase())) || null;
+}
+export async function uninstallWindowsProgram(name) {
+  const env = { ...process.env, WINEDEBUG: '-all' };
+  let list = [];
+  try { list = parseWineUninstallList(await run('wine', ['uninstaller', '--list'], { timeout: 60000 })); } catch { /* the window below still works */ }
+  const hit = matchUninstallEntry(list, name);
+  if (hit) {
+    const child = spawn('wine', ['uninstaller', '--remove', hit.key], { detached: true, stdio: 'ignore', cwd: os.homedir(), env });
+    child.on('error', () => {});
+    child.unref();
+    appCache = { at: 0, apps: [] };
+    return `The uninstaller of ${hit.name} is opening.`;
+  }
+  const child = spawn('wine', ['uninstaller'], { detached: true, stdio: 'ignore', cwd: os.homedir(), env });
+  child.on('error', () => {});
+  child.unref();
+  return 'Choose the program in the list that opens, then Remove.';
+}
+
 // ---------- troubleshooting ----------
 // What to look at for a kind of problem: the state of the parts involved and
 // their recent warnings, for the agent to explain (nothing is changed).
@@ -1197,8 +1245,30 @@ export function installUpdates(onProgress = () => {}) {
 // ---------- accessibility (the welcome and Settings → General) ----------
 // Bigger text for the system's own apps (GTK), the Orca screen reader, and
 // wvkbd, an on-screen keyboard for this kind of session (wlroots).
+// The terminal (foot) is not a GTK app and starts at 8 pt, which is tiny on a big screen: its text and title bar follow the interface size
+// through ~/.config/foot/foot.ini, written only while that file is Scorpion's own (it starts with FOOT_MARK) or missing, so a person's own
+// settings are never overwritten. Terminals already open keep their size; a new one (or a restarted Foot Server) takes the new one.
+export const FOOT_MARK = '# Written by Scorpion to follow the interface size (Settings > Look). Delete this line to keep your own settings.';
+const trimmed = (n) => String(Math.round(n * 10) / 10);
+export function footConfig(factor) {
+  const f = Math.max(1, Math.min(2.5, Number(factor) || 1));
+  const px = (n) => Math.round(n * f);
+  return `${FOOT_MARK}\n[main]\nfont=monospace:size=${trimmed(11 * f)}\n\n[csd]\nsize=${px(26)}\nbutton-width=${px(26)}\nborder-width=${px(2)}\n`;
+}
+export function writeFootSize(factor, home = os.homedir()) {
+  const file = path.join(home, '.config', 'foot', 'foot.ini');
+  let current = null;
+  try { current = fs.readFileSync(file, 'utf8'); } catch { /* none yet */ }
+  if (current !== null && !current.startsWith(FOOT_MARK)) return false; // the person's own file
+  const text = footConfig(factor);
+  if (current === text) return true;
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, text);
+  return true;
+}
 export async function textScale(factor) {
   await run('gsettings', ['set', 'org.gnome.desktop.interface', 'text-scaling-factor', String(factor)]).catch(() => {});
+  try { writeFootSize(factor); } catch { /* a read-only home: the terminal keeps its size */ }
 }
 export async function screenReader(on) {
   await run('gsettings', ['set', 'org.gnome.desktop.a11y.applications', 'screen-reader-enabled', on ? 'true' : 'false']).catch(() => {});

@@ -101,7 +101,7 @@ export function initDesktop({ api, $, esc, toast, errText, setView, S }) {
       const mine = (A.winInstalled || []).filter((a) => !q || a.name.toLowerCase().includes(q));
       const rest = (A.winApps || []).filter((a) => !q || a.id.includes(q) || a.name.toLowerCase().includes(q)).slice(0, 80);
       const btn = (a) => (a.installed ? '<span class="muted small">Installed</span>' : A.installing.has(a.id) ? '<button type="button" class="btn small" disabled>Installing…</button>' : `<button type="button" class="btn small primary" data-wininstall="${esc(a.id)}">Install</button>`);
-      list.innerHTML = (mine.length ? `<h2 class="apps-letter">Added so far</h2>${mine.map((a) => storeRow(a, `<button type="button" class="btn small" data-winopen="${esc(a.id)}">Open</button>`)).join('')}` : '')
+      list.innerHTML = (mine.length ? `<h2 class="apps-letter">Added so far</h2>${mine.map((a) => storeRow(a, `<button type="button" class="btn small" data-winopen="${esc(a.id)}">Open</button><button type="button" class="btn small danger" data-winrm="${esc(a.id)}">${A.sure === a.id ? 'Click again to remove' : 'Remove'}</button>`)).join('')}` : '')
         + `<h2 class="apps-letter">Popular Windows programs</h2>`
         + (rest.length ? rest.map((a) => storeRow(a, btn(a))).join('') : `<p class="muted small">${q ? 'No program in the list matches that. If it has an installer, use Open a Windows program.' : 'No list of programs is available (internet needed once).'}</p>`);
     } else if (A.tab === 'store') {
@@ -139,6 +139,36 @@ export function initDesktop({ api, $, esc, toast, errText, setView, S }) {
     A.paneLoading = true; A.paneError = ''; renderPaneHead(); renderPaneList();
     try { A.updatesApps = (await api.sysApps({ action: 'updates' })).apps; } catch (err) { A.paneError = errText(err); }
     A.paneLoading = false; renderPaneHead(); renderPaneList(); renderTabs();
+  }
+  // A small menu where the pointer is: [[label, action], ...]. It closes on a click anywhere else or Escape.
+  function showMenu(x, y, items) {
+    document.querySelector('.ctx-menu')?.remove();
+    const menu = document.createElement('div');
+    menu.className = 'ctx-menu';
+    menu.setAttribute('role', 'menu');
+    menu.innerHTML = items.map(([label], i) => `<button type="button" role="menuitem" data-i="${i}">${esc(label)}</button>`).join('');
+    document.body.appendChild(menu);
+    const r = menu.getBoundingClientRect();
+    menu.style.left = `${Math.max(4, Math.min(x, innerWidth - r.width - 4))}px`;
+    menu.style.top = `${Math.max(4, Math.min(y, innerHeight - r.height - 4))}px`;
+    const close = () => { menu.remove(); document.removeEventListener('mousedown', away, true); document.removeEventListener('keydown', esc2, true); };
+    const away = (ev) => { if (!menu.contains(ev.target)) close(); };
+    const esc2 = (ev) => { if (ev.key === 'Escape') close(); };
+    menu.addEventListener('click', (ev) => { const i = ev.target.closest('[data-i]')?.dataset.i; if (i == null) return; close(); items[Number(i)][1](); });
+    document.addEventListener('mousedown', away, true);
+    document.addEventListener('keydown', esc2, true);
+    menu.querySelector('button')?.focus();
+  }
+  async function uninstall(app) {
+    const windows = app.removable === 'windows';
+    if (!confirm(windows ? `Uninstall ${app.name}?\n\nIts own uninstaller opens, as it does on Windows.` : `Uninstall ${app.name}?\n\nThe app is removed from this computer. Your files are not touched.`)) return;
+    toast(`Removing ${app.name}…`);
+    try {
+      const r = await api.sysApps({ action: 'uninstall', id: app.id });
+      toast(r.message, 8000);
+      A.installedApps = null; A.winInstalled = null;
+      loadApps(true);
+    } catch (err) { toast(errText(err), 'error'); }
   }
   async function loadWindows() {
     A.paneLoading = !A.winApps; A.paneError = ''; renderPaneHead(); renderPaneList();
@@ -199,6 +229,12 @@ export function initDesktop({ api, $, esc, toast, errText, setView, S }) {
     try {
       if (t.id === 'store-back') { A.detail = null; A.sure = null; renderPaneHead(); renderPaneList(); return; }
       if (t.id === 'win-run') { const r = await api.sysApps({ action: 'winrun' }); if (r.message) toast(r.message, 9000); return; }
+      if (d.winrm) {
+        if (A.sure !== d.winrm) { A.sure = d.winrm; renderPaneList(); return; } // the first click asks, a second removes
+        A.sure = null;
+        const r = await api.sysApps({ action: 'winremove', id: d.winrm });
+        toast(r.message, 9000); renderPaneList(); return;
+      }
       if (d.winopen) { const r = await api.sysApps({ action: 'winopen', id: d.winopen }); toast(r.message); return; }
       if (d.wininstall) {
         const app = (A.winApps || []).find((a) => a.id === d.wininstall);
@@ -342,17 +378,24 @@ export function initDesktop({ api, $, esc, toast, errText, setView, S }) {
         try { await api.shellLaunch(app); } catch (err) { toast(errText(err), 'error'); }
       });
       // Right-click: pin to the taskbar, or unpin.
-      $('#apps-grid').addEventListener('contextmenu', async (e) => {
+      // Right-click an app: pin it to the taskbar (or unpin it), or uninstall it (an app from the store or a Windows program; what came
+      // with Scorpion OS is not offered).
+      $('#apps-grid').addEventListener('contextmenu', (e) => {
         const b = e.target.closest('[data-app]');
         if (!b) return;
         e.preventDefault();
-        const app = A.apps.find((a) => a.id === b.dataset.app);
+        const app = A.apps.find((x) => x.id === b.dataset.app);
+        if (!app) return;
         const on = !pinnedIds().has(app.id);
-        try {
-          S.settings = await api.shellPin({ id: app.id, name: app.name, on });
-          toast(on ? `${app.name} is pinned to the taskbar.` : `${app.name} is unpinned.`);
-          renderApps();
-        } catch (err) { toast(errText(err), 'error'); }
+        const items = [[on ? 'Pin to the taskbar' : 'Unpin from the taskbar', async () => {
+          try {
+            S.settings = await api.shellPin({ id: app.id, name: app.name, on });
+            toast(on ? `${app.name} is pinned to the taskbar.` : `${app.name} is unpinned.`);
+            renderApps();
+          } catch (err) { toast(errText(err), 'error'); }
+        }]];
+        if (app.removable) items.push([`Uninstall ${app.name}…`, () => uninstall(app)]);
+        showMenu(e.clientX, e.clientY, items);
       });
     }
     renderApps();

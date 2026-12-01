@@ -826,6 +826,12 @@ body.sidebar-hidden .composer { padding-left: max(56px, calc((100% - var(--side-
 .chip.on { border-color: var(--accent); color: var(--accent-text, var(--accent)); font-weight: 600; }
 .store-list { display: flex; flex-direction: column; gap: 6px; }
 .store-icon { flex: none; width: 34px; height: 34px; border-radius: 9px; object-fit: contain; }
+.restart-banner { position: fixed; right: 16px; bottom: 16px; z-index: 900; display: flex; align-items: center; gap: 10px; padding: 10px 14px; max-width: min(520px, calc(100vw - 32px)); background: var(--panel-2, var(--panel)); border: 1px solid var(--accent); border-radius: 12px; box-shadow: 0 8px 28px rgba(0,0,0,.45); }
+.restart-banner[hidden] { display: none; }
+.restart-banner .btn { white-space: nowrap; }
+.ctx-menu { position: fixed; z-index: 1000; min-width: 190px; padding: 4px; display: flex; flex-direction: column; background: var(--panel-2, var(--panel)); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 8px 28px rgba(0,0,0,.45); }
+.ctx-menu button { text-align: left; background: none; border: 0; color: inherit; font: inherit; padding: 8px 12px; border-radius: 7px; cursor: pointer; }
+.ctx-menu button:hover, .ctx-menu button:focus-visible { background: color-mix(in srgb, var(--accent) 22%, transparent); outline: none; }
 .store-link { cursor: pointer; border-radius: 8px; }
 .store-link:hover b, .store-link:focus-visible b { text-decoration: underline; }
 .store-link:focus-visible { outline: 2px solid var(--accent, currentColor); outline-offset: 2px; }

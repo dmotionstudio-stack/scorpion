@@ -33,6 +33,8 @@ export function initSystemSettings({ $, esc, api, toast, errText }) {
   let U = null;
   let snaps = null;
   let undoing = null;
+  let later = false; // "Later" on the restart notice: hidden until the next update asks for one
+  let wasRestart = false;
 
   function renderUpdates() {
     if (!U) return;
@@ -46,6 +48,12 @@ export function initSystemSettings({ $, esc, api, toast, errText }) {
     $('#sys-upd-check').disabled = U.checking || U.installing;
     $('#sys-upd-install').hidden = !U.summary || U.installing;
     $('#sys-restart').hidden = !U.restartNeeded && !undoing;
+    // The notice shows wherever Scorpion is open, not only in Settings: updates that install by themselves would otherwise wait unseen.
+    const need = Boolean(U.restartNeeded || undoing) && !U.installing;
+    if (need && !wasRestart) later = false; // a new reason to restart: ask again
+    wasRestart = need;
+    $('#restart-banner').hidden = !need || later;
+    $('#restart-text').textContent = undoing && !U.restartNeeded ? 'Restart to finish going back.' : 'Updates are installed. Restart to finish.';
     if (U.auto) $('#sys-auto').value = U.auto;
     $('#sys-auto').disabled = U.installing;
   }
@@ -75,7 +83,14 @@ export function initSystemSettings({ $, esc, api, toast, errText }) {
   $('#sys-auto').onchange = async (e) => { U = await api.sysUpdates({ action: 'auto', level: e.target.value }); renderUpdates(); if (U.error) toast(U.error); };
   $('#sys-upd-check').onclick = async () => { U = await api.sysUpdates({ action: 'check' }); renderUpdates(); };
   $('#sys-upd-install').onclick = async () => { U = await api.sysUpdates({ action: 'install' }); renderUpdates(); };
-  $('#sys-restart').onclick = () => api.sysSnapshots({ action: 'restart' }).catch((err) => toast(errText(err)));
+  // Restarting closes everything: ask first, so nothing unsaved is lost by a stray click.
+  const restart = () => {
+    if (!confirm('Restart now?\n\nSave your work first: every open program closes. Scorpion OS finishes its updates while it starts.')) return;
+    api.sysSnapshots({ action: 'restart' }).catch((err) => toast(errText(err)));
+  };
+  $('#sys-restart').onclick = restart;
+  $('#restart-now').onclick = restart;
+  $('#restart-later').onclick = () => { later = true; renderUpdates(); };
   $('#sys-snaps').addEventListener('click', async (e) => {
     const b = e.target.closest('[data-undo]');
     if (!b) return;

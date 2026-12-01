@@ -2570,6 +2570,12 @@ function registerIpc() {
       return { supported: true, message: await winctl.installWindowsProgram(String(id)) };
     }
     if (action === 'winopen') return { supported: true, message: winctl.openWindowsProgram(String(id)) };
+    // Removing: an app from the apps list (a store app, or a Windows program), and a Windows program from the Windows tab.
+    if (action === 'uninstall' || action === 'winremove') {
+      if (live) throw new Error('This is the live system: nothing is kept after a restart, so there is nothing to remove. Install Scorpion OS first.');
+      const message = action === 'uninstall' ? await winctl.uninstallApp(String(id)) : await winctl.uninstallWindowsProgram(String(id).replace(/\.desktop$/, '').split('/').pop());
+      return { supported: true, message };
+    }
     if (action === 'winrun') {
       const r = await dialog.showOpenDialog(win && !win.isDestroyed() && win.isVisible() ? win : undefined, { title: 'Open a Windows program', properties: ['openFile'], filters: [{ name: 'Windows programs', extensions: ['exe', 'msi'] }] });
       if (r.canceled || !r.filePaths[0]) return { supported: true, message: '' };
@@ -2901,7 +2907,7 @@ function registerIpc() {
     setTaskbarLook({ ...t, links: [...t.links, ...r.filePaths.filter((p) => !known.has(p)).map((p) => ({ path: p, name: path.basename(p) || p }))].slice(0, 24) });
     return true;
   });
-  h('shell:apps', async (fresh) => (await winctl.listApps({ fresh: Boolean(fresh) })).map((a) => ({ id: a.id, name: a.name })));
+  h('shell:apps', async (fresh) => (await winctl.listApps({ fresh: Boolean(fresh) })).map((a) => ({ id: a.id, name: a.name, removable: a.removable || null })));
   h('shell:launch', async ({ id, name }) => winctl.launchApp({ id, name }, { viaExplorer: desktop.shellMode() !== 'shell' }));
   h('files:list', (dir) => listFolder(dir));
   // What's on the desktop (the Desktop folder), for the desktop's icons.

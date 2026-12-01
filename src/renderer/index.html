@@ -667,6 +667,8 @@
     </div>
   </div>
   <div class="toast hidden" id="toast" role="status"></div>
+  <!-- Scorpion OS: updates are installed, a restart finishes them (settings-system.js) -->
+  <div class="restart-banner" id="restart-banner" role="status" hidden><span id="restart-text">Updates are installed. Restart to finish.</span><button type="button" class="btn small primary" id="restart-now">Restart now</button><button type="button" class="btn small" id="restart-later">Later</button></div>
 
   <!-- Shown while a model loads (start-up, switching models, reinstall). -->
   <div class="wait-overlay hidden" id="wait" role="alertdialog" aria-modal="true" aria-labelledby="wait-title" aria-describedby="wait-step">
