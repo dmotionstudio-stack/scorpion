@@ -47,6 +47,7 @@ import * as winHelper from './win-helper.js';
 import { windowChanges, shouldFill } from './window-watch.js';
 import { startShellApi, shellEvent } from './shell-api.js';
 import winctl from './system.js';
+import { uiZoom } from './ui-scale.js';
 import { createUpdates } from './updates.js';
 import { createAppUpdates } from './app-updates.js';
 import { createDictation } from './dictation.js';
@@ -490,7 +491,12 @@ function backgroundMenu(item) {
 // In full mode Scorpion's screens stop short of its taskbar (which stays on
 // top): above the bar, or left of the edge rail.
 // On Scorpion OS Scorpion's window always stops at the rail (labwc doesn't shrink it).
-const taskbarInset = () => ((fullMode || process.platform === 'linux') && desktop.shellMode() ? desktop.taskbarInsets() : { top: 0, right: 0, bottom: 0, left: 0 });
+// (Screen pixels from the shell; the page is zoomed, so its own pixels are smaller.)
+const taskbarInset = () => {
+  if (!((fullMode || process.platform === 'linux') && desktop.shellMode())) return { top: 0, right: 0, bottom: 0, left: 0 };
+  const z = currentZoom();
+  return Object.fromEntries(Object.entries(desktop.taskbarInsets()).map(([edge, px]) => [edge, Math.round(px / z)]));
+};
 function sendTaskbarInset() { send('layout:taskbar', taskbarInset()); }
 
 // Full mode covers everything, so an app the user brings to the front (from
@@ -1837,11 +1843,18 @@ const ACCESS_FEATURES = ['bigText', 'screenReader', 'keyboard'];
 const accessSettings = () => ({ bigText: false, screenReader: false, keyboard: false, ...(store.getSettings().access || {}) });
 // Bigger text is Scorpion's zoom plus (Scorpion OS) the system's text size;
 // the screen reader and keyboard are the system's own.
+// The interface size (Settings → Look): Scorpion's whole window zoomed, plus the bigger text switch (ui-scale.js).
+function currentZoom() {
+  const width = (() => { try { return screen.getPrimaryDisplay().size.width; } catch { return 0; } })();
+  return uiZoom({ uiScale: store.getSettings().uiScale, widthPx: width, bigText: accessSettings().bigText });
+}
+async function applyZoom() {
+  if (win && !win.isDestroyed()) win.webContents.setZoomFactor(currentZoom());
+  sendTaskbarInset(); // the rail's room is counted in the page's own pixels
+  await winctl.textScale(Math.min(2, currentZoom())); // the system's own apps (GTK) follow on Scorpion OS
+}
 async function applyAccess(a = accessSettings(), only = ACCESS_FEATURES) {
-  if (only.includes('bigText')) {
-    for (const w of BrowserWindow.getAllWindows()) if (w === win) w.webContents.setZoomFactor(a.bigText ? 1.25 : 1);
-    await winctl.textScale(a.bigText ? 1.25 : 1);
-  }
+  if (only.includes('bigText')) await applyZoom();
   if (only.includes('screenReader')) {
     if (a.screenReader) app.setAccessibilitySupportEnabled(true);
     await winctl.screenReader(a.screenReader);
@@ -2264,6 +2277,7 @@ function registerIpc() {
     ensureTrayHint(); // check-ins turned on: keep running in the tray when closed
     if ('performance' in patch || 'performanceOnBattery' in patch) applyPerf();
     if ('railAway' in patch) desktop.refreshRail();
+    if ('uiScale' in patch) applyZoom().catch((err) => console.error('interface size:', err.message));
     // The taskbar customized in Settings: the rail, its room and its pages follow.
     if ('taskbar' in patch) {
       desktop.relayout().then((changed) => { if (changed) desktop.raiseTaskbar(); }).catch((err) => console.error(err));
@@ -2524,7 +2538,7 @@ function registerIpc() {
     return updates.view();
   });
   // Scorpion OS: Apps → Get more apps (Flathub).
-  h('sys:apps', async ({ action, query, id } = {}) => {
+  h('sys:apps', async ({ action, query, id, shelf, page } = {}) => {
     if (process.platform !== 'linux') return { supported: false, results: [] };
     const live = winctl.isLiveSession();
     if (action === 'install') {
@@ -2537,6 +2551,15 @@ function registerIpc() {
     // Opening Apps fetches Flathub's catalog in the background, so the first search is quick.
     if (action === 'prepare') { winctl.prepareCatalog().catch(() => {}); return { supported: true, live }; }
     if (action === 'remove') { await winctl.removeApp({ source: 'flathub', id: String(id) }); return { supported: true, removed: id }; }
+    // The store: a shelf (popular, a category), what is installed, the updates, and opening an installed app.
+    if (action === 'shelf') return { supported: true, live, shelves: winctl.STORE_SHELVES.map(({ id: sid, name }) => ({ id: sid, name })), ...(await winctl.flathubShelf(shelf, page)) };
+    if (action === 'installed') return { supported: true, live, apps: await winctl.installedApps() };
+    if (action === 'updates') return { supported: true, live, apps: await winctl.appUpdatesList() };
+    if (action === 'update') {
+      if (live) throw new Error('Updates are for an installed Scorpion OS.');
+      return { supported: true, message: await winctl.updateApps(id ? String(id) : undefined) };
+    }
+    if (action === 'open') return { supported: true, message: winctl.openFlatpak(String(id)) };
     return { supported: true, live, results: await winctl.flathubSearch(query) };
   });
   // Accessibility (the welcome, Settings → General): bigger text, a screen
@@ -3108,6 +3131,8 @@ app.whenReady().then(async () => {
   // Accessibility from last time: Scorpion's zoom everywhere; on Scorpion OS
   // also the screen reader and keyboard (Windows starts its own).
   win.webContents.once('did-finish-load', () => applyAccess(accessSettings(), process.platform === 'linux' ? ACCESS_FEATURES : ['bigText']).catch((err) => console.error('accessibility:', err.message)));
+  // A new screen or resolution (Automatic interface size follows it).
+  screen.on('display-metrics-changed', () => { if (store.getSettings().uiScale === 'auto') applyZoom().catch(() => {}); });
   if (process.platform === 'linux') {
     updates = createUpdates({ sys: winctl, send, getSettings: store.getSettings, updateSettings: store.updateSettings, onInstallAsked: () => showView('settings', { section: 'system' }) });
     updates.start();

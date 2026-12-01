@@ -23,6 +23,7 @@ export function initLookSettings({ $, api, S, setSetting, toast, IX, startWelcom
     $('#orb-sounds').checked = S.settings.orbSounds !== false;
     $('#orb-lines').value = ['full', 'off'].includes(S.settings.orbLines) ? S.settings.orbLines : 'subtle';
     if (document.activeElement !== $('#orb-shortcut')) $('#orb-shortcut').value = S.settings.orbShortcut ?? 'Super+Space';
+    $('#ui-scale').value = ['1', '1.25', '1.5', '1.75', '2', '2.5'].includes(String(S.settings.uiScale)) ? String(S.settings.uiScale) : 'auto';
     const access = S.settings.access || {};
     for (const box of document.querySelectorAll('[data-access]')) box.checked = Boolean(access[box.dataset.access]);
   }
@@ -37,6 +38,7 @@ export function initLookSettings({ $, api, S, setSetting, toast, IX, startWelcom
     if (e.target.checked && !confirm(LIGHT_WARNING)) { e.target.checked = false; return; }
     setSetting({ performanceOnBattery: e.target.checked });
   };
+  $('#ui-scale').onchange = (e) => setSetting({ uiScale: e.target.value }); // takes effect at once (main.js applyZoom)
   $('#orb-look').onchange = async (e) => {
     S.settings = await api.updateSettings({ orbLook: e.target.value });
     if (IX.open) toast('The new look shows the next time the orb opens.');

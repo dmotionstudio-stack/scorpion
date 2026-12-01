@@ -183,6 +183,8 @@ code, pre { font-family: var(--mono); }
 
 /* pages */
 .page { overflow-y: auto; padding: 28px 36px; max-width: 980px; }
+/* Settings fills the window: its scrollbar sits at the window's edge, not in the middle of the screen. */
+#view-settings > .page { max-width: none; }
 .page h1 { margin: 0 0 6px; }
 .page h2 { font-size: 15px; margin: 26px 0 10px; }
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; }
@@ -812,6 +814,20 @@ body.sidebar-hidden .composer { padding-left: max(56px, calc((100% - 852px) / 2)
 .store-app .app-initial { flex: none; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 9px; background: var(--panel-2); font-weight: 600; }
 .store-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .store-text .small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Apps → tabs and the store (Scorpion OS). */
+.apps-tabs { display: flex; gap: 4px; margin-bottom: 12px; flex: none; border-bottom: 1px solid var(--border); }
+.apps-tabs[hidden], .apps-search[hidden], .apps-hint[hidden], .apps-body[hidden], .store-pane[hidden] { display: none; }
+.apps-tab { background: none; border: 0; border-bottom: 2px solid transparent; padding: 6px 14px; cursor: pointer; color: var(--muted, inherit); font: inherit; }
+.apps-tab.on { color: var(--accent-text, var(--accent)); border-bottom-color: var(--accent); font-weight: 600; }
+.apps-badge { margin-left: 6px; padding: 0 6px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font-size: 11px; font-weight: 700; }
+.store-pane { flex: 1; min-height: 0; overflow-y: auto; max-width: 760px; display: flex; flex-direction: column; gap: 10px; }
+.store-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip.on { border-color: var(--accent); color: var(--accent-text, var(--accent)); font-weight: 600; }
+.store-list { display: flex; flex-direction: column; gap: 6px; }
+.store-icon { flex: none; width: 34px; height: 34px; border-radius: 9px; object-fit: contain; }
+.store-actions { flex: none; display: flex; gap: 6px; }
+.store-bar { display: flex; align-items: center; gap: 8px; }
+.store-more { align-self: flex-start; }
 .wl-toggle[aria-pressed="true"] { border-color: var(--accent); }
 .wl-toggle[aria-pressed="true"] span { color: var(--accent-text, var(--accent)); font-weight: 600; }
 

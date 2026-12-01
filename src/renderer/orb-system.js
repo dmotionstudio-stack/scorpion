@@ -23,7 +23,7 @@ const MIN_TILE_H = 200;
 
 const IS_WINDOWS = navigator.userAgent.includes('Windows');
 const PLACES = [
-  { id: 'apps', label: 'Apps', say: ['applications', 'programs', 'start', 'start menu'], windows: true },
+  { id: 'apps', label: 'Apps', say: ['applications', 'programs', 'start', 'start menu', 'app store', 'apps store', 'store'], windows: true },
   { id: 'files', label: 'Files', say: ['my files', 'file explorer', 'explorer', 'this pc'], windows: true },
   { id: 'library', label: 'Library', say: ['photos', 'my photos', 'pictures', 'music', 'videos'] },
   { id: 'chats', label: 'Chats', say: ['chat', 'conversations', 'messages'] },

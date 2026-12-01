@@ -724,6 +724,77 @@ export async function removeApp({ source, id }) {
   return `Removed ${id}.`;
 }
 
+// ---------- the apps store: browse Flathub (popular, categories), what is installed, updates ----------
+// Flathub's own catalog (https://flathub.org/api/v2): a list per collection or category, each app with its name, one-line
+// summary and icon. Only the person opening the store reaches it (it needs the internet); installing is the same as above.
+const FLATHUB_API = 'https://flathub.org/api/v2';
+export const STORE_SHELVES = [
+  { id: 'popular', name: 'Popular', path: 'collection/popular' },
+  { id: 'new', name: 'New and updated', path: 'collection/recently-updated' },
+  { id: 'AudioVideo', name: 'Audio and video', path: 'collection/category/AudioVideo' },
+  { id: 'Development', name: 'Development', path: 'collection/category/Development' },
+  { id: 'Education', name: 'Education', path: 'collection/category/Education' },
+  { id: 'Game', name: 'Games', path: 'collection/category/Game' },
+  { id: 'Graphics', name: 'Graphics', path: 'collection/category/Graphics' },
+  { id: 'Network', name: 'Internet', path: 'collection/category/Network' },
+  { id: 'Office', name: 'Office', path: 'collection/category/Office' },
+  { id: 'Science', name: 'Science', path: 'collection/category/Science' },
+  { id: 'System', name: 'System', path: 'collection/category/System' },
+  { id: 'Utility', name: 'Utilities', path: 'collection/category/Utility' },
+];
+// A Flathub list answer: {hits: [{app_id, name, summary, icon}]}. Only apps with a usable id and name; installed ones are marked.
+export function parseFlathubHits(json, installed = new Set()) {
+  const hits = Array.isArray(json?.hits) ? json.hits : [];
+  return hits.filter((h) => h && typeof h.app_id === 'string' && /^[\w.+-]+$/.test(h.app_id) && typeof h.name === 'string' && h.name.trim())
+    .map((h) => ({
+      source: 'flathub', id: h.app_id, name: h.name.trim(), description: String(h.summary || '').trim(),
+      // Icons are only shown from Flathub's own server.
+      icon: typeof h.icon === 'string' && h.icon.startsWith('https://dl.flathub.org/') ? h.icon : '',
+      installed: installed.has(h.app_id),
+    }));
+}
+// flatpak list --app --columns=application,name,version: what this user has from Flathub.
+export function parseFlatpakList(out) {
+  return String(out).split('\n').map((l) => l.split('\t')).filter((c) => c[0] && /\./.test(c[0]))
+    .map(([id, name, version = '']) => ({ source: 'flathub', id: id.trim(), name: (name || id).trim(), version: version.trim(), installed: true }));
+}
+const installedIds = async () => new Set(parseFlatpakList(await run('flatpak', ['list', '--app', '--columns=application,name,version']).catch(() => '')).map((a) => a.id));
+export async function flathubShelf(shelf = 'popular', page = 1) {
+  const s = STORE_SHELVES.find((x) => x.id === shelf);
+  if (!s) throw new Error('Unknown group of apps.');
+  const n = Math.max(1, Math.min(20, Number(page) || 1));
+  let json;
+  try {
+    const res = await fetch(`${FLATHUB_API}/${s.path}?page=${n}&per_page=24`, { signal: AbortSignal.timeout(20000), headers: { accept: 'application/json' } });
+    if (!res.ok) throw new Error(String(res.status));
+    json = await res.json();
+  } catch { throw new Error('Flathub can\'t be reached. Check the internet connection.'); }
+  return { shelf: s.id, page: n, apps: parseFlathubHits(json, await installedIds()), more: Number(json?.totalPages) > n };
+}
+export async function installedApps() {
+  if (!(await hasFlatpak())) throw new Error('Flatpak is not installed, so apps from Flathub can\'t be listed here.');
+  return parseFlatpakList(await run('flatpak', ['list', '--app', '--user', '--columns=application,name,version']).catch(() => ''))
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
+}
+// Apps with a new version, from Flathub (the catalog is refreshed first).
+export async function appUpdatesList() {
+  if (!(await hasFlatpak())) throw new Error('Flatpak is not installed, so apps from Flathub can\'t be updated here.');
+  await run('flatpak', ['update', '--user', '--appstream', 'flathub'], { timeout: 5 * 60_000 }).catch(() => { throw new Error('Flathub can\'t be reached. Check the internet connection.'); });
+  return parseFlatpakUpdates(await run('flatpak', ['remote-ls', '--updates', '--user', '--columns=application,name'], { timeout: 120000 }).catch(() => ''));
+}
+// One app, or all of them when no id is given.
+export async function updateApps(id) {
+  if (id && !/^[\w.+-]+$/.test(id)) throw new Error('Which app?');
+  await run('flatpak', ['update', '--user', '-y', '--noninteractive', ...(id ? [id] : [])], { timeout: 30 * 60_000 });
+  appCache = { at: 0, apps: [] };
+  return id ? `Updated ${id}.` : 'Updated your apps.';
+}
+export function openFlatpak(id) {
+  if (!id || !/^[\w.+-]+$/.test(id)) throw new Error('Which app?');
+  detach('flatpak', ['run', id]);
+  return `Opening ${id}.`;
+}
+
 // ---------- troubleshooting ----------
 // What to look at for a kind of problem: the state of the parts involved and
 // their recent warnings, for the agent to explain (nothing is changed).

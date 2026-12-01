@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-TXQtlLv9hkrPD55l4tCZbV94hPBYXzUd42IGR1ZWUjY='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-TXQtlLv9hkrPD55l4tCZbV94hPBYXzUd42IGR1ZWUjY='; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://dl.flathub.org; connect-src 'self'">
   <title>Scorpion</title>
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="themes.css">
@@ -351,6 +351,19 @@
           <div class="field" data-sec="look">
             <label>Theme</label>
             <div class="theme-grid" id="theme-grid"></div>
+          </div>
+          <div class="field" data-sec="look">
+            <label for="ui-scale">Interface size</label>
+            <select id="ui-scale">
+              <option value="auto">Automatic (fits the screen)</option>
+              <option value="1">100%</option>
+              <option value="1.25">125%</option>
+              <option value="1.5">150%</option>
+              <option value="1.75">175%</option>
+              <option value="2">200%</option>
+              <option value="2.5">250%</option>
+            </select>
+            <p class="muted small">Makes everything bigger or smaller: menus, buttons and pictures, not only the text. Automatic picks a size for the screen's resolution on Scorpion OS.</p>
           </div>
           <div class="field" data-sec="look">
             <label>Accessibility</label>
