@@ -62,6 +62,9 @@ export function initPanelResize({ $ }) {
     set('--plan-w', L.stacked ? 0 : L.plan);
     set('--dock-h', L.stacked ? L.dock : 0);
     set('--plan-h', L.stacked ? L.plan : 0);
+    // The composer under the chat lines up with the chat column, not with the whole window (its CSS reads --side-w).
+    const column = body.parentElement;
+    if (column) column.style.setProperty('--side-w', `${L.stacked ? 0 : L.dock + L.plan}px`);
   }
   for (const [name, el] of Object.entries(panels)) {
     const grip = document.createElement('div');
