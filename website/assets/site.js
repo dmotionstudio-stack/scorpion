@@ -70,6 +70,7 @@ function footer() {
           <h4>Help</h4>
           <ul>
             <li><a href="guide.html#requirements">System requirements</a></li>
+            <li><a href="privacy.html">Privacy policy</a></li>
             <li><a href="mailto:support@scorpionai.tech">support@scorpionai.tech</a></li>
           </ul>
         </div>
