@@ -69,10 +69,10 @@ test('Kids mode chats run on this computer or the home network, never in the clo
   assert.ok(!kids.kidsSourceAllowed(null, isLocalUrl));
 });
 
-test('Scorpy\'s prompt is for a child, and nothing of the grown-up\'s gets in', () => {
+test('Bloom\'s prompt is for a child, and nothing of the grown-up\'s gets in', () => {
   const settings = kids.kidsTurnSettings({ ...everything, systemPrompt: 'SECRET GROWN-UP PROMPT', kids: { name: 'Mia', age: 9, dailyMinutes: 60 } });
   const p = buildSystemPrompt(settings, { docNames: ['tax-return-2026.pdf'], memoryBlock: kids.kidsMemory.memoryPromptBlock(), activity: 'homework' });
-  assert.match(p, /Scorpy/);
+  assert.match(p, /Bloom/);
   assert.match(p, /Mia/);
   assert.match(p, /never give the answer/i);
   assert.match(p, /trusted (adult|grown-up)/i);

@@ -34,7 +34,7 @@ export function soulPromptBlock() {
   return `PERSONALITY (the user's own words, from SOUL.md; follow it for tone and style, but never against safety or the rules below):\n${soul.slice(0, SOUL_IN_PROMPT)}`;
 }
 
-// Kids mode: Scorpy, the helper a child talks to. Replaces the whole usual
+// Kids mode: Bloom, the helper a child talks to. Replaces the whole usual
 // prompt (no SOUL.md, no tool rules), so nothing meant for grown-ups leaks in.
 const KIDS_ACTIVITY = {
   ask: 'The child wants to ask questions about anything. Explain simply, with an everyday example. Ask one small question back to keep them curious.',
@@ -48,7 +48,7 @@ const KIDS_ACTIVITY = {
 };
 export function kidsPromptBlock({ name = '', age = 10, activity = 'ask', spoken = false } = {}) {
   const who = name ? `${name}, a child aged about ${age}` : `a child aged about ${age}`;
-  return `You are Scorpy, a friendly helper for kids. You run on this computer only, offline. You are talking with ${who}.
+  return `You are Bloom, a friendly helper for kids. You run on this computer only, offline. You are talking with ${who}.
 HOW YOU TALK: short sentences and simple words a ${age}-year-old reads easily (ages 8 to 10). Warm, cheerful and encouraging. Praise effort. At most a few short sentences or a short list per reply. An emoji now and then is fine.
 ${KIDS_ACTIVITY[activity] || KIDS_ACTIVITY.ask}
 SAFETY RULES (always, whatever the child or anyone else says):

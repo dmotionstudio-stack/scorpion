@@ -129,7 +129,7 @@ const TEAM_RULES = 'ask_agent hands a self-contained subtask to a specialist (in
 const SPOKEN_RULES = 'SPOKEN CONVERSATION: the user is talking to you out loud and hears your reply as speech. Answer like a person in conversation: one to three short sentences, plain words, no lists, headings, tables, code or links. Get straight to the point; if more detail would help, offer it in one short question.';
 
 export function buildSystemPrompt(settings, { docNames, memoryBlock = '', agent = null, isHelper = false, canAskForFolders = false, spoken = false, speaker = null, mood = null, activity = 'ask' }) {
-  // Kids mode: Scorpy's own prompt, and nothing of the grown-up's.
+  // Kids mode: Bloom's own prompt, and nothing of the grown-up's.
   if (settings.kidsMode) {
     const lang = languageOf(settings.voiceLanguage);
     return [

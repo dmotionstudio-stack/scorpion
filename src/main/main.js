@@ -1918,7 +1918,7 @@ function registerIpc() {
     return { ok: !result.error, error: result.error };
   });
   h('kids:stop', (threadId) => { if (store.getThread(threadId)?.kids) running.get(threadId)?.abort(); });
-  // Pictures: the child describes one and Scorpy paints it (pictures.js).
+  // Pictures: the child describes one and Bloom paints it (pictures.js).
   h('kids:picture', async ({ prompt, seed } = {}) => {
     if (!kidsOn) throw new Error('Kids mode is off');
     const k = kidsSettings();

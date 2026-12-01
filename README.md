@@ -502,7 +502,7 @@ only on while FACE, gestures, enrolling or the lock screen is using it.
 
 ## Kids mode
 
-A simple, safe screen for a child aged about 8 to 10. Scorpy, a friendly face,
+A simple, safe screen for a child aged about 8 to 10. Bloom, a friendly face,
 greets them by name; four big tiles start a chat: **Ask me**, **Homework**
 (hints and questions, never the answer), **Stories** (written together, turn by
 turn) and **Quiz** (three questions, points, a star for 3 out of 3). Suggestion
@@ -515,7 +515,7 @@ read aloud. It works offline.
    Scorpion reloads into the kids screen and opens there from then on.
 3. **Grown-ups** (top right) opens the parent zone with the PIN, or your face if
    face recognition knows you as the owner: change the name, age and daily
-   time, give 15 more minutes today, read the child's chats, clear what Scorpy
+   time, give 15 more minutes today, read the child's chats, clear what Bloom
    remembers, or **Turn off Kids mode**. It closes by itself after 15 minutes.
 
 **Maths** and **Spelling** are practice tiles. The questions are made, and the
@@ -531,7 +531,7 @@ the mistake ("that's what you get by adding"), one retry, then the answer and
 why. Grown-ups shows each skill's level, stars, how often the child was right,
 and the topics that need practice.
 
-**Pictures** (the last tile): the child says or types what to paint and Scorpy
+**Pictures** (the last tile): the child says or types what to paint and Bloom
 paints it on this computer, with **Make another** (the same idea, a new
 picture) and **Change it**. A grown-up installs it once in Grown-ups →
 Pictures (~4.1 GB, plus the Library's 160 MB CLIP model if it isn't there).

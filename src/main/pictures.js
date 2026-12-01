@@ -1,4 +1,4 @@
-// Kids mode's picture maker: a child describes a picture and Scorpy paints it,
+// Kids mode's picture maker: a child describes a picture and Bloom paints it,
 // on this computer. LCM Dreamshaper v7 (SimianLuo, MIT), a Stable Diffusion
 // 1.5 model distilled to make a 512×512 picture in 4 steps, runs on ONNX
 // Runtime on the processor (about half a minute for the first picture, less
@@ -159,7 +159,7 @@ async function run(session, feeds) {
  */
 export async function paint(text, { seed = Math.floor(Math.random() * 2 ** 31), onStep } = {}) {
   if (!picturesStatus().installed) throw new Error('The picture maker is not installed. A grown-up can install it in Grown-ups.');
-  if (busy) throw new Error('Scorpy is already painting a picture');
+  if (busy) throw new Error('Bloom is already painting a picture');
   busy = true;
   clearTimeout(idleTimer);
   const started = Date.now();

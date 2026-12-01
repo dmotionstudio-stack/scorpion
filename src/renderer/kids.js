@@ -1,4 +1,4 @@
-// The kids screen: Scorpy, a friendly face, greets the child by name; four big
+// The kids screen: Bloom, a friendly face, greets the child by name; four big
 // picture tiles (Ask me, Homework, Stories, Quiz); suggestion chips; a large
 // microphone and a rounded text box; replies read aloud. A countdown shows
 // the time left today and a "see you tomorrow" screen when it runs out. The
@@ -32,13 +32,13 @@ const CHIPS = {
 
 const PRACTICE = ['maths', 'spelling'];
 const SCORPY = `<svg viewBox="0 0 120 120" aria-hidden="true">
-  <defs><radialGradient id="scorpy-g" cx="38%" cy="32%" r="75%"><stop offset="0" stop-color="#ffe9a8"/><stop offset=".55" stop-color="#ffb347"/><stop offset="1" stop-color="#ff7a59"/></radialGradient></defs>
-  <circle class="scorpy-glow" cx="60" cy="60" r="56"/>
-  <circle cx="60" cy="60" r="48" fill="url(#scorpy-g)"/>
-  <g class="scorpy-eyes"><ellipse cx="44" cy="54" rx="6" ry="8" fill="#2b2140"/><ellipse cx="76" cy="54" rx="6" ry="8" fill="#2b2140"/>
+  <defs><radialGradient id="bloom-g" cx="38%" cy="32%" r="75%"><stop offset="0" stop-color="#ffe9a8"/><stop offset=".55" stop-color="#ffb347"/><stop offset="1" stop-color="#ff7a59"/></radialGradient></defs>
+  <circle class="bloom-glow" cx="60" cy="60" r="56"/>
+  <circle cx="60" cy="60" r="48" fill="url(#bloom-g)"/>
+  <g class="bloom-eyes"><ellipse cx="44" cy="54" rx="6" ry="8" fill="#2b2140"/><ellipse cx="76" cy="54" rx="6" ry="8" fill="#2b2140"/>
   <circle cx="46" cy="51" r="2.2" fill="#fff"/><circle cx="78" cy="51" r="2.2" fill="#fff"/></g>
   <circle cx="34" cy="68" r="5" fill="#ff8fa3" opacity=".6"/><circle cx="86" cy="68" r="5" fill="#ff8fa3" opacity=".6"/>
-  <path class="scorpy-mouth" d="M46 72 Q60 84 74 72" fill="none" stroke="#2b2140" stroke-width="4" stroke-linecap="round"/>
+  <path class="bloom-mouth" d="M46 72 Q60 84 74 72" fill="none" stroke="#2b2140" stroke-width="4" stroke-linecap="round"/>
 </svg>`;
 
 export async function startKids({ api, errText }) {
@@ -70,7 +70,7 @@ export async function startKids({ api, errText }) {
       <button class="kids-grownups" id="kids-grownups" type="button">🔒 Grown-ups</button>
     </header>
     <section class="kids-hero">
-      <div class="scorpy" id="scorpy">${SCORPY}</div>
+      <div class="bloom" id="bloom">${SCORPY}</div>
       <div class="kids-hello"><h1 id="kids-greet"></h1><p id="kids-sub">What do you want to do today?</p></div>
     </section>
     <nav class="kids-tiles" aria-label="What to do">
@@ -79,14 +79,14 @@ export async function startKids({ api, errText }) {
     <section class="kids-chat" id="kids-chat" aria-live="polite"></section>
     <div class="kids-chips" id="kids-chips"></div>
     <form class="kids-composer" id="kids-composer" autocomplete="off">
-      <button type="button" class="kids-mic" id="kids-mic" aria-label="Talk to Scorpy">🎤</button>
+      <button type="button" class="kids-mic" id="kids-mic" aria-label="Talk to Bloom">🎤</button>
       <input class="kids-input" id="kids-input" maxlength="500" placeholder="Type here, or press the microphone and talk" aria-label="Your message">
       <button type="submit" class="kids-send" id="kids-send" aria-label="Send">➤</button>
       <button type="button" class="kids-speak" id="kids-speak" aria-pressed="true" aria-label="Read answers aloud">🔊</button>
     </form>
     <div class="kids-over hidden" id="kids-bye" role="dialog" aria-modal="true" aria-labelledby="kids-bye-title">
       <div class="kids-card">
-        <div class="scorpy sleepy">${SCORPY}</div>
+        <div class="bloom sleepy">${SCORPY}</div>
         <h2 id="kids-bye-title"></h2>
         <p>That's all the screen time for today. Great job! See you tomorrow 🌙</p>
         <button class="kids-small" type="button" data-grownups>🔒 Grown-ups</button>
@@ -123,7 +123,7 @@ export async function startKids({ api, errText }) {
         <h3>Chat history</h3>
         <div class="kids-history" id="kp-history"></div>
         <div class="kids-row spread">
-          <button class="kids-small" type="button" id="kp-forget">Forget what Scorpy remembers</button>
+          <button class="kids-small" type="button" id="kp-forget">Forget what Bloom remembers</button>
           <button class="kids-small danger" type="button" id="kp-off">Turn off Kids mode</button>
         </div>
       </div>
@@ -132,7 +132,7 @@ export async function startKids({ api, errText }) {
 
   // ---- the screen ----
   function renderStatus() {
-    $('#kids-greet').textContent = K.name ? `Hi, ${K.name}! I'm Scorpy.` : 'Hi! I\'m Scorpy.';
+    $('#kids-greet').textContent = K.name ? `Hi, ${K.name}! I'm Bloom.` : 'Hi! I\'m Bloom.';
     $('#kids-time').textContent = K.minutesLeft == null ? '⏱️ No time limit' : `⏱️ ${K.minutesLeft} min left today`;
     $('#kids-time').classList.toggle('low', K.minutesLeft != null && K.minutesLeft <= 5);
     $('#kids-bye-title').textContent = K.name ? `Bye for now, ${K.name}!` : 'Bye for now!';
@@ -143,7 +143,7 @@ export async function startKids({ api, errText }) {
     $('#kids-chips').innerHTML = CHIPS[activity].map((c) => (typeof c === 'string' ? `<button type="button" class="kids-chip">${esc(c)}</button>` : `<button type="button" class="kids-chip" data-action="${c.action}">${esc(c.label)}</button>`)).join('');
     for (const b of root.querySelectorAll('.kids-tile')) b.classList.toggle('on', b.dataset.activity === activity);
   }
-  const setFace = (state) => { $('#scorpy').dataset.state = state; };
+  const setFace = (state) => { $('#bloom').dataset.state = state; };
   function bubble(who, text) {
     const el = document.createElement('div');
     el.className = `kids-bubble ${who}`;
@@ -167,7 +167,7 @@ export async function startKids({ api, errText }) {
     reply = null;
     if (greet) {
       const hello = TILES.find((t) => t.id === id).hello;
-      bubble('from-scorpy', hello);
+      bubble('from-bloom', hello);
       if (speakOn && K.voice) speaker.say(hello);
     }
     if (PRACTICE.includes(id)) nextQuestion();
@@ -178,16 +178,16 @@ export async function startKids({ api, errText }) {
     if (!text || busy || K.timeUp) return;
     if (activity === 'pictures') { paint(text); return; }
     if (PRACTICE.includes(activity)) { answer(text); return; }
-    if (!K.model) { bubble('from-scorpy', 'I need a grown-up to set me up first (a model in Scorpion\'s Settings).'); return; }
+    if (!K.model) { bubble('from-bloom', 'I need a grown-up to set me up first (a model in Scorpion\'s Settings).'); return; }
     if (!threadId) {
-      try { threadId = (await api.kidsStart(activity)).id; } catch (err) { bubble('from-scorpy', errText(err)); return; }
+      try { threadId = (await api.kidsStart(activity)).id; } catch (err) { bubble('from-bloom', errText(err)); return; }
     }
     speaker.stop();
     bubble('from-kid', text);
     busy = true;
     setFace('thinking');
     $('#kids-input').value = '';
-    const mine = bubble('from-scorpy', '…');
+    const mine = bubble('from-bloom', '…');
     mine.dataset.raw = '';
     reply = mine;
     try {
@@ -217,7 +217,7 @@ export async function startKids({ api, errText }) {
   // ---- voice first: one big button ----
   async function listen() {
     if (busy || K.timeUp) return;
-    if (!K.voice) { bubble('from-scorpy', 'Talking needs Scorpion\'s voice. Ask a grown-up to turn it on in Settings. You can type for now!'); return; }
+    if (!K.voice) { bubble('from-bloom', 'Talking needs Scorpion\'s voice. Ask a grown-up to turn it on in Settings. You can type for now!'); return; }
     if (recorder.active) { finish(recorder.stop()); return; }
     speaker.stop();
     try {
@@ -225,7 +225,7 @@ export async function startKids({ api, errText }) {
       $('#kids-mic').classList.add('on');
       setFace('listening');
     } catch {
-      bubble('from-scorpy', 'I can\'t hear you. Is the microphone on? You can type instead.');
+      bubble('from-bloom', 'I can\'t hear you. Is the microphone on? You can type instead.');
     }
   }
   async function finish(pcm) {
@@ -233,7 +233,7 @@ export async function startKids({ api, errText }) {
     setFace('thinking');
     let text = '';
     try { text = (await api.transcribe(pcm)).trim(); } catch { /* said below */ }
-    if (!text) { setFace('idle'); bubble('from-scorpy', 'I didn\'t catch that. Try again?'); return; }
+    if (!text) { setFace('idle'); bubble('from-bloom', 'I didn\'t catch that. Try again?'); return; }
     send(text, { spoken: true });
   }
 
@@ -290,7 +290,7 @@ export async function startKids({ api, errText }) {
     const count = (n) => `${n} message${n === 1 ? '' : 's'}`;
     const when = (t) => new Date(t).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' });
     $('#kp-history').innerHTML = list.length ? list.map((t) => `<details><summary>${esc(t.title)} · ${esc(when(t.updatedAt))} · ${count(t.messages.filter((m) => m.role === 'user').length)}</summary>
-      ${t.messages.map((m) => `<p class="${m.role === 'user' ? 'from-kid' : 'from-scorpy'}"><b>${m.role === 'user' ? esc(K.name || 'Child') : 'Scorpy'}:</b> ${esc(m.text)}</p>`).join('')}</details>`).join('')
+      ${t.messages.map((m) => `<p class="${m.role === 'user' ? 'from-kid' : 'from-bloom'}"><b>${m.role === 'user' ? esc(K.name || 'Child') : 'Bloom'}:</b> ${esc(m.text)}</p>`).join('')}</details>`).join('')
       : '<p class="kids-muted">No chats yet.</p>';
   }
   const saveParent = async () => {
@@ -301,7 +301,7 @@ export async function startKids({ api, errText }) {
   $('#kp-age').onchange = saveParent;
   $('#kp-minutes').onchange = saveParent;
   $('#kp-extend').onclick = async () => { K = await api.kidsExtend(15).catch((err) => { alert(errText(err)); return K; }); renderParentTime(); };
-  $('#kp-forget').onclick = async () => { if (confirm('Forget the name and interests Scorpy remembers?')) await api.kidsClearMemory().catch((err) => alert(errText(err))); };
+  $('#kp-forget').onclick = async () => { if (confirm('Forget the name and interests Bloom remembers?')) await api.kidsClearMemory().catch((err) => alert(errText(err))); };
   $('#kp-off').onclick = async () => {
     if (!confirm('Turn off Kids mode? Scorpion opens as usual from now on.')) return;
     try { await api.kidsEnable({ on: false }); location.reload(); } catch (err) { alert(errText(err)); }
@@ -336,8 +336,8 @@ export async function startKids({ api, errText }) {
   async function nextQuestion() {
     const skill = activity;
     let r;
-    try { r = await api.kidsPracticeNext(skill); } catch (err) { bubble('from-scorpy', errText(err)); return; }
-    if (!r.ok) { bubble('from-scorpy', "Time's up for today!"); return; }
+    try { r = await api.kidsPracticeNext(skill); } catch (err) { bubble('from-bloom', errText(err)); return; }
+    if (!r.ok) { bubble('from-bloom', "Time's up for today!"); return; }
     const card = document.createElement('div');
     card.className = 'kids-question';
     const q = r.question;
@@ -355,22 +355,22 @@ export async function startKids({ api, errText }) {
     bubble('from-kid', text);
     $('#kids-input').value = '';
     let r;
-    try { r = await api.kidsPracticeAnswer({ skill: activity, text }); } catch (err) { bubble('from-scorpy', errText(err)); return; }
-    if (!r.ok) { bubble('from-scorpy', "Time's up for today!"); return; }
+    try { r = await api.kidsPracticeAnswer({ skill: activity, text }); } catch (err) { bubble('from-bloom', errText(err)); return; }
+    if (!r.ok) { bubble('from-bloom', "Time's up for today!"); return; }
     let say;
     if (r.correct) {
       say = r.leveledUp ? `Yes! And you moved up to level ${r.level}! 🎉` : r.note || pick(['Yes! Well done! ⭐', "That's right! Great thinking!", 'You got it! ⭐']);
-      bubble('from-scorpy', say);
+      bubble('from-bloom', say);
       question.card.querySelector('.kids-level').textContent = stars(r);
       question = null;
       setFace('talking');
       setTimeout(() => { setFace('idle'); if (!K.timeUp) nextQuestion(); }, 1400);
     } else if (r.retry) {
       say = `${/^(Nearly|So close|Close|You have all)/.test(r.hint) ? '' : 'Not quite. '}${r.hint} Have another go!`;
-      bubble('from-scorpy', say);
+      bubble('from-bloom', say);
     } else {
       say = `That one was tricky. The answer is ${r.reveal}. ${r.why}${r.levelDown ? " Let's try some easier ones for a bit." : ' Mistakes help us learn!'}`;
-      bubble('from-scorpy', say);
+      bubble('from-bloom', say);
       question = null;
       setTimeout(() => { if (!K.timeUp) nextQuestion(); }, 2600);
     }
@@ -382,12 +382,12 @@ export async function startKids({ api, errText }) {
     if (action === 'again') { if (K.voice) speaker.say(question.speak); return; }
     if (action === 'hint') {
       const r = await api.kidsPracticeHint(activity).catch(() => ({ ok: false }));
-      if (r.ok) { bubble('from-scorpy', `💡 ${r.hint}`); if (speakOn && K.voice) speaker.say(r.hint); }
+      if (r.ok) { bubble('from-bloom', `💡 ${r.hint}`); if (speakOn && K.voice) speaker.say(r.hint); }
     }
   }
   const pick = (list) => list[Math.floor(Math.random() * list.length)];
 
-  // ---- pictures: Scorpy paints what the child describes (pictures.js) ----
+  // ---- pictures: Bloom paints what the child describes (pictures.js) ----
   const PICTURE_SAYS = {
     word: 'Hmm, let\'s paint something else! How about an animal, a place, or a friendly monster?',
     unsafe: 'Oops, that one didn\'t come out right. Let\'s try a different idea!',
@@ -414,7 +414,7 @@ export async function startKids({ api, errText }) {
       if (!r.ok) {
         card.remove();
         const say = PICTURE_SAYS[r.reason] || PICTURE_SAYS.unsafe;
-        bubble('from-scorpy', say);
+        bubble('from-bloom', say);
         if (speakOn && K.voice) speaker.say(say);
         return;
       }
@@ -436,7 +436,7 @@ export async function startKids({ api, errText }) {
       if (speakOn && K.voice) speaker.say('Ta-da! Here\'s your picture!');
     } catch (err) {
       card.remove();
-      bubble('from-scorpy', /already painting/i.test(errText(err)) ? 'One picture at a time! I\'m still painting.' : 'Oops, my paint brush slipped. Let\'s try again!');
+      bubble('from-bloom', /already painting/i.test(errText(err)) ? 'One picture at a time! I\'m still painting.' : 'Oops, my paint brush slipped. Let\'s try again!');
     } finally {
       busy = false;
       painting = null;
@@ -454,7 +454,7 @@ export async function startKids({ api, errText }) {
     const gb = (n) => `${(n / 1024 ** 3).toFixed(1)} GB`;
     $('#kp-pic-status').textContent = p.installing || p.progress
       ? `Downloading… ${p.progress ? Math.floor((p.progress.loaded / p.progress.total) * 100) : 0}%`
-      : p.ready ? `Installed. Scorpy paints pictures on this computer and checks each one before your child sees it.`
+      : p.ready ? `Installed. Bloom paints pictures on this computer and checks each one before your child sees it.`
         : `Not installed. A one-time download of ${gb(p.bytes)}; pictures are made and checked on this computer.`;
     $('#kp-pic-install').hidden = p.ready || p.installing;
     $('#kp-pic-remove').hidden = !p.installed || p.installing;
@@ -492,6 +492,6 @@ export async function startKids({ api, errText }) {
   setFace('idle');
   await choose('ask', { greet: false });
   const hi = K.name ? `Hi ${K.name}! What do you want to do today?` : 'Hi! What do you want to do today?';
-  bubble('from-scorpy', hi);
+  bubble('from-bloom', hi);
   if (K.voice) { api.warmVoice?.(); if (!K.timeUp) setTimeout(() => speaker.say(hi), 600); }
 }

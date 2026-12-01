@@ -43,27 +43,27 @@
 .kids-hero { display: flex; align-items: center; gap: 18px; }
 .kids-hello h1 { margin: 0; font-size: clamp(26px, 3.4vw, 40px); line-height: 1.1; }
 .kids-hello p { margin: 4px 0 0; color: var(--k-muted); font-size: 19px; }
-.scorpy { width: clamp(84px, 10vw, 120px); aspect-ratio: 1; flex: none; animation: scorpy-float 4s ease-in-out infinite; }
-.scorpy svg { width: 100%; height: 100%; overflow: visible; }
-.scorpy-glow { fill: #ffb347; opacity: .18; transform-origin: 60px 60px; }
-.scorpy-eyes { transform-origin: 60px 54px; animation: scorpy-blink 5s infinite; }
-.scorpy-mouth { transform-origin: 60px 76px; transition: d .2s; }
-.scorpy[data-state="listening"] .scorpy-glow { fill: var(--k-sky); opacity: .35; animation: scorpy-pulse 1s ease-in-out infinite; }
-.scorpy[data-state="thinking"] .scorpy-eyes { animation: scorpy-look 1.4s ease-in-out infinite; }
-.scorpy[data-state="talking"] .scorpy-mouth { animation: scorpy-talk .28s ease-in-out infinite alternate; }
-.scorpy.sleepy { margin: 0 auto; animation: none; }
-.scorpy.sleepy .scorpy-eyes { transform: scaleY(.15); animation: none; }
-@keyframes scorpy-float { 50% { transform: translateY(-6px); } }
-@keyframes scorpy-blink { 0%, 94%, 100% { transform: scaleY(1); } 97% { transform: scaleY(.1); } }
-@keyframes scorpy-look { 0%, 100% { transform: translateX(-3px); } 50% { transform: translateX(3px) translateY(-2px); } }
-@keyframes scorpy-talk { to { transform: scaleY(1.6); } }
-@keyframes scorpy-pulse { 50% { transform: scale(1.08); opacity: .5; } }
+.bloom { width: clamp(84px, 10vw, 120px); aspect-ratio: 1; flex: none; animation: bloom-float 4s ease-in-out infinite; }
+.bloom svg { width: 100%; height: 100%; overflow: visible; }
+.bloom-glow { fill: #ffb347; opacity: .18; transform-origin: 60px 60px; }
+.bloom-eyes { transform-origin: 60px 54px; animation: bloom-blink 5s infinite; }
+.bloom-mouth { transform-origin: 60px 76px; transition: d .2s; }
+.bloom[data-state="listening"] .bloom-glow { fill: var(--k-sky); opacity: .35; animation: bloom-pulse 1s ease-in-out infinite; }
+.bloom[data-state="thinking"] .bloom-eyes { animation: bloom-look 1.4s ease-in-out infinite; }
+.bloom[data-state="talking"] .bloom-mouth { animation: bloom-talk .28s ease-in-out infinite alternate; }
+.bloom.sleepy { margin: 0 auto; animation: none; }
+.bloom.sleepy .bloom-eyes { transform: scaleY(.15); animation: none; }
+@keyframes bloom-float { 50% { transform: translateY(-6px); } }
+@keyframes bloom-blink { 0%, 94%, 100% { transform: scaleY(1); } 97% { transform: scaleY(.1); } }
+@keyframes bloom-look { 0%, 100% { transform: translateX(-3px); } 50% { transform: translateX(3px) translateY(-2px); } }
+@keyframes bloom-talk { to { transform: scaleY(1.6); } }
+@keyframes bloom-pulse { 50% { transform: scale(1.08); opacity: .5; } }
 
 .kids-tiles { display: grid; grid-template-columns: repeat(7, 1fr); gap: 12px; }
 .kids-tile.teal { background: #14b8a6; }
 .kids-tile.coral { background: #ff7a59; }
 
-/* Maths and Spelling: the question card, then Scorpy's replies below it. */
+/* Maths and Spelling: the question card, then Bloom's replies below it. */
 .kids-question { align-self: flex-start; width: min(560px, 90%); padding: 16px 20px; border-radius: 24px; background: var(--k-card); border: 3px solid var(--k-sun); display: grid; gap: 8px; }
 .kids-level { font-size: 14px; font-weight: 700; color: var(--k-muted); }
 .kids-q { font-size: clamp(26px, 3.6vw, 40px); font-weight: 800; line-height: 1.25; }
@@ -99,7 +99,7 @@
 
 .kids-chat { overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 6px 4px; min-height: 0; }
 .kids-bubble { width: fit-content; max-width: min(720px, 82%); padding: 12px 18px; border-radius: 22px; line-height: 1.45; white-space: pre-wrap; font-size: 19px; }
-.kids-bubble.from-scorpy { align-self: flex-start; background: var(--k-card); border: 2px solid var(--k-line); border-bottom-left-radius: 6px; }
+.kids-bubble.from-bloom { align-self: flex-start; background: var(--k-card); border: 2px solid var(--k-line); border-bottom-left-radius: 6px; }
 .kids-bubble.from-kid { align-self: flex-end; background: var(--k-violet); color: #fff; border-bottom-right-radius: 6px; }
 
 .kids-chips { display: flex; gap: 10px; flex-wrap: wrap; }
@@ -108,7 +108,7 @@
 
 .kids-composer { display: flex; align-items: center; gap: 12px; }
 .kids-mic { width: 84px; height: 84px; flex: none; border-radius: 50%; background: var(--k-berry); color: #fff !important; font-size: 38px; box-shadow: 0 6px 0 rgba(0, 0, 0, .14); }
-.kids-mic.on { background: var(--k-sky); animation: scorpy-pulse 1s ease-in-out infinite; }
+.kids-mic.on { background: var(--k-sky); animation: bloom-pulse 1s ease-in-out infinite; }
 .kids-input { flex: 1; min-width: 0; height: 60px; padding: 0 24px; border-radius: 999px; border: 3px solid var(--k-line); background: var(--k-card); color: var(--k-ink); font: inherit; font-size: 19px; }
 .kids-input.pin { flex: none; width: 100%; text-align: center; letter-spacing: .4em; box-sizing: border-box; }
 .kids-send, .kids-speak { width: 60px; height: 60px; flex: none; border-radius: 50%; background: var(--k-violet); color: #fff !important; font-size: 24px; }
