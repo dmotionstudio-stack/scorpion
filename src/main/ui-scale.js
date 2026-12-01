@@ -7,9 +7,9 @@ const BIG_TEXT = 1.25; // Accessibility → Bigger text, on top of the interface
 // The size that suits a screen this many pixels wide (the compositor's own scale already taken out).
 export function autoUiScale(widthPx) {
   const w = Number(widthPx) || 0;
-  if (w >= 3000) return 2;
-  if (w >= 2400) return 1.5;
-  if (w >= 1800) return 1.25;
+  if (w >= 3000) return 2; // 4K
+  if (w >= 2400) return 1.75; // 1440p
+  if (w >= 1800) return 1.5; // 1080p
   return 1;
 }
 
