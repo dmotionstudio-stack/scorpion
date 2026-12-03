@@ -17,6 +17,7 @@ import os from 'node:os';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { execFile as execFileCb } from 'node:child_process';
+import * as appStore from './app-store.js';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as store from './store.js';
 import { desktopSwitchItem } from './power-menu.js';
@@ -2538,8 +2539,21 @@ function registerIpc() {
     return updates.view();
   });
   // Scorpion OS: Apps → Get more apps (Flathub).
-  h('sys:apps', async ({ action, query, id, shelf, page } = {}) => {
-    if (process.platform !== 'linux') return { supported: false, results: [] };
+  // Windows and macOS: the store of that computer's own apps (winget, Homebrew casks: app-store.js). Scorpion OS has Flathub, below.
+  const desktopStore = process.platform === 'win32' ? appStore.createWinget() : process.platform === 'darwin' ? appStore.createBrew() : null;
+  const appStoreSetup = async () => {
+    if (process.platform === 'win32') {
+      await shell.openExternal('ms-windows-store://pdp/?productid=9NBLGGH4NNS1');
+      return 'The Microsoft Store page of App Installer is opening. Install or update it, then open the Store here again.';
+    }
+    // Homebrew's own installer, in Terminal (it asks for the password there).
+    const cmd = '/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"';
+    await new Promise((resolve) => execFileCb('osascript', ['-e', `tell application "Terminal" to do script ${JSON.stringify(cmd)}`, '-e', 'tell application "Terminal" to activate'], () => resolve()));
+    return "Terminal is opening Homebrew's installer. When it finishes, open the Store here again.";
+  };
+  h('sys:apps', async (args = {}) => {
+    const { action, query, id, shelf, page } = args;
+    if (process.platform !== 'linux') return appStore.storeAction(desktopStore, args, { openApp: (name) => winctl.openApp(name), setup: appStoreSetup });
     const live = winctl.isLiveSession();
     if (action === 'install') {
       // The live system keeps everything in memory: an app (and its runtime)

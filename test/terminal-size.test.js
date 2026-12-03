@@ -34,7 +34,7 @@ test("Scorpion writes the terminal's file when there is none, updates its own, a
 });
 
 test('the image ships a terminal default bigger than the 8 pt one, and the interface size reaches the terminal', () => {
-  const ini = fs.readFileSync(path.join(root, 'os/rootfs/etc/xdg/foot/foot.ini'), 'utf8');
+  const ini = fs.readFileSync(path.join(root, 'os/rootfs/etc/xdg/foot/foot.ini'), 'utf8').split(String.fromCharCode(13, 10)).join(String.fromCharCode(10)); // (a Windows checkout has CRLF)
   assert.match(ini, /\[main\]\nfont=monospace:size=11\n/);
   assert.match(ini, /\[csd\]/);
   const src = fs.readFileSync(path.join(root, 'src/main/linux-control.js'), 'utf8');

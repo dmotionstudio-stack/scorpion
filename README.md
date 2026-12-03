@@ -578,6 +578,19 @@ key on your keyboard and **Settings → Privacy & security → Microphone** ("Le
 desktop apps access your microphone"); on a Mac, allow Scorpion in **System
 Settings → Privacy & Security → Microphone**.
 
+## The Store (Windows and Mac)
+
+**Home → Store** (or Apps → Store) is Scorpion's own app store, and it shows only the apps of the computer it runs on:
+
+- **Windows**: apps from winget (Microsoft's package manager, part of Windows 10 and 11's App Installer). Browsers, music and video, chat,
+  work, developer tools, utilities and games, with search, an app's page, Install, Remove and Update.
+- **Mac**: Mac apps from Homebrew casks, installed into Applications. If Homebrew isn't there yet, the Store says so and *Set it up…*
+  opens Terminal with Homebrew's own installer (it asks for the password there).
+- **Scorpion OS** has its own store on Flathub, with a Windows-programs tab (Wine).
+
+Scorpion never goes to the internet for the store itself: winget or Homebrew does (search, install, remove, update). Some apps ask for
+administrator rights while they install; that prompt is the system's own. Scorpion remembers nothing about what you install.
+
 ## Hand gestures
 
 **Hand gestures work on the orb, inside the apps it opens and in Scorpion's own screens, while Scorpion is open** (Settings → General

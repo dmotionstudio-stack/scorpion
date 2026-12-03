@@ -14,7 +14,7 @@ const KB = 1024;
 const size = (n) => (n == null ? '' : n < KB ? `${n} B` : n < KB ** 2 ? `${(n / KB).toFixed(0)} KB` : n < KB ** 3 ? `${(n / KB ** 2).toFixed(1)} MB` : `${(n / KB ** 3).toFixed(1)} GB`);
 
 export function initDesktop({ api, $, esc, toast, errText, setView, S }) {
-  const A = { apps: [], icons: {}, query: '', store: false, found: null, searching: '', installing: new Set(), storeError: '', tab: 'mine', shelf: 'popular', storeQ: '', winQ: '', detail: null, wantTab: null };
+  const A = { apps: [], icons: {}, query: '', store: false, found: null, searching: '', installing: new Set(), storeError: '', tab: 'mine', shelf: 'popular', storeQ: '', winQ: '', detail: null, wantTab: null, storeName: 'Flathub', tabs: null, ready: true, setupMessage: '', canSetup: false };
   const F = { dir: null, parent: null, items: [], selected: new Set(), clip: null, hidden: false, renaming: null, history: [] };
 
   // ---------- Apps ----------
@@ -39,10 +39,10 @@ export function initDesktop({ api, $, esc, toast, errText, setView, S }) {
         <div class="store-text"><b>${esc(a.name)}</b><span class="muted small">${esc(a.description)}</span></div>
         ${a.installed ? '<span class="muted small">Installed</span>' : A.installing.has(a.id) ? '<button class="btn small" disabled>Installing…</button>' : `<button class="btn small primary" data-get="${esc(a.id)}">Install</button>`}</div>`).join('');
     box.innerHTML = `<h2 class="apps-letter">Get more apps</h2>`
-      + (A.searching === q ? '<p class="muted small">Searching Flathub…</p>'
+      + (A.searching === q ? `<p class="muted small">Searching ${esc(A.storeName)}…</p>`
         : A.storeError ? `<p class="muted small">${esc(A.storeError)}</p>`
-          : A.found && A.foundFor === q ? (rows || '<p class="muted small">Nothing on Flathub matches that.</p>')
-            : `<button class="btn small" id="store-search">Search Flathub for “${esc(q)}”</button>`);
+          : A.found && A.foundFor === q ? (rows || `<p class="muted small">Nothing on ${esc(A.storeName)} matches that.</p>`)
+            : `<button class="btn small" id="store-search">Search ${esc(A.storeName)} for “${esc(q)}”</button>`);
   }
   async function searchStore() {
     const q = A.query.trim();
@@ -60,7 +60,7 @@ export function initDesktop({ api, $, esc, toast, errText, setView, S }) {
     const bar = $('#apps-tabs');
     if (!bar) return;
     bar.hidden = !A.store;
-    bar.innerHTML = TABS.map(([id, name]) => `<button type="button" role="tab" class="apps-tab${A.tab === id ? ' on' : ''}" aria-selected="${A.tab === id}" data-tab="${id}">${name}${id === 'updates' && A.updatesApps?.length ? `<span class="apps-badge">${A.updatesApps.length}</span>` : ''}</button>`).join('');
+    bar.innerHTML = TABS.filter(([id]) => !A.tabs || A.tabs.includes(id)).map(([id, name]) => `<button type="button" role="tab" class="apps-tab${A.tab === id ? ' on' : ''}" aria-selected="${A.tab === id}" data-tab="${id}">${name}${id === 'updates' && A.updatesApps?.length ? `<span class="apps-badge">${A.updatesApps.length}</span>` : ''}</button>`).join('');
     const mine = A.tab === 'mine';
     for (const sel of ['#apps-search', '.apps-hint', '.apps-body']) { const el = $(sel); if (el) el.hidden = !mine; }
     $('#store-pane').hidden = mine;
@@ -69,10 +69,11 @@ export function initDesktop({ api, $, esc, toast, errText, setView, S }) {
   const storeIcon = (a) => (a.icon
     ? `<img class="store-icon" src="${esc(a.icon)}" alt="" loading="lazy" referrerpolicy="no-referrer">`
     : `<span class="app-initial">${esc(a.name.slice(0, 1).toUpperCase())}</span>`);
-  const storeRow = (a, buttons) => `<div class="store-app">${storeIcon(a)}<div class="store-text${a.source === 'flathub' ? ' store-link' : ''}"${a.source === 'flathub' ? ` role="button" tabindex="0" title="About ${esc(a.name)}" data-detail="${esc(a.id)}"` : ''}><b>${esc(a.name)}</b><span class="muted small">${esc(a.description || (a.version ? `Version ${a.version}` : ''))}</span></div><div class="store-actions">${buttons}</div></div>`;
+  const storeRow = (a, buttons) => `<div class="store-app">${storeIcon(a)}<div class="store-text${a.source !== 'windows' ? ' store-link' : ''}"${a.source !== 'windows' ? ` role="button" tabindex="0" title="About ${esc(a.name)}" data-detail="${esc(a.id)}"` : ''}><b>${esc(a.name)}</b><span class="muted small">${esc(a.description || (a.version ? `Version ${a.version}` : ''))}</span></div><div class="store-actions">${buttons}</div></div>`;
   function renderPaneHead() {
     const head = $('#store-head');
     if (!head) return;
+    if (A.ready === false) { head.innerHTML = ''; return; } // no package manager yet: just the explanation below
     if (A.detail) { head.innerHTML = '<button type="button" class="btn small" id="store-back">← Back</button>'; return; }
     if (A.tab === 'windows') {
       head.innerHTML = `<input class="text-input apps-search" id="win-q" placeholder="Search Windows programs (7-Zip, Notepad++, foobar2000…)" aria-label="Search Windows programs" autocomplete="off" value="${esc(A.winQ || '')}">`
@@ -80,12 +81,12 @@ export function initDesktop({ api, $, esc, toast, errText, setView, S }) {
       return;
     }
     if (A.tab === 'store') {
-      head.innerHTML = `<input class="text-input apps-search" id="store-q" placeholder="Search Flathub (Spotify, GIMP, VLC…)" aria-label="Search the store" autocomplete="off" value="${esc(A.storeQ || '')}">`
+      head.innerHTML = `<input class="text-input apps-search" id="store-q" placeholder="Search ${esc(A.storeName)} (Spotify, VLC, Discord…)" aria-label="Search the store" autocomplete="off" value="${esc(A.storeQ || '')}">`
         + `<div class="store-chips" role="group" aria-label="Groups of apps">${(A.shelves || []).map((s) => `<button type="button" class="chip${!A.storeQ && A.shelf === s.id ? ' on' : ''}" data-shelf="${esc(s.id)}">${esc(s.name)}</button>`).join('')}</div>`;
     } else if (A.tab === 'installed') {
       head.innerHTML = '<p class="muted small">Apps you added from the store. Apps that came with Scorpion OS are under My apps.</p>';
     } else {
-      head.innerHTML = `<div class="store-bar"><span class="muted small">${A.paneLoading ? 'Checking Flathub…' : A.updatesApps ? (A.updatesApps.length ? `${A.updatesApps.length} app${A.updatesApps.length === 1 ? '' : 's'} can be updated` : 'Your apps are up to date.') : ''}</span><span class="spacer"></span>`
+      head.innerHTML = `<div class="store-bar"><span class="muted small">${A.paneLoading ? `Checking ${esc(A.storeName)}…` : A.updatesApps ? (A.updatesApps.length ? `${A.updatesApps.length} app${A.updatesApps.length === 1 ? '' : 's'} can be updated` : 'Your apps are up to date.') : ''}</span><span class="spacer"></span>`
         + `<button type="button" class="btn small" id="store-recheck"${A.paneLoading ? ' disabled' : ''}>Check again</button>`
         + `${A.updatesApps?.length ? `<button type="button" class="btn small primary" data-up="*"${A.installing.has('*') ? ' disabled' : ''}>${A.installing.has('*') ? 'Updating…' : 'Update all'}</button>` : ''}</div>`;
     }
@@ -93,6 +94,7 @@ export function initDesktop({ api, $, esc, toast, errText, setView, S }) {
   function renderPaneList() {
     const list = $('#store-list');
     if (!list || A.tab === 'mine') return;
+    if (A.ready === false) { list.innerHTML = `<p class="muted small">${esc(A.setupMessage)}</p>${A.canSetup ? '<div class="row"><button type="button" class="btn small primary" id="store-setup">Set it up…</button></div>' : ''}`; return; }
     if (A.detail) { list.innerHTML = detailHtml(); return; }
     if (A.paneLoading) { list.innerHTML = '<p class="muted small">Loading…</p>'; return; }
     if (A.paneError) { list.innerHTML = `<p class="muted small">${esc(A.paneError)}</p>`; return; }
@@ -109,7 +111,7 @@ export function initDesktop({ api, $, esc, toast, errText, setView, S }) {
       const btn = (a) => (a.installed ? `<button type="button" class="btn small" data-open="${esc(a.id)}">Open</button>`
         : A.installing.has(a.id) ? '<button type="button" class="btn small" disabled>Installing…</button>'
           : `<button type="button" class="btn small primary" data-get="${esc(a.id)}">Install</button>`);
-      list.innerHTML = (apps.length ? apps.map((a) => storeRow(a, btn(a))).join('') : `<p class="muted small">${A.storeQ ? 'Nothing on Flathub matches that.' : 'No apps here.'}</p>`)
+      list.innerHTML = (apps.length ? apps.map((a) => storeRow(a, btn(a))).join('') : `<p class="muted small">${A.storeQ ? `Nothing on ${esc(A.storeName)} matches that.` : 'No apps here.'}</p>`)
         + (!A.storeQ && A.shelfMore ? '<button type="button" class="btn small store-more" id="store-more">Show more</button>' : '');
     } else if (A.tab === 'installed') {
       const apps = A.installedApps || [];
@@ -203,6 +205,7 @@ export function initDesktop({ api, $, esc, toast, errText, setView, S }) {
     if (tab === 'mine') { $('#apps-search').focus(); return; }
     $('#store-pane').innerHTML = '<div id="store-head"></div><div class="store-list" id="store-list"></div>';
     renderPaneHead(); renderPaneList();
+    if (A.ready === false) return; // the package manager is missing: the pane says so
     if (tab === 'store') { if (!A.shelfApps) await loadShelf(A.shelf || 'popular'); else renderPaneList(); }
     else if (tab === 'windows') await loadWindows();
     else if (tab === 'installed') await loadInstalled();
@@ -227,6 +230,10 @@ export function initDesktop({ api, $, esc, toast, errText, setView, S }) {
     if (!t) { const row = e.target.closest('[data-detail]'); if (row) openDetail(row.dataset.detail); return; }
     const d = t.dataset;
     try {
+      if (t.id === 'store-setup') {
+        if (!confirm(A.storeName === 'Homebrew' ? 'Install Homebrew?\n\nTerminal opens and runs Homebrew\'s own installer (from brew.sh). It asks for your password there.' : 'Open the App Installer page in the Microsoft Store?')) return;
+        const r = await api.sysApps({ action: 'setup' }); toast(r.message, 12000); return;
+      }
       if (t.id === 'store-back') { A.detail = null; A.sure = null; renderPaneHead(); renderPaneList(); return; }
       if (t.id === 'win-run') { const r = await api.sysApps({ action: 'winrun' }); if (r.message) toast(r.message, 9000); return; }
       if (d.winrm) {
@@ -328,6 +335,9 @@ export function initDesktop({ api, $, esc, toast, errText, setView, S }) {
         A.store = Boolean(r?.supported);
         A.live = Boolean(r?.live);
         if (!A.store) return;
+        A.storeName = r.storeName || 'Flathub'; // the store of this computer: Flathub (Scorpion OS), winget (Windows), Homebrew (macOS)
+        A.tabs = r.tabs || null; // (Scorpion OS also has the Windows-programs tab)
+        A.ready = r.ready !== false; A.setupMessage = r.message || ''; A.canSetup = Boolean(r.setup);
         $('#apps-search').placeholder = 'Search your apps, or apps to get (Spotify, GIMP, VLC…)';
         $('.apps-hint').textContent = A.live
           ? 'Click to open. To add apps, install Scorpion OS first (the Install button on the right): apps added now would be gone at the next restart.'

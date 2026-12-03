@@ -43,7 +43,7 @@ export function initHome({ api, $, esc, toast, errText, S, setView, newThread, s
         { key: 'apps', name: 'Apps', note: 'Everything installed on this PC', run: () => desktopUi.showApps() },
         { key: 'files', name: 'Files', note: 'Drives, folders and files', run: () => desktopUi.showFiles() },
       ] : []),
-      ...(navigator.userAgent.includes('Linux') ? [{ key: 'store', name: 'Store', note: 'Get apps for Scorpion OS', run: () => desktopUi.showApps('store') }] : []),
+      { key: 'store', name: 'Store', note: navigator.userAgent.includes('Linux') ? 'Get apps for Scorpion OS' : navigator.userAgent.includes('Windows') ? 'Get apps for this PC' : 'Get apps for this Mac', run: () => desktopUi.showApps('store') },
       { key: 'library', name: 'Library', note: lib?.total ? `${lib.total} photos, videos and songs` : 'Tag your photos, videos and music', run: () => $('#open-library').click() },
       { key: 'docs', name: 'Documents', note: st.documents?.length ? plural(st.documents.length, 'document') : 'Chat with your files', view: 'docs' },
       { key: 'skills', name: 'Skills', note: plural(enabledSkills, 'skill'), view: 'skills' },
