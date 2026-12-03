@@ -164,7 +164,13 @@ Manager**. To make Windows the default, in Scorpion OS edit `/etc/default/grub`
     is taken first.
   - Needs the internet. On the live USB session nothing is added (it would be gone at the next restart): install
     Scorpion OS first.
+- **Uninstall**: right-click an app in Apps → My apps. Apps from the Store and Windows programs can be removed (a
+  Windows program's own uninstaller opens); apps that came with Scorpion OS are not offered.
 - **Apps from Flathub** also work from a terminal: `flatpak install flathub <app>`.
+- **Interface size** (Settings → Look): Automatic zooms all of Scorpion to fit the screen, 150% on 1080p, 175% on 1440p
+  and 200% on 4K; or pick 100% to 250%. The system's own apps (GTK) and the terminal (foot, 11 pt at 100%) follow it.
+- **After a system update**, a notice says "Updates are installed. Restart to finish." with **Restart now** (it asks
+  first) and **Later**.
 - **The built-in model and voice** are in `/usr/share/scorpion`. Models you
   download in **Settings → Models** go to your own folder, as usual.
 - **Wi-Fi**: the rail's network icon, or `nm-connection-editor`.

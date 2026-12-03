@@ -578,7 +578,7 @@ key on your keyboard and **Settings → Privacy & security → Microphone** ("Le
 desktop apps access your microphone"); on a Mac, allow Scorpion in **System
 Settings → Privacy & Security → Microphone**.
 
-## The Store (Windows and Mac)
+## The Store
 
 **Home → Store** (or Apps → Store) is Scorpion's own app store, and it shows only the apps of the computer it runs on:
 
@@ -586,10 +586,19 @@ Settings → Privacy & Security → Microphone**.
   work, developer tools, utilities and games, with search, an app's page, Install, Remove and Update.
 - **Mac**: Mac apps from Homebrew casks, installed into Applications. If Homebrew isn't there yet, the Store says so and *Set it up…*
   opens Terminal with Homebrew's own installer (it asks for the password there).
-- **Scorpion OS** has its own store on Flathub, with a Windows-programs tab (Wine).
+- **Scorpion OS**: apps from Flathub (popular, new and categories, a page for each app), a **Windows** tab for Windows
+  programs that run with Wine, and **Installed** and **Updates** tabs. "Install VLC" or "get 7-Zip for Windows" works by voice,
+  and right-clicking an app in Apps → My apps offers **Uninstall**. Details: [os/README.md](os/README.md).
 
-Scorpion never goes to the internet for the store itself: winget or Homebrew does (search, install, remove, update). Some apps ask for
-administrator rights while they install; that prompt is the system's own. Scorpion remembers nothing about what you install.
+Scorpion never goes to the internet for the store itself: winget, Homebrew or Flathub does (search, install, remove, update). Some apps
+ask for administrator rights while they install; that prompt is the system's own. Scorpion remembers nothing about what you install.
+
+## Interface size
+
+**Settings → Look → Interface size** makes Scorpion's screens bigger or smaller as a whole: menus, buttons and pictures, not only the
+text. Choose 100% to 250%, or **Automatic**: on Scorpion OS it fits the screen (150% on 1080p, 175% on 1440p, 200% on 4K), and on
+Windows and Mac it stays at 100%, since the system's own display scaling already does that. Accessibility → Bigger text adds 25% on
+top. On Scorpion OS the system's own apps and the terminal follow the same size.
 
 ## Hand gestures
 
