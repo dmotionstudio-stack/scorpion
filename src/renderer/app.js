@@ -2256,13 +2256,18 @@ function renderSettings() {
   $('#thinking').value = ['off', 'low', 'medium', 'high'].includes(S.settings.thinking) ? S.settings.thinking : 'auto';
   const chatModels = S.models.filter((m) => m.kind === 'chat');
   const vm = S.settings.voiceModel || 'auto';
-  $('#voice-model').innerHTML = `<option value="auto">Automatic: a fast model when the chat model is slow here</option><option value="same">Same as the chat model</option>${chatModels.map((m) => `<option value="${esc(m.path)}">${esc(m.name)}</option>`).join('')}`;
+  $('#voice-model').innerHTML = `<option value="auto">Automatic: a small, quick model just for talking</option><option value="same">Same as the chat model</option>${chatModels.map((m) => `<option value="${esc(m.path)}">${esc(m.name)}</option>`).join('')}`;
   $('#voice-model').value = vm === 'auto' || vm === 'same' || chatModels.some((m) => m.path === vm) ? vm : 'auto';
-  const fastOne = chatModels.find((m) => m.path !== S.settings.chatModel && m.fit === 'fast');
-  const mainSlow = chatModels.find((m) => m.path === S.settings.chatModel && m.fit && m.fit !== 'fast');
-  $('#voice-model-note').textContent = vm === 'auto'
-    ? (mainSlow ? (fastOne ? `Your chat model is slow on this computer, so voice and Interact use ${fastOne.name} for quick replies.` : 'Your chat model is slow on this computer. Install a smaller model (Models) for quicker spoken replies.') : 'Voice and Interact use your chat model, which runs fast here.')
-    : 'Voice and Interact replies come from this model; typed chats keep the chat model.';
+  // Automatic: the small model just for talking (main.js voiceModelPath): the one installed, or a button to get one.
+  const GB3 = 3 * 1024 ** 3;
+  const chatOne = chatModels.find((m) => m.path === S.settings.chatModel);
+  const talkOne = chatModels.filter((m) => m.path !== S.settings.chatModel && m.bytes && m.bytes <= GB3 && ['fast', 'ok'].includes(m.fit))
+    .sort((x, y) => (x.fit === 'fast' ? 0 : 1) - (y.fit === 'fast' ? 0 : 1) || x.bytes - y.bytes)[0];
+  const getting = S.downloads?.['lfm3-1.7b'];
+  $('#voice-model-note').innerHTML = vm !== 'auto' ? 'Voice and Interact replies come from this model; typed chats keep the chat model.'
+    : chatOne && chatOne.bytes <= GB3 ? `Your chat model, ${esc(chatOne.name)}, is small enough to talk quickly: voice and Interact use it.`
+      : talkOne ? `Voice and Interact use ${esc(talkOne.name)}, a small model just for talking, so spoken replies start quickly. Typed chats keep ${esc(chatOne?.name || 'your chat model')}.`
+        : `Spoken replies come from your chat model, which is big. A small model just for talking answers much sooner: <button type="button" class="btn small" id="get-talk-model"${getting ? ' disabled' : ''}>${getting ? 'Downloading…' : 'Get LFM3 1.7B (1.1 GB)'}</button>`;
   $('#ctx-size').value = String(S.settings.contextSize);
   $('#parallel-chats').value = String(S.settings.parallelChats ?? 2);
   $('#idle-unload').value = String(S.settings.idleUnloadMinutes ?? 0);
@@ -2843,6 +2848,14 @@ function wire() {
   $('#precise-answers').onchange = (e) => setSetting({ preciseAnswers: e.target.checked });
   $('#thinking').onchange = (e) => setSetting({ thinking: e.target.value });
   $('#voice-model').onchange = (e) => setSetting({ voiceModel: e.target.value });
+  // The small model just for talking, from the catalog (the download shows in Models, as any other).
+  $('#voice-model-note').addEventListener('click', async (e) => {
+    if (e.target.id !== 'get-talk-model') return;
+    e.target.disabled = true; e.target.textContent = 'Downloading…';
+    toast('Downloading LFM3 1.7B (1.1 GB), the model for talking. It is used as soon as it is ready.', 8000);
+    try { await api.downloadModel('lfm3-1.7b'); toast('The model for talking is ready: voice and Interact use it now.'); } catch (err) { toast(`Download failed: ${errText(err)}`, 8000); }
+    renderSettings?.();
+  });
   // Custom instructions are kept as you type (a moment after you pause, and when you click away).
   let promptTimer = 0;
   const savePrompt = async () => {

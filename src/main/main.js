@@ -1136,7 +1136,13 @@ async function voiceModelPath({ orb = false } = {}) {
   const local = models.listLocalModels(modelEnv()).filter((m) => m.kind === 'chat');
   const chatFile = await effectiveChatModel();
   if (s.voiceModel && s.voiceModel !== 'auto') return s.voiceModel !== chatFile && local.some((m) => m.path === s.voiceModel) ? s.voiceModel : null;
-  return (await fastModelFor(chatFile)) || (orb ? await orbFastModel(chatFile) : null);
+  // Automatic: a small model just for talking, whenever one is installed (a big chat model makes every spoken reply wait). When the
+  // chat model is itself small, it is the one for talking too.
+  const main = local.find((m) => m.path === chatFile);
+  if (main && main.bytes <= models.TALK_MAX_BYTES) return null;
+  const hw = await engine.hardwareInfo().catch(() => null);
+  const talk = models.pickTalkingModel(local, { exclude: chatFile, fit: (b) => engine.modelFit(b, hw) });
+  return talk?.path || (await fastModelFor(chatFile)) || (orb ? await orbFastModel(chatFile) : null);
 }
 
 async function loadVoiceModel(file) {
@@ -1406,7 +1412,7 @@ async function runAgentTurn({ thread, text, displayText = text, approve, workspa
   const searcher = rag.createSearcher(settings);
   let streamed = '';
   const info = source.remote ? { contextSize: source.contextSize || 32768, maxToolChars: 16000 } : await engine.engineInfo();
-  const effort = source.remote ? null : orb ? (['low', 'medium'].includes(base.orbThinking) ? base.orbThinking : 'off') : await thinkingLevel(settings.thinking, { mode: settings.mode, spoken, text }, slot === 'voice' ? await voiceModelPath() : await effectiveChatModel());
+  const effort = source.remote ? null : orb ? (['low', 'medium'].includes(base.orbThinking) ? base.orbThinking : 'off') : slot === 'voice' && !['low', 'medium', 'high'].includes(settings.thinking) ? 'off' : await thinkingLevel(settings.thinking, { mode: settings.mode, spoken, text }, slot === 'voice' ? await voiceModelPath() : await effectiveChatModel());
   // Questions of fact: the model's most likely answer, not a creative one.
   const baseTemperature = agent.temperature ?? settings.temperature;
   const temperature = settings.preciseAnswers !== false && isFactualQuestion(text) ? Math.min(baseTemperature, 0.2) : baseTemperature;

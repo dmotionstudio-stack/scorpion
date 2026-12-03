@@ -157,6 +157,18 @@ export function speedInfo(model) {
 }
 
 // Position in the catalog (recommended first); unknown files sort last.
+// The model for talking (voice and Interact): a small one, kept loaded beside the chat model, so spoken replies come quickly whatever the
+// chat model is. Up to 3 GB; the catalog's own small models first (LFM3 1.7B: quick, multilingual, handles the orb's tools), then any other.
+export const TALK_MAX_BYTES = 3 * 1024 ** 3;
+export const TALK_RECOMMENDED = 'lfm3-1.7b';
+const TALK_ORDER = ['lfm3-1.7b', 'qwen3.5-4b', 'qwen3-1.7b'];
+export function pickTalkingModel(local, { exclude = null, fit = () => 'fast' } = {}) {
+  const rank = (m) => { const i = TALK_ORDER.findIndex((id) => { const c = CATALOG.find((x) => x.id === id); return c && m.name.toLowerCase() === stemOf(c); }); return i === -1 ? TALK_ORDER.length : i; };
+  const ok = local.filter((m) => m.kind === 'chat' && m.path !== exclude && m.bytes && m.bytes <= TALK_MAX_BYTES && ['fast', 'ok'].includes(fit(m.bytes)));
+  ok.sort((a, b) => (fit(a.bytes) === 'fast' ? 0 : 1) - (fit(b.bytes) === 'fast' ? 0 : 1) || rank(a) - rank(b) || a.bytes - b.bytes);
+  return ok[0] || null;
+}
+
 export function catalogRank(model) {
   const i = CATALOG.findIndex((c) => model.name.toLowerCase() === stemOf(c));
   return i === -1 ? CATALOG.length : i;
