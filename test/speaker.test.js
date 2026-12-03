@@ -36,6 +36,13 @@ function fakeAudio() {
   return ctx;
 }
 const tick = (ms = 5) => new Promise((r) => setTimeout(r, ms));
+// Waits until cond() holds (or the time is up), instead of a fixed sleep: under a busy machine (the whole suite, a build server) timers fire
+// late, and a fixed 80 ms was sometimes not enough for three pieces made one after another.
+async function until(cond, ms = 3000) {
+  const end = Date.now() + ms;
+  while (!cond() && Date.now() < end) await tick(5);
+  return cond();
+}
 
 test('sentences are synthesized one after another at once, and played back to back with no gap', async () => {
   const ctx = fakeAudio();
@@ -79,12 +86,13 @@ test('synthesis never overlaps itself, and it is idle only after the last clip h
   speaker.onIdle = () => idle++;
   speaker.feed('This is the first sentence here. Another sentence follows right there. And this is the last one. ');
   speaker.flush();
-  await tick(80);
+  await until(() => ctx.started.length === 3);
   assert.equal(most, 1, 'one piece at a time');
   assert.equal(ctx.started.length, 3);
   assert.equal(idle, 0, 'still playing');
   for (const s of ctx.started) s.onended();
-  await tick(60);
+  await until(() => idle > 0);
+  await tick(30); // and not a second time
   assert.equal(idle, 1, 'idle once, after the last one ended');
   assert.equal(speaker.playing, false);
   speaker.stop();
