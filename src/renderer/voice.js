@@ -3,6 +3,7 @@
 // computer.
 
 import { isVoiceFrame } from './voice-focus.js';
+import { isSmallTalk } from '../shared/small-talk.js';
 
 const RATE = 16000; // what Whisper expects
 
@@ -14,12 +15,15 @@ export const canReuse = (snapshotSamples, finalSamples, rate = RATE) => Boolean(
 // How long a pause has to be to end your turn. Scorpion waits for you to finish: a person pauses to think, so the quiet that ends a
 // turn is a second and a half or more, longer the longer you have been speaking, longer again when what was said so far trails
 // off ("and", "because", a comma) and a little shorter after a finished sentence. text: what was heard so far (or null).
-const TRAILS_OFF = /(?:^|\s)(?:and|but|so|because|or|then|if|when|while|that|which|who|to|of|for|with|the|a|an|my|your|like|um|uh|er|erm|well|also|plus|than|as|at|in|on|about|into|is|are|was|were|i|we|you|it|they|what|how|why)$/i;
+// (Not the words that often end a finished sentence: "how are you", "thank you", "that's it", "here we are", "I know why".)
+const TRAILS_OFF = /(?:^|\s)(?:and|but|so|because|or|then|if|when|while|that|which|who|to|of|for|with|the|a|an|my|your|like|um|uh|er|erm|well|also|plus|than|as|at|in|on|about|into)$/i;
 export function endPause(speechMs, text = null) {
   let ms = speechMs < 2500 ? 1400 : speechMs < 8000 ? 1700 : 2100;
   if (typeof text === 'string' && text.trim()) {
     const t = text.trim();
     if (/(?:[,;:\u2013\u2014-]|\.\.\.|\u2026)$/.test(t) || (!/[.!?]$/.test(t) && TRAILS_OFF.test(t))) ms += 1200;
+    else if (isSmallTalk(t)) ms = Math.min(ms, 900); // "hi, how are you": nothing more is coming, answer
+    else if (/\?$/.test(t)) ms = Math.min(ms - 300, 1100); // a finished question
     else if (/[.!?]$/.test(t)) ms -= 300;
   }
   return ms;
@@ -97,6 +101,7 @@ export class Recorder {
       }
       this.chunks.push(data);
       spokenMs += ms;
+      if (!(voiced && loudNow)) noise = Math.min(0.2, noise * 0.97 + level * 0.03); // a fan or a hum starting mid-turn becomes the new quiet
       quietMs = loud ? 0 : quietMs + ms;
       if (loud) { if (paused) specOk = false; paused = false; }
       else if (onPause && !paused && quietMs >= specMs && spokenMs - quietMs > 500) { paused = true; specOk = true; onPause(this.snapshot()); }

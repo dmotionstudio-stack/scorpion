@@ -733,7 +733,7 @@ async function speedTable() {
 const isSlowHere = async (file) => {
   try { const r = (await speedTable()).rows.find((x) => x.path === file); return Boolean(r) && r.tps != null && r.tps < 12; } catch { return false; }
 };
-const thinkingLevel = async (setting, { mode, spoken }, file) => thinkingFor(setting, { mode, spoken, slow: file ? await isSlowHere(file) : false });
+const thinkingLevel = async (setting, { mode, spoken, text = '' }, file) => thinkingFor(setting, { mode, spoken, text, slow: file ? await isSlowHere(file) : false });
 // Scorpion picks the model for this computer's speed, until one is chosen by hand.
 async function autoPickModel() {
   if (store.getSettings().modelAuto === false) return false;
@@ -1406,7 +1406,7 @@ async function runAgentTurn({ thread, text, displayText = text, approve, workspa
   const searcher = rag.createSearcher(settings);
   let streamed = '';
   const info = source.remote ? { contextSize: source.contextSize || 32768, maxToolChars: 16000 } : await engine.engineInfo();
-  const effort = source.remote ? null : orb ? (['low', 'medium'].includes(base.orbThinking) ? base.orbThinking : 'off') : await thinkingLevel(settings.thinking, { mode: settings.mode, spoken }, slot === 'voice' ? await voiceModelPath() : await effectiveChatModel());
+  const effort = source.remote ? null : orb ? (['low', 'medium'].includes(base.orbThinking) ? base.orbThinking : 'off') : await thinkingLevel(settings.thinking, { mode: settings.mode, spoken, text }, slot === 'voice' ? await voiceModelPath() : await effectiveChatModel());
   // Questions of fact: the model's most likely answer, not a creative one.
   const baseTemperature = agent.temperature ?? settings.temperature;
   const temperature = settings.preciseAnswers !== false && isFactualQuestion(text) ? Math.min(baseTemperature, 0.2) : baseTemperature;

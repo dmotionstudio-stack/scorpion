@@ -1,6 +1,7 @@
 // The agent: turns the tool table into node-llama-cpp functions, applies the
 // permission gate, and streams every step to the UI. node-llama-cpp keeps calling
 // functions until the model answers in plain text, which is the agent loop.
+import { isSmallTalk } from '../shared/small-talk.js';
 import os from 'node:os';
 import path from 'node:path';
 import { defineChatSessionFunction } from 'node-llama-cpp';
@@ -109,9 +110,9 @@ export function isFactualQuestion(text) {
 // Thinking switch in the chat). Automatic: none on a computer where the model is
 // slow (thinking is most of the wait there), short for conversation, more for
 // planning and building.
-export function thinkingFor(setting, { mode, spoken, slow = false }) {
+export function thinkingFor(setting, { mode, spoken, slow = false, text = '' }) {
   if (['off', 'low', 'medium', 'high'].includes(setting)) return setting;
-  if (slow) return 'off';
+  if (slow || isSmallTalk(text)) return 'off'; // "hi, how are you" needs no thinking: answer at once
   return spoken || mode === 'chat' ? 'low' : 'medium';
 }
 
