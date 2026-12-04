@@ -24,3 +24,20 @@ test('the same Node version as the release build', () => {
   const nodeOf = (steps) => steps.find((s) => String(s.uses).startsWith('actions/setup-node'))?.with?.['node-version'];
   assert.equal(nodeOf(w.jobs.test.steps), nodeOf(release.jobs.build.steps));
 });
+
+test("every workflow uses GitHub's own actions at versions that run on Node 24 (the Node 20 ones are being retired)", () => {
+  const MIN = { checkout: 5, 'setup-node': 5, 'upload-artifact': 6, 'download-artifact': 7, cache: 5, 'upload-pages-artifact': 4, 'deploy-pages': 4 };
+  const dir = path.join(root, '.github/workflows');
+  for (const f of fs.readdirSync(dir).filter((n) => n.endsWith('.yml'))) {
+    for (const [, name, v] of fs.readFileSync(path.join(dir, f), 'utf8').matchAll(/uses:\s*actions\/([\w-]+)@v(\d+)/g)) {
+      if (MIN[name]) assert.ok(Number(v) >= MIN[name], `${f}: actions/${name}@v${v} is older than v${MIN[name]}`);
+    }
+  }
+});
+
+test('on Linux the CUDA add-on of onnxruntime-node is skipped, as in the Linux builds (its download is gone)', () => {
+  assert.equal(w.jobs.test.env.ONNXRUNTIME_NODE_INSTALL_CUDA, 'skip');
+  const linux = yaml.load(fs.readFileSync(path.join(root, '.github/workflows/linux-update.yml'), 'utf8'));
+  const ci = linux.jobs['linux-app'].steps.find((s) => s.run === 'npm ci');
+  assert.equal(ci.env.ONNXRUNTIME_NODE_INSTALL_CUDA, 'skip');
+});

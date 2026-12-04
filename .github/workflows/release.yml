@@ -41,8 +41,8 @@ jobs:
       MAC_SIGNING: ${{ secrets.MAC_CSC_LINK != '' && secrets.APPLE_ID != '' && secrets.APPLE_APP_SPECIFIC_PASSWORD != '' && secrets.APPLE_TEAM_ID != '' }}
       WINDOWS_SIGNING: ${{ (secrets.AZURE_CLIENT_SECRET != '' && vars.AZURE_SIGNING_ENDPOINT != '') || secrets.WIN_CSC_LINK != '' }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -140,7 +140,7 @@ jobs:
       # date (scripts/smoke-test.mjs). A failure here stops the release.
       - name: Check the packaged app
         run: node scripts/smoke-test.mjs release
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: scorpion-${{ matrix.os }}
           # Windows also: latest.yml and the blockmap, for its updater. The Mac: the zips and update file, for the same.
@@ -166,8 +166,8 @@ jobs:
       # True once the Cloudflare R2 secrets are set (docs/cloudflare-downloads.md).
       HAS_R2: ${{ secrets.R2_BUCKET != '' && secrets.R2_ACCOUNT_ID != '' && secrets.R2_ACCESS_KEY_ID != '' && secrets.R2_SECRET_ACCESS_KEY != '' }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true

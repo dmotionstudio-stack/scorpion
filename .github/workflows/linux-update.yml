@@ -20,8 +20,8 @@ jobs:
     name: Scorpion for Linux
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -65,7 +65,7 @@ jobs:
           sudo chown "$(id -u):$(id -g)" release/*.deb
           bash os/base/build-base-deb.sh release
           dpkg-deb -f release/scorpion_*.deb Package Version Depends
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: scorpion-linux
           path: |
@@ -82,9 +82,9 @@ jobs:
     env:
       HAS_R2: ${{ secrets.R2_BUCKET != '' && secrets.R2_ACCOUNT_ID != '' && secrets.R2_ACCESS_KEY_ID != '' && secrets.R2_SECRET_ACCESS_KEY != '' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: env.HAS_R2 == 'true'
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         if: env.HAS_R2 == 'true'
         with:
           name: scorpion-linux
@@ -120,8 +120,8 @@ jobs:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}apt/
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           name: scorpion-linux
           path: app
@@ -129,8 +129,8 @@ jobs:
         env:
           APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
         run: bash os/apt/make-repo.sh app site
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: site
       - id: deploy
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5

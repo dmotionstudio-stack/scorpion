@@ -47,7 +47,7 @@ jobs:
     outputs:
       build: ${{ steps.decide.outputs.build }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - id: decide
@@ -68,8 +68,8 @@ jobs:
     if: needs.gate.outputs.build == 'true'
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -116,7 +116,7 @@ jobs:
           sudo chown "$(id -u):$(id -g)" release/*.deb
           bash os/base/build-base-deb.sh release
           dpkg-deb -f release/scorpion_*.deb Package Version Depends
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: scorpion-linux
           path: |
@@ -139,8 +139,8 @@ jobs:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}apt/
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           name: scorpion-linux
           path: app
@@ -148,11 +148,11 @@ jobs:
         env:
           APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
         run: bash os/apt/make-repo.sh app site
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: site
       - id: deploy
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
 
   iso:
     name: Scorpion OS ISO
@@ -160,8 +160,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           name: scorpion-linux
           path: app
@@ -169,12 +169,12 @@ jobs:
       # (A cache key can't hold a comma, and workflow expressions have no replace.)
       - name: Name for the model cache
         run: echo "BUNDLE_KEY=$(echo "$SCORPION_MODEL" | tr ',' '+')" >> "$GITHUB_ENV"
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         if: env.SCORPION_MODEL != 'none'
         with:
           path: bundle
           key: bundle-${{ env.BUNDLE_KEY }}-voice-v1
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         if: env.SCORPION_MODEL != 'none'
         with:
           node-version: 24
@@ -200,7 +200,7 @@ jobs:
       # week (and when the package lists change) so security updates are not stuck behind an old copy.
       - name: Week for the package cache
         run: echo "WEEK=$(date -u +%G-%V)" >> "$GITHUB_ENV"
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: /mnt/apt-cache
           key: apt-${{ env.WEEK }}-${{ hashFiles('os/config/*.list', 'os/build-iso.sh') }}
@@ -209,7 +209,7 @@ jobs:
             apt-
       - name: Build the ISO
         run: sudo --preserve-env=SCORPION_OS_VERSION,SCORPION_OS_VARIANT APT_CACHE=/mnt/apt-cache WORK=/mnt/scorpion-os OUT="$PWD/out" BUNDLE="$([ -d bundle ] && echo "$PWD/bundle")" bash os/build-iso.sh app/scorpion_*.deb
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: scorpion-os-iso
           path: out/
@@ -222,11 +222,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: scorpion-os-iso
           path: out
@@ -239,7 +239,7 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - name: Boot the ISO
         run: node os/test/boot-test.mjs out/*.iso shots
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: boot-test-pictures
@@ -260,9 +260,9 @@ jobs:
       HAS_R2: ${{ secrets.R2_BUCKET != '' && secrets.R2_ACCOUNT_ID != '' && secrets.R2_ACCESS_KEY_ID != '' && secrets.R2_SECRET_ACCESS_KEY != '' }}
     steps:
       # (The checkout comes first: it cleans the folder, which would delete the downloaded image.)
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: env.HAS_R2 == 'true'
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         if: env.HAS_R2 == 'true'
         with:
           name: scorpion-os-iso
@@ -289,7 +289,7 @@ jobs:
           done
           true
       # The website names the file from its catalog (scorpion-os-<OS_VERSION>-amd64.iso): keep it in step, then deploy the site.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: env.HAS_R2 == 'true'
         with:
           ref: main
