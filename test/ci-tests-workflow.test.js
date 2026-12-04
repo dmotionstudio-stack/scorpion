@@ -17,6 +17,7 @@ test('the tests run on every push to main and on pull requests, on Windows, macO
   const runs = job.steps.map((s) => s.run).filter(Boolean);
   assert.deepEqual(runs, ['npm ci', 'npm test']);
   assert.equal(w.permissions.contents, 'read', 'it only reads the code');
+  assert.ok(job['timeout-minutes'] >= 45, "room for GitHub's slow Mac machines (a 20-minute limit cancelled a run)");
 });
 
 test('the same Node version as the release build', () => {

@@ -21,7 +21,9 @@ jobs:
   test:
     name: Tests (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    # A run takes 1-3 minutes, but GitHub's Mac machines are sometimes far slower (11 minutes, once past 20 and cancelled): room for that,
+    # while a test that hangs is still stopped.
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
