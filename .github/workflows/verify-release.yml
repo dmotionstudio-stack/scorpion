@@ -26,6 +26,24 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
+      # The checksums straight out of R2, with the release's own R2 keys: the website's bot protection sometimes answers 403 to GitHub's
+      # servers, so through the website the check could fail although the files are there. (Without the keys it goes through the website.)
+      - name: Copy the checksums out of R2
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          AWS_EC2_METADATA_DISABLED: 'true'
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          VERSION: ${{ inputs.version || github.event.workflow_run.head_branch }}
+        run: |
+          if [ -z "$R2_BUCKET" ] || [ -z "$R2_ACCOUNT_ID" ] || [ -z "$AWS_ACCESS_KEY_ID" ] || [ -z "$AWS_SECRET_ACCESS_KEY" ]; then echo "No R2 keys: the checksums are read through the website."; exit 0; fi
+          v="${VERSION#v}"; mkdir -p r2
+          for n in SHA256SUMS SHA256SUMS.asc; do
+            aws s3 cp "s3://$R2_BUCKET/$v/$n" "r2/$n" --endpoint-url "https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com" --no-progress || echo "$n is not in the bucket under $v/"
+          done
+          echo "R2_DIR=$PWD/r2" >> "$GITHUB_ENV"
       # (the tag the Release run was for, e.g. v0.1.88; the script drops the v)
       - run: node scripts/verify-release.mjs "${{ inputs.version || github.event.workflow_run.head_branch }}"
         env:

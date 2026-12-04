@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import yaml from 'js-yaml';
-import { expectedAssets, assetProblems, ymlVersion, parseSums, sumsProblems, siteVersion, installers } from '../scripts/verify-release.mjs';
+import { expectedAssets, assetProblems, ymlVersion, parseSums, sumsProblems, siteVersion, installers, fromR2 } from '../scripts/verify-release.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const H = (c) => c.repeat(64);
@@ -52,4 +52,23 @@ test('it runs after every Release run that succeeded, and by hand for any versio
   assert.ok(job.steps.some((s) => /node scripts\/verify-release\.mjs/.test(s.run || '')));
   const release = yaml.load(fs.readFileSync(path.join(root, '.github/workflows/release.yml'), 'utf8'));
   assert.equal(release.name, 'Release', 'the name the check waits for');
+});
+
+test("from GitHub's servers the checksums come straight out of R2, and through the website a 403 is tried again", async () => {
+  const dir = fs.mkdtempSync(path.join(import.meta.dirname, '.tmp-r2-'));
+  try {
+    fs.writeFileSync(path.join(dir, 'SHA256SUMS'), 'the sums');
+    const wait = async () => {};
+    assert.equal(await fromR2('0.1.90', 'SHA256SUMS', { r2Dir: dir, wait, fetchText: () => { throw new Error('no website'); } }), 'the sums');
+    await assert.rejects(fromR2('0.1.90', 'SHA256SUMS.asc', { r2Dir: dir, wait }), /not in the bucket under 0\.1\.90\//);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  let tries = 0;
+  const flaky = async (url) => { tries += 1; if (tries < 3) throw new Error(url + ': 403'); return 'ok'; };
+  assert.equal(await fromR2('0.1.90', 'SHA256SUMS', { wait: async () => {}, fetchText: flaky }), 'ok');
+  assert.equal(tries, 3);
+  const w = yaml.load(fs.readFileSync(path.join(root, '.github/workflows/verify-release.yml'), 'utf8'));
+  const copy = w.jobs.check.steps.find((st) => st.name === 'Copy the checksums out of R2');
+  assert.ok(copy.run.includes('aws s3 cp "s3://$R2_BUCKET/$v/$n"'));
+  assert.match(copy.run, /R2_DIR=/);
+  assert.equal(copy.env.AWS_ACCESS_KEY_ID, '${{ secrets.R2_ACCESS_KEY_ID }}');
 });

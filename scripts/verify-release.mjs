@@ -3,7 +3,12 @@
 //   node scripts/verify-release.mjs 0.1.88        (or v0.1.88)
 // Exit code 0 when everything is there; 1 with the list of what is missing or wrong. GH_TOKEN, when set, is used for GitHub's API (it
 // has a higher rate limit); everything checked is public.
+// R2_DIR, when set, is a folder holding SHA256SUMS and SHA256SUMS.asc copied straight out of the R2 bucket (verify-release.yml does
+// that with the release's R2 keys): Cloudflare's bot protection in front of the website sometimes answers 403 to GitHub's servers,
+// so from there the website is not a reliable way to see what R2 holds.
 import { pathToFileURL } from 'node:url';
+import fs from 'node:fs';
+import path from 'node:path';
 
 const REPO = 'dmotionstudio-stack/scorpion';
 const SITE = 'https://scorpionai.tech';
@@ -49,7 +54,23 @@ async function get(url, { json = false, token } = {}) {
   return json ? res.json() : res.text();
 }
 
-export async function verifyRelease(version, { token = process.env.GH_TOKEN, siteTries = 10, wait = (ms) => new Promise((r) => setTimeout(r, ms)), log = console.log } = {}) {
+// A file R2 holds for this version: from r2Dir when given (copied out of the bucket), else through the website (a few tries: a
+// 403 or 5xx can be passing).
+export async function fromR2(v, name, { r2Dir, wait, fetchText = get }) {
+  if (r2Dir) {
+    const file = path.join(r2Dir, name);
+    if (!fs.existsSync(file)) throw new Error(`not in the bucket under ${v}/`);
+    return fs.readFileSync(file, 'utf8');
+  }
+  let last;
+  for (let i = 0; i < 3; i += 1) {
+    try { return await fetchText(`${SITE}/checksums/${v}/${name}`); } catch (err) { last = err; }
+    if (i < 2) await wait(10000);
+  }
+  throw last;
+}
+
+export async function verifyRelease(version, { token = process.env.GH_TOKEN, r2Dir = process.env.R2_DIR, siteTries = 10, wait = (ms) => new Promise((r) => setTimeout(r, ms)), log = console.log } = {}) {
   const v = String(version).replace(/^v/, '');
   const problems = [];
   let release;
@@ -69,9 +90,9 @@ export async function verifyRelease(version, { token = process.env.GH_TOKEN, sit
   }
   if (url('SHA256SUMS')) {
     const github = await get(url('SHA256SUMS')).catch(() => '');
-    const r2 = await get(`${SITE}/checksums/${v}/SHA256SUMS`).catch((err) => { problems.push(`R2 does not serve the checksums (${err.message})`); return null; });
+    const r2 = await fromR2(v, 'SHA256SUMS', { r2Dir, wait }).catch((err) => { problems.push(`R2 does not serve the checksums (${err.message})`); return null; });
     if (r2 !== null) problems.push(...sumsProblems(github, r2, v));
-    await get(`${SITE}/checksums/${v}/SHA256SUMS.asc`).catch((err) => problems.push(`R2 does not serve the signature (${err.message})`));
+    await fromR2(v, 'SHA256SUMS.asc', { r2Dir, wait }).catch((err) => problems.push(`R2 does not serve the signature (${err.message})`));
   }
   // The website follows a little after the release (its own deploy): look again for a few minutes.
   let sells = null;
