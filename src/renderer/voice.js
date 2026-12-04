@@ -6,6 +6,7 @@ import { isVoiceFrame } from './voice-focus.js';
 import { isSmallTalk } from '../shared/small-talk.js';
 
 const RATE = 16000; // what Whisper expects
+const NEAR = 0.3; // a voice below this share of your own level (about 10 dB quieter) is not you
 
 // Speculative listening: at the first short pause the speech so far is already transcribed, while the recorder waits to see if
 // the turn is over. If it is, the transcript is ready (or nearly) when the turn ends; if you carry on, it is thrown away.
@@ -74,6 +75,7 @@ export class Recorder {
     let noise = 0.01;
     let voicedRun = 0; // frames in a row that were a voice, before the turn starts
     let sinceVoiceMs = 1e9; // how long since a voice was last heard, while it goes on
+    let ownLevel = 0; // how loud your voice is in this turn (a voice far quieter is someone, or something, else)
     let paused = false; // onPause already called for this pause
     let specOk = false; // the speech since the last snapshot is only quiet
     node.onaudioprocess = (e) => {
@@ -86,9 +88,13 @@ export class Recorder {
       if (!vad) { this.chunks.push(data); return; }
       const loudNow = level > Math.max(0.02, noise * 3);
       const voiced = !voiceFocus || (loudNow && isVoiceFrame(data, RATE));
-      sinceVoiceMs = voiced && loudNow ? 0 : sinceVoiceMs + ms;
+      // Your voice is close to the microphone: once your turn has begun, a voice much quieter than yours (a TV, people across the room)
+      // neither keeps the turn going nor holds it open. NEAR is about 10 dB below your own level, so speaking a little softer is still you.
+      const near = !heard || !ownLevel || level >= ownLevel * NEAR;
+      if (heard && voiced && loudNow && near) ownLevel = ownLevel * 0.85 + level * 0.15; // follows you as you get louder or softer
+      sinceVoiceMs = voiced && loudNow && near ? 0 : sinceVoiceMs + ms;
       // With voice focus, a noise that is loud (a clap, a fan starting) is not a turn, and does not hold one open either.
-      const loud = loudNow && (!voiceFocus || sinceVoiceMs < 500);
+      const loud = loudNow && near && (!voiceFocus || sinceVoiceMs < 500);
       if (!heard) {
         // Learn the room's background level and keep a little audio from just
         // before speech starts, so the first word isn't cut off.
@@ -97,6 +103,7 @@ export class Recorder {
         if (this.chunks.length > (voiceFocus ? 5 : 3)) this.chunks.shift();
         voicedRun = voiced && loudNow ? voicedRun + 1 : loudNow ? Math.max(0, voicedRun - 1) : 0;
         heard = voiceFocus ? voicedRun >= 2 : loud; // two frames (a quarter of a second) of voice start a turn
+        if (heard) ownLevel = level; // how loud you are, from the start of your turn
         return;
       }
       this.chunks.push(data);
@@ -112,6 +119,7 @@ export class Recorder {
         if (!keepOpen) { onEnd?.(this.stop(), meta); return; }
         const pcm = this.take();
         heard = false;
+        ownLevel = 0;
         quietMs = 0;
         spokenMs = 0;
         paused = false;

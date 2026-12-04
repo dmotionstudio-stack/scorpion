@@ -131,3 +131,26 @@ test('noises that are not a voice never start a turn', async () => {
   assert.equal((await listenTo([...times(40, () => white(0.1)), ...times(20, () => white(0.0005))])).length, 0, 'hiss');
   assert.equal((await listenTo([...times(8, () => voice(150)), ...times(24, () => white(0.0005))])).length, 1, 'but a voice does');
 });
+
+const rms = (d) => Math.sqrt(d.reduce((s, v) => s + v * v, 0) / d.length);
+
+test('a TV or people across the room do not keep Scorpion listening after you stop, even when you start softly', async () => {
+  const tv = () => voice(210, 0.1); // a voice about a sixth as loud as yours, talking on and on
+  assert.ok(rms(tv()) > 0.04, 'the TV is loud enough that the recorder used to count it as speech');
+  // a second of the quiet room (a real microphone hears it before you speak), then "um…" softly, then you, then only the TV
+  const frames = [...times(8, () => white(0.0005)), ...times(2, () => voice(150, 0.08)), ...times(8, () => voice(150, 0.5)), ...times(40, tv)];
+  const ends = await listenTo(frames);
+  assert.equal(ends.length, 1, 'your turn ends on your pause, with the TV still talking');
+  assert.ok(ends[0] < R * 3.5, 'and the TV did not stretch it out');
+});
+
+test('speaking a little softer is still you: the turn is not cut', async () => {
+  const ends = await listenTo([...times(8, () => voice(150, 0.5)), ...times(8, () => voice(150, 0.25)), ...times(16, () => white(0.0005))]);
+  assert.equal(ends.length, 1);
+  assert.ok(ends[0] > R * 1.8, 'with the softer part too');
+});
+
+test('another voice as loud as yours still counts (it may be you, moving): only a much quieter one is left out', async () => {
+  const ends = await listenTo([...times(8, () => voice(150, 0.5)), ...times(16, () => voice(200, 0.45))]);
+  assert.equal(ends.length, 0, 'still listening');
+});
