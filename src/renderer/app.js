@@ -1,3 +1,4 @@
+import { createCaptionFader, fadeSeconds } from './caption-fade.js';
 import { marked } from '/vendor/marked.js';
 import DOMPurify from '/vendor/purify.js';
 import { applyEvent } from '/shared/events.js';
@@ -1791,8 +1792,12 @@ function interactOnChatEvent(ev) {
 function wireInteract() {
   $('#open-interact').onclick = openInteract;
   $('#ix-talk').onclick = () => (V.talk ? stopTalk() : startTalk());
+  // The conversation text fades away after a quiet while (Settings → General → Orb → Hide it after), never while Scorpion listens, thinks or speaks.
+  const captionFader = createCaptionFader({ box: $('#ix-captions'), lines: [$('#ix-you'), $('#ix-reply')], seconds: () => fadeSeconds(S.settings.orbCaptionsFade), busy: () => interactState() !== 'standby' });
+  new MutationObserver(() => captionFader.touched()).observe($('#ix-captions'), { childList: true, characterData: true, subtree: true });
+  document.addEventListener('settings-saved', () => captionFader.touched());
   // The orb's own settings live in Settings → General → Orb.
-  for (const [id, key] of [['#orb-captions', 'orbCaptions'], ['#orb-title', 'orbTitle'], ['#orb-tiles', 'orbTiles'], ['#orb-thinking', 'orbThinking']]) $(id).onchange = async (e) => { await setSetting({ [key]: e.target.value }); orbSys?.refreshShortcuts(); };
+  for (const [id, key] of [['#orb-captions', 'orbCaptions'], ['#orb-captions-fade', 'orbCaptionsFade'], ['#orb-title', 'orbTitle'], ['#orb-tiles', 'orbTiles'], ['#orb-thinking', 'orbThinking']]) $(id).onchange = async (e) => { await setSetting({ [key]: e.target.value }); orbSys?.refreshShortcuts(); };
   $('#orb-hands').onchange = (e) => toggleHands(e.target.checked);
   $('#orb-pet').onchange = (e) => setSetting({ orbPet: e.target.checked });
   $('#orb-camview').onchange = async (e) => { await setSetting({ trackingShown: e.target.checked }); applyTrackingView(); };
@@ -2227,6 +2232,7 @@ function renderSettings() {
   $('#unrestricted-mode').checked = S.settings.unrestricted === true;
   $('#orb-voice-only').checked = S.settings.orbVoiceOnly !== false;
   $('#orb-captions').value = S.settings.orbCaptions || 'below';
+  $('#orb-captions-fade').value = String(fadeSeconds(S.settings.orbCaptionsFade));
   $('#orb-thinking').value = ['low', 'medium'].includes(S.settings.orbThinking) ? S.settings.orbThinking : 'off';
   $('#orb-title').value = S.settings.orbTitle || 'left';
   $('#orb-tiles').value = S.settings.orbTiles || 'auto';

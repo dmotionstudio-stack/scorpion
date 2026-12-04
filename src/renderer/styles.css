@@ -394,6 +394,9 @@ html.glass-native .thread, html.glass-css .thread { color: color-mix(in srgb, va
 .ix-ask input:focus { border-color: var(--accent); }
 .ix-captions { position: absolute; z-index: 20; left: 50%; transform: translateX(-50%); bottom: 92px; width: min(760px, calc(100% - 48px)); text-align: center; pointer-events: none; padding: 14px 28px; border-radius: 40px; background: radial-gradient(ellipse at center, rgba(0,0,0,.62) 0%, rgba(0,0,0,.45) 55%, transparent 80%); }
 .ix-captions:has(.ix-you:empty):has(.ix-reply:empty) { background: none; }
+/* After a quiet while the conversation text fades away (caption-fade.js); new words bring it back at once. */
+.ix-captions { transition: opacity 1.5s ease; }
+.ix-captions.ix-captions-faded { opacity: 0; }
 .ix-you { font-size: 13px; letter-spacing: .06em; opacity: .85; margin-bottom: 8px; }
 .ix-you:not(:empty)::before { content: "You › "; opacity: .7; }
 .ix-reply { font-size: 17px; line-height: 1.5; color: #fff; text-shadow: 0 0 10px color-mix(in srgb, var(--accent) 80%, transparent), 0 1px 2px #000; max-height: 4.6em; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; mask-image: linear-gradient(to bottom, transparent, #000 35%); }
