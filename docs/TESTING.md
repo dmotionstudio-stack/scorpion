@@ -9,8 +9,9 @@ target.
 
 | Where | What | When |
 |---|---|---|
-| `npm test` | Unit tests (gestures, the shell's placement, settings migrations, the shell API, the OS theme files…) | Every build, and before every commit |
+| `npm test` | Unit tests (gestures, the shell's placement, settings migrations, the shell API, the OS theme files…) | Every push to main and every pull request, on Windows, macOS and Linux (`.github/workflows/test.yml`), and every release build |
 | `scripts/smoke-test.mjs` | The packaged app on Windows and both Macs: it starts, its window and page load, the model engine runs in a process of its own and reports the hardware, the Windows helper builds and lists windows, older settings are brought up to date, updates from GitHub are on (and the Windows build has the updater's app-update.yml) | The release workflow, after building; a failure stops the release |
+| `scripts/verify-release.mjs` | A release went out: the GitHub release has all 12 files, `latest.yml` and `latest-mac.yml` name the version, the signed checksums match what R2 serves, the website sells the version | After every Release run that succeeded (`.github/workflows/verify-release.yml`); by hand: `node scripts/verify-release.mjs 0.1.88` |
 | `os/test/boot-test.mjs` | Scorpion OS in QEMU: boots to the session; Scorpion comes back after it crashes; the screen locks, and the lock comes back after swaylock crashes; the machine sleeps, wakes, and shows its lock screen (judged by pictures, which must not be black); the UEFI and BIOS boot menus | The Scorpion OS workflow, after building the ISO |
 
 ## What to check by hand, by area
@@ -28,6 +29,33 @@ target.
   message's `blocks`.
 - **Gestures**: the synthetic-hand tests in `test/gestures.test.js` measure
   lag and shiver; feel comes only from a real camera and hand.
+
+## Not yet tried on a real computer
+
+These are covered by tests against recorded or sample output only. Each needs one run by a person; tick it off here when done, and say
+what broke.
+
+**Scorpion OS** (installed, not the live USB session, with the internet on)
+- [ ] Home → Store → Store tab: install an app (VLC), open it, then remove it (Installed tab). An app's page shows its screenshots.
+- [ ] Store → Windows tab: add 7-Zip, open it from "Added so far", remove it (its own uninstaller should open).
+- [ ] Store → Windows tab → *Open a Windows program (.exe or .msi)…* with a downloaded installer.
+- [ ] Apps → My apps → right-click an app from the Store → *Uninstall…*.
+- [ ] Voice: "get 7-Zip for Windows" asks first, then installs.
+- [ ] After a system update installs, the *Restart now* notice appears anywhere in Scorpion; *Later* hides it; *Restart now* asks first.
+- [ ] A new terminal (foot) opens with readable text at the automatic interface size (16.5 pt at 150%).
+- [ ] Settings → Look → Interface size, Automatic, on a 1080p screen: the window is at 150%.
+
+**Windows** (the installed app)
+- [ ] Home → Store: install VLC, open it, update something from Updates, remove VLC.
+
+**Mac** (the installed app)
+- [ ] Without Homebrew: the Store says so; *Set it up…* opens Terminal with Homebrew's installer.
+- [ ] With Homebrew: install VLC from the Store, open it, remove it.
+
+**Voice** (any system, with the small talking model installed)
+- [ ] "Hi, how are you?" is answered at once, with no long silence first.
+- [ ] After a finished question, Scorpion answers within about a second; with a fan on, it still stops listening.
+- [ ] A long sentence with pauses ("I want to go to the store and… buy milk") is not cut off.
 
 ## Writing a new check
 

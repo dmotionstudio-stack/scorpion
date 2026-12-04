@@ -1,0 +1,32 @@
+# After every release: checks it really went out (scripts/verify-release.mjs). The GitHub release has all its files, the update files
+# name the version, the signed checksums match what R2 serves, and the website sells the version. A red run here means something is
+# missing for buyers or for automatic updates, even though the Release run itself was green.
+name: Check a release
+
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'The version to check, e.g. 0.1.88'
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      # (the tag the Release run was for, e.g. v0.1.88; the script drops the v)
+      - run: node scripts/verify-release.mjs "${{ inputs.version || github.event.workflow_run.head_branch }}"
+        env:
+          GH_TOKEN: ${{ github.token }}
