@@ -78,3 +78,33 @@ test('the faster voice: offered once the voice is installed, and only counted wh
   fs.rmSync(path.join(k, 'onnx', 'model.onnx'));
   assert.equal(fastReady(), false);
 });
+
+test('Stop answers what you had said: the recorder tells whether it heard you, and the Talk/Stop button sends it (0.1.94)', async () => {
+  const { Recorder } = await import('../src/renderer/voice.js');
+  let node = null;
+  const fakeNode = () => ({ connect() {}, frequency: {}, Q: {} });
+  globalThis.AudioContext = class { createMediaStreamSource() { return fakeNode(); } createBiquadFilter() { return fakeNode(); } createScriptProcessor() { node = fakeNode(); return node; } close() { return Promise.resolve(); } };
+  Object.defineProperty(globalThis, 'navigator', { value: { mediaDevices: { getUserMedia: async () => ({ getAudioTracks: () => [{ muted: false }], getTracks: () => [{ stop() {} }] }) } }, configurable: true });
+  const frame = (amp) => ({ inputBuffer: { getChannelData: () => new Float32Array(2048).fill(amp) } });
+  const r = new Recorder();
+  await r.start({ vad: true, voiceFocus: false, onEnd() {} });
+  for (let i = 0; i < 4; i += 1) node.onaudioprocess(frame(0.001)); // the room
+  assert.equal(r.heard, false);
+  node.onaudioprocess(frame(0.2)); // you start talking
+  assert.equal(r.heard, true);
+  assert.ok(r.stop().length > 0);
+  await r.start({ vad: true, voiceFocus: false, onEnd() {} });
+  assert.equal(r.heard, false, 'each turn starts unheard');
+  r.stop();
+
+  const fs = await import('node:fs');
+  const app = fs.readFileSync(new URL('../src/renderer/app.js', import.meta.url), 'utf8');
+  assert.match(app, /\$\('#ix-talk'\)\.onclick = \(\) => \(V\.talk \? endTalk\(\) : startTalk\(\)\)/, "the orb's and the humanoid's Stop");
+  assert.match(app, /if \(V\.talk\) \{ endTalk\(\); return; \}/, "the chat's conversation button");
+  const end = app.slice(app.indexOf('function endTalk()'), app.indexOf('function endTalk()') + 1200);
+  assert.match(end, /const said = recorder\.active && recorder\.heard;/);
+  assert.match(end, /if \(!said && !\(V\.transcribing && V\.onText\)\) \{ stopTalk\(\); return; \}/, 'nothing said: it just stops');
+  assert.match(end, /V\.onText = answer;/, 'a transcript on its way is answered, not dropped');
+  assert.match(end, /if \(said\) heard\(recorder\.stop\(\), null\);/);
+  assert.match(end, /V\.wakeTurn = true; sendMessage\(text, \{ spoken: true, orb: IX\.open \}\)/, 'the answer is spoken');
+});

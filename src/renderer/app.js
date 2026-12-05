@@ -996,6 +996,22 @@ function stopTalk() {
   orbSys?.scheduleWake(600); // back to listening for "Scorpion", if that's on
 }
 
+// The Stop button (the orb's, the humanoid's and the chat's): the conversation ends, but what you had already said is answered
+// (before 0.1.94 it was thrown away). Speech still being recorded is transcribed now, without waiting for the pause; a transcript on
+// its way is sent when it comes. With nothing said, it just stops.
+function endTalk() {
+  // The answer is spoken, as in the conversation (V.wakeTurn: one spoken reply, then it is quiet).
+  const answer = (text) => { if (text && !orbSys?.handleSpoken(text)) { V.wakeTurn = true; sendMessage(text, { spoken: true, orb: IX.open }); } };
+  const said = recorder.active && recorder.heard;
+  if (!said && !(V.transcribing && V.onText)) { stopTalk(); return; }
+  V.talk = false;
+  V.onText = answer;
+  speaker.stop();
+  if (said) heard(recorder.stop(), null);
+  renderVoiceButtons();
+  orbSys?.scheduleWake(600);
+}
+
 // ---- languages ----
 // What the voice test says, in each language.
 const SAMPLE = {
@@ -1137,7 +1153,7 @@ function wireVoice() {
     });
   };
   $('#talk').onclick = () => {
-    if (V.talk) { stopTalk(); return; }
+    if (V.talk) { endTalk(); return; }
     if (startTalk()) toast('Conversation on. Just talk; say "stop" or click the conversation button to end.');
   };
   $('#read-aloud').onclick = async () => {
@@ -1796,7 +1812,7 @@ function interactOnChatEvent(ev) {
 
 function wireInteract() {
   $('#open-interact').onclick = openInteract;
-  $('#ix-talk').onclick = () => (V.talk ? stopTalk() : startTalk());
+  $('#ix-talk').onclick = () => (V.talk ? endTalk() : startTalk());
   // The conversation text fades away after a quiet while (Settings → General → Orb → Hide it after), never while Scorpion listens, thinks or speaks.
   const captionFader = createCaptionFader({ box: $('#ix-captions'), lines: [$('#ix-you'), $('#ix-reply')], seconds: () => fadeSeconds(S.settings.orbCaptionsFade), busy: () => interactState() !== 'standby' });
   new MutationObserver(() => captionFader.touched()).observe($('#ix-captions'), { childList: true, characterData: true, subtree: true });

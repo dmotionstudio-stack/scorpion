@@ -35,6 +35,8 @@ export function endPause(speechMs, text = null) {
 // too, it hands each piece over and carries on listening (Type what I say).
 export class Recorder {
   get active() { return Boolean(this.ctx); }
+  // Whether this turn has heard you speak yet (Stop then answers what was said: app.js endTalk).
+  heard = false;
 
   // endMs: how long a pause ends your turn (a short turn, under ~3 s, gets endShortMs: quick commands and questions).
   // onPause(pcm): called once per pause (after specMs of quiet) with the speech so far, a copy; the recording goes on.
@@ -69,6 +71,7 @@ export class Recorder {
     }
     const node = this.ctx.createScriptProcessor(2048, 1, 1); // 128 ms steps: the end of speech is noticed sooner
     this.chunks = [];
+    this.heard = false;
     let heard = false;
     let quietMs = 0;
     let spokenMs = 0;
@@ -103,7 +106,7 @@ export class Recorder {
         if (this.chunks.length > (voiceFocus ? 5 : 3)) this.chunks.shift();
         voicedRun = voiced && loudNow ? voicedRun + 1 : loudNow ? Math.max(0, voicedRun - 1) : 0;
         heard = voiceFocus ? voicedRun >= 2 : loud; // two frames (a quarter of a second) of voice start a turn
-        if (heard) ownLevel = level; // how loud you are, from the start of your turn
+        if (heard) { ownLevel = level; this.heard = true; } // how loud you are, from the start of your turn
         return;
       }
       this.chunks.push(data);
@@ -119,6 +122,7 @@ export class Recorder {
         if (!keepOpen) { onEnd?.(this.stop(), meta); return; }
         const pcm = this.take();
         heard = false;
+        this.heard = false;
         ownLevel = 0;
         quietMs = 0;
         spokenMs = 0;
