@@ -779,7 +779,17 @@ async function unloadIfIdle() {
   send('model:status', { loading: false, info: await engine.engineInfo(), idle: true });
 }
 
-async function loadChat() {
+// The chat model loading now (a switch, a start-up): a message sent meanwhile waits for it, and says so (runAgentTurn), instead of
+// going to the model being replaced.
+let chatLoading = null;
+function loadChat() {
+  const promise = loadChatNow();
+  const entry = { promise };
+  chatLoading = entry;
+  promise.catch(() => {}).finally(() => { if (chatLoading === entry) chatLoading = null; });
+  return promise;
+}
+async function loadChatNow() {
   lastModelUse = Date.now();
   const s = store.getSettings();
   if (!s.chatModel) return engine.engineInfo();
@@ -1367,6 +1377,7 @@ async function runAgentTurn({ thread, text, displayText = text, approve, workspa
   try {
     // Spoken turns use the fast voice model when the chat model is slow here.
     voicePath = (spoken || orb) && !source.remote ? await voiceModelPath({ orb }) : null;
+    if (!voicePath && !source.remote && chatLoading) { status('Loading the new model… your message is answered once it is ready.'); await chatLoading.promise.catch(() => {}); }
     if (voicePath) { if (!engine.isChatReady('voice')) status('Loading the quick model…'); await loadVoiceModel(voicePath); assistant.model = engine.chatModelName('voice'); }
     else if (!source.remote && (!engine.isChatReady() || (!running.size && (await engine.engineInfo()).chatModel !== (await effectiveChatModel())))) { status('Loading the model (the first answer after starting takes a little longer)…'); await loadChat(); }
   } catch (err) {

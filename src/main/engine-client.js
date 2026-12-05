@@ -9,7 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as local from './engine.js';
 
-export { modelFit, compactHistory, lastModelText, parseTextToolCalls, explainLoadFailure } from './engine.js';
+export { modelFit, compactHistory, lastModelText, parseTextToolCalls, explainLoadFailure, isOverflow, fitPrompt, overflowMessage } from './engine.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 

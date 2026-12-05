@@ -295,6 +295,21 @@ async function setMode(mode) {
 // the file into memory (with progress), then setting up the model's working
 // memory (no progress available, so the bar sweeps instead).
 S.wait = { start: 0, timer: 0, hidden: false };
+// While a chat model loads, the chat says so above the message box (and the orb next to its model's name) until it is ready, even with
+// the "Please wait" window put away; a message sent meanwhile waits for it (main.js runAgentTurn).
+function modelLoadingText(st) {
+  if (!st?.loading) return '';
+  const pct = typeof st.progress === 'number' && st.progress < 0.999 ? ` ${Math.round(st.progress * 100)}%` : '';
+  return `Loading ${st.name || 'the model'}…${pct} You can keep typing: your message is answered once it is ready.`;
+}
+function renderModelLoading(st) {
+  const note = $('#model-loading-note');
+  const text = modelLoadingText(st);
+  note.textContent = text;
+  note.classList.toggle('hidden', !text);
+  renderInteract();
+}
+
 function renderWait(st) {
   const box = $('#wait');
   if (!st?.loading) {
@@ -1618,7 +1633,7 @@ function renderInteract() {
   $('#ix-state').textContent = d
     ? ot('downloading', { n: Math.min(100, Math.round(((d.loaded || 0) / (d.total || 1)) * 100)) })
     : state === 'standby' && V.talk ? ot('ready') : state === 'standby' && orbSys?.wakeListening ? ot('sayName') : ot(STATE_LABEL[state] || 'standby');
-  $('#ix-model').textContent = S.engine?.chatModelName ? `· ${S.engine.chatModelName}` : '';
+  $('#ix-model').textContent = S.modelStatus?.loading ? `· loading ${S.modelStatus.name || ''}${typeof S.modelStatus.progress === 'number' && S.modelStatus.progress < 0.999 ? ` ${Math.round(S.modelStatus.progress * 100)}%` : '…'}` : S.engine?.chatModelName ? `· ${S.engine.chatModelName}` : '';
   if (V.langDownload) $('#ix-state').textContent = ot('downloading', { n: Math.min(100, Math.round(((V.langDownload.loaded || 0) / (V.langDownload.total || 1)) * 100)) });
   const talk = $('#ix-talk');
   talk.setAttribute('aria-pressed', String(V.talk));
@@ -2747,6 +2762,7 @@ function wire() {
       return;
     }
     S.modelStatus = { loading: true, name: modelName(value) };
+    renderModelLoading(S.modelStatus);
     await setSetting({ chatModel: value, chatSource: 'local' });
     toast(`Switching to ${modelName(value)}…`, 2500);
   };
@@ -3028,6 +3044,7 @@ function wire() {
       if (S.lightWarned !== key) { S.lightWarned = key; toast(`Light mode: Scorpion is using ${st.lightSwap.using} (smaller and faster) and won't load ${st.lightSwap.chosen}. Set Performance to Full or Balanced to use it.`, 12000); }
     }
     renderWait(st);
+    renderModelLoading(st);
     renderTopbar();
     if (!st.loading) renderModels();
   });

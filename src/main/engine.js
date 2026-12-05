@@ -472,6 +472,40 @@ export function compactHistory(history, { hard = false } = {}) {
   return out;
 }
 
+// "The default context shift strategy did not return a history that fits the context size": node-llama-cpp drops older messages to
+// make room, and throws when even the instructions, the tools and the new message alone don't fit. runTurnUnlocked then retries
+// with the earlier messages cut short, then without them and with the message itself shortened to what fits; when even the
+// instructions and tools don't fit, it says what to change instead of that error.
+export const isOverflow = (err) => /context shift|context size|too long/i.test(err?.message || '');
+
+// The message shortened to `budget` tokens (count(text) gives a text's tokens): its start and its end are kept (the question is
+// usually at one of them), the middle is left out and says so. null when not even a short message fits.
+export function fitPrompt(text, budget, count) {
+  const s = String(text ?? '');
+  if (budget < 64) return null;
+  if (count(s) <= budget) return s;
+  let chars = Math.floor(s.length * (budget / Math.max(1, count(s)))) - 80;
+  for (let i = 0; i < 8 && chars > 0; i += 1) {
+    const head = Math.floor(chars * 0.4);
+    const out = `${s.slice(0, head)}\n…[part of this message was left out: it does not fit in the model's working memory]…\n${s.slice(s.length - (chars - head))}`;
+    if (count(out) <= budget) return out;
+    chars = Math.floor(chars * 0.8);
+  }
+  return null;
+}
+
+export function overflowMessage({ contextSize, fixedTokens }) {
+  return fixedTokens >= contextSize * 0.8
+    ? `The model's working memory (${contextSize} tokens) is too small for Scorpion's instructions and tools (about ${fixedTokens} tokens). In Settings → Models, raise Context size or set Chats at once to 1, or choose a smaller model so more memory is left for it.`
+    : `This message doesn't fit in the model's working memory (${contextSize} tokens), even with the earlier conversation left out. Send a shorter message, or raise Context size in Settings → Models.`;
+}
+
+// About how many tokens the instructions and the tool descriptions take.
+function fixedTokens(chat, systemPrompt, functions) {
+  const tools = functions ? JSON.stringify(Object.entries(functions).map(([name, f]) => [name, f.description, f.params])) : '';
+  try { return chat.model.tokenize(`${systemPrompt}\n${tools}`).length; } catch { return Math.ceil((systemPrompt.length + tools.length) / 3.5); }
+}
+
 const MAX_SEGMENTS = 8;
 const MAX_TEXT_TOOL_RESCUES = 6;
 
@@ -552,22 +586,38 @@ async function runTurnUnlocked({ threadId, history, systemPrompt, text, function
         },
       }]));
       let overflowed = false;
+      let said = false; // this segment's reply has begun (calls or words)
+      const before = session.getChatHistory();
       try {
-        await session.prompt(prompt, promptOptions({ functions: watched, temperature, signal: segmentStop.signal, onText, onThought, maxTokens, effort }));
+        await session.prompt(prompt, promptOptions({ functions: watched, temperature, signal: segmentStop.signal, onText: (d) => { said = true; onText?.(d); }, onThought, maxTokens, effort }));
       } catch (err) {
-        // A reply outgrew the context before any tool call let us pause.
-        // Compact hard and continue (at most twice); files already written stay
-        // on disk and the plan status is carried into the continuation.
-        if (!functions || recoveries >= 2 || !/context shift|context size|too long/i.test(err?.message || '')) throw err;
+        // The context overflowed (isOverflow): recovered below, at most 3 times.
+        if (!isOverflow(err) || signal?.aborted) throw err;
+        if (recoveries >= 3) { const e = new Error(overflowMessage({ contextSize: chat.context.contextSize, fixedTokens: fixedTokens(chat, systemPrompt, functions) })); e.cause = err; throw e; }
         recoveries++;
         overflowed = true;
       } finally {
         signal?.removeEventListener('abort', relay);
       }
       if (overflowed) {
-        session.setChatHistory(compactHistory(session.getChatHistory(), { hard: true }));
-        onText?.('\n\n');
-        prompt = (await continuation?.()) || 'Continue where you left off with the next unfinished step.';
+        if (said || calls) {
+          // A reply outgrew the context before any tool call let us pause. Compact hard and continue; files already written stay on
+          // disk and the plan status is carried into the continuation.
+          session.setChatHistory(compactHistory(session.getChatHistory(), { hard: true }));
+          onText?.('\n\n');
+          prompt = (await continuation?.()) || 'Continue where you left off with the next unfinished step.';
+          continue;
+        }
+        // Nothing was answered yet: the same message again, first with the earlier conversation cut short, then without it and with
+        // the message shortened to what is left (a reply still needs room).
+        if (recoveries === 1) { session.setChatHistory(compactHistory(before, { hard: true })); continue; }
+        const size = chat.context.contextSize;
+        const fixed = fixedTokens(chat, systemPrompt, functions);
+        const count = (s) => { try { return chat.model.tokenize(s).length; } catch { return Math.ceil(s.length / 3.5); } };
+        const fitted = fitPrompt(prompt, size - fixed - Math.min(maxTokens || 1024, Math.floor(size / 4)) - 256, count);
+        if (!fitted) { const e = new Error(overflowMessage({ contextSize: size, fixedTokens: fixed })); throw e; }
+        session.setChatHistory([{ type: 'system', text: systemPrompt }]);
+        prompt = fitted;
         continue;
       }
       if (signal?.aborted) break;
