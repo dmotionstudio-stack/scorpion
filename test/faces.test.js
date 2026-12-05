@@ -68,7 +68,10 @@ test('face lock: PIN rules, hashing and the locked state', () => {
   assert.throws(() => lock.setEnabled(true), /PIN first/);
   assert.throws(() => lock.setPin('12'), /4 to 8 digits/);
   lock.setPin('4821');
-  assert.ok(!fs.readFileSync(path.join(dir, 'lock.json'), 'utf8').includes('4821'));
+  // Only a salt and a hash are kept, never the PIN. (Not "the file doesn't contain 4821": the 96 random hex digits sometimes do.)
+  const saved = JSON.parse(fs.readFileSync(path.join(dir, 'lock.json'), 'utf8'));
+  assert.match(saved.pin, /^[0-9a-f]{32}:[0-9a-f]{64}$/);
+  assert.ok(!Object.values(saved).includes('4821') && !saved.pin.split(':').includes('4821'));
   assert.equal(lock.checkPin('4821'), true);
   assert.equal(lock.checkPin('0000'), false);
   lock.setEnabled(true);
