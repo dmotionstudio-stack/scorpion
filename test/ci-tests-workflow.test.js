@@ -42,3 +42,11 @@ test('on Linux the CUDA add-on of onnxruntime-node is skipped, as in the Linux b
   const ci = linux.jobs['linux-app'].steps.find((s) => s.run === 'npm ci');
   assert.equal(ci.env.ONNXRUNTIME_NODE_INSTALL_CUDA, 'skip');
 });
+
+test("the website's deploy tries 3 times, as Cloudflare's API sometimes answers 504 for a moment (0.1.92)", () => {
+  const site = yaml.load(fs.readFileSync(path.join(root, '.github/workflows/website.yml'), 'utf8'));
+  const deploy = site.jobs.deploy.steps.find((s) => s.name === 'Deploy');
+  assert.match(deploy.run, /for try in 1 2 3; do/);
+  assert.match(deploy.run, /npx --yes wrangler@4 deploy 2>&1 \| tee deploy\.log; then exit 0; fi/);
+  assert.match(deploy.run, /echo "::error title=Deploy failed::\$\{msg\}"\n\s*exit 1/);
+});

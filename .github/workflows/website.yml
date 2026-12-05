@@ -34,11 +34,15 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         shell: bash
-        # A failed deploy says why in the run's annotations (Wrangler's own words: it never prints a secret).
+        # Up to 3 tries, a minute apart: Cloudflare's API sometimes answers 504 for a moment (0.1.92's deploy failed so, and the site
+        # kept selling the previous version). A deploy that still fails says why in the run's annotations (Wrangler's own words: it
+        # never prints a secret).
         run: |
           set -o pipefail
-          if ! npx --yes wrangler@4 deploy 2>&1 | tee deploy.log; then
-            msg=$(tail -14 deploy.log | tr -cd '[:print:]\n' | tr '\n' '|')
-            echo "::error title=Deploy failed::${msg}"
-            exit 1
-          fi
+          for try in 1 2 3; do
+            if npx --yes wrangler@4 deploy 2>&1 | tee deploy.log; then exit 0; fi
+            [ "$try" -lt 3 ] && { echo "Deploy try $try failed; trying again in a minute."; sleep 60; }
+          done
+          msg=$(tail -14 deploy.log | tr -cd '[:print:]\n' | tr '\n' '|')
+          echo "::error title=Deploy failed::${msg}"
+          exit 1
