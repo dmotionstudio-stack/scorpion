@@ -116,7 +116,10 @@ test('the Windows store: a group, a search, installing and removing pass the id 
   assert.deepEqual(install.slice(0, 4), ['winget', 'install', '--id', 'VideoLAN.VLC']);
   assert.ok(install.includes('-e') && install.includes('--silent') && install.includes('--accept-package-agreements'));
   await w.remove('VideoLAN.VLC');
-  assert.ok(calls.some((c) => c[1] === 'uninstall' && c.includes('VideoLAN.VLC') && c.includes('--silent')));
+  const uninstall = calls.find((c) => c[1] === 'uninstall');
+  assert.ok(uninstall.includes('VideoLAN.VLC') && uninstall.includes('--disable-interactivity'));
+  // Found on Windows: a silent uninstall can't ask for administrator rights (error 1730), so VLC could not be removed.
+  assert.ok(!uninstall.includes('--silent'), 'the uninstaller may ask Windows for administrator rights');
   assert.equal((await w.updates()).length, 2);
   await assert.rejects(w.install('x; rm -rf /'), /Which app/);
   await assert.rejects(w.install(''), /Which app/);
@@ -202,4 +205,16 @@ test('the main process hands the store calls to the right package manager on eac
   assert.match(ui, /A\.tabs = r\.tabs/);
   assert.match(read('src/renderer/home-ui.js'), /key: 'store', name: 'Store'/);
   assert.ok(!/navigator\.userAgent\.includes\('Linux'\) \? \[\{ key: 'store'/.test(read('src/renderer/home-ui.js')), 'the Store tile is on every system');
+});
+
+// Found on Windows: Open right after Install did nothing, because the list of installed apps is kept for 5 minutes. And the Apps
+// screen told Windows users to "choose Search Flathub".
+test("Open finds an app installed a moment ago, and the hint names this computer's store", () => {
+  for (const f of ['src/main/windows-control.js', 'src/main/mac-control.js']) {
+    const src = read(f);
+    assert.match(src, /if \(!best\) \(\{ best, others \} = matchByName\(name, await listApps\(\{ fresh: true \}\)\)\);/, f);
+  }
+  const ui = read('src/renderer/desktop-ui.js');
+  assert.ok(!ui.includes('choose Search Flathub.'), 'not Flathub on Windows or Mac');
+  assert.match(ui, /choose Search \$\{A\.storeName\}\./);
 });

@@ -121,8 +121,9 @@ export function matchByName(query, items, nameOf = (x) => x.name) {
 }
 
 export async function openApp(name) {
-  const apps = await listApps();
-  const { best, others } = matchByName(name, apps);
+  let { best, others } = matchByName(name, await listApps());
+  // Not in the list kept for 5 minutes: it may have just been installed (the Store's Open button right after Install), so look again.
+  if (!best) ({ best, others } = matchByName(name, await listApps({ fresh: true })));
   if (!best) throw new Error(`No installed app matches "${name}". Use list_apps to see what is installed.`);
   await launchApp(best, { viaExplorer: !shellActive });
   return { opened: best.name, others: others.map((a) => a.name) };

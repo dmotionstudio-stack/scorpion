@@ -149,7 +149,10 @@ export function createWinget({ run = capture } = {}) {
       return parseWingetTable(r.out).map((x) => ({ ...wingetApp(x, new Set([x.id])), version: x.extra || x.version }));
     },
     install: async (id) => act(['install', '--id', need(id), '-e', '--source', 'winget', '--silent', '--accept-package-agreements', ...WINGET_ARGS], `Installed ${id}.`, `winget could not install ${id}.`),
-    remove: async (id) => act(['uninstall', '--id', need(id), '-e', '--silent', '--disable-interactivity'], `Removed ${id}.`, `winget could not remove ${id}.`),
+    // Not --silent: winget hands an uninstall straight to the app's own uninstaller, and a silent Windows Installer one cannot ask for
+    // administrator rights ("Elevation prompt disabled for silent installs", error 1730), so an app installed for all users (VLC) could
+    // never be removed. The default mode asks nothing but shows its progress, and Windows can ask for the rights it needs.
+    remove: async (id) => act(['uninstall', '--id', need(id), '-e', '--disable-interactivity'], `Removed ${id}.`, `winget could not remove ${id}.`),
     update: async (id) => act(id ? ['upgrade', '--id', need(id), '-e', '--silent', '--accept-package-agreements', ...WINGET_ARGS] : ['upgrade', '--all', '--silent', '--accept-package-agreements', ...WINGET_ARGS],
       id ? `Updated ${id}.` : 'Updated your apps.', 'winget could not update.'),
   };

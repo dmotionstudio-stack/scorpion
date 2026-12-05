@@ -46,16 +46,22 @@ what broke.
 - [ ] Settings → Look → Interface size, Automatic, on a 1080p screen: the window is at 150%.
 
 **Windows** (the installed app)
-- [ ] Home → Store: install VLC, open it, update something from Updates, remove VLC.
+- [x] Home → Store: install VLC, open it, update something from Updates, remove VLC. *Tried on 5 December 2026 with 0.1.89
+  (Updates was looked at, not used: 12 apps listed). Install worked once Windows' administrator prompt was answered. Broke:
+  Open did nothing for 5 minutes after the install (the app list was kept; fixed: it looks again); Remove failed with
+  error 1730 (a silent uninstall can't ask for administrator rights; fixed: no --silent); the hint said "Search Flathub"
+  (fixed). Still open: Windows' administrator prompt starts minimized on the taskbar, so the Store seems stuck; Installed
+  lists every app winget sees (Edge, .NET runtimes…) with a Remove button; its note speaks of Scorpion OS; no message
+  was seen when Open failed.*
 
 **Mac** (the installed app)
 - [ ] Without Homebrew: the Store says so; *Set it up…* opens Terminal with Homebrew's installer.
 - [ ] With Homebrew: install VLC from the Store, open it, remove it.
 
 **Voice** (any system, with the small talking model installed)
-- [ ] "Hi, how are you?" is answered at once, with no long silence first.
-- [ ] After a finished question, Scorpion answers within about a second; with a fan on, it still stops listening.
-- [ ] A long sentence with pauses ("I want to go to the store and… buy milk") is not cut off.
+- [x] "Hi, how are you?" is answered at once, with no long silence first. *Passed on Windows on 5 December 2026 (0.1.89, LFM3 1.7B).*
+- [x] After a finished question, Scorpion answers within about a second; with a fan on, it still stops listening. *Passed on Windows on 5 December 2026 (0.1.89, LFM3 1.7B).*
+- [x] A long sentence with pauses ("I want to go to the store and… buy milk") is not cut off. *Passed on Windows on 5 December 2026 (0.1.89, LFM3 1.7B).*
 
 ## Writing a new check
 

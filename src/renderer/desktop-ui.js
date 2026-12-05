@@ -341,7 +341,7 @@ export function initDesktop({ api, $, esc, toast, errText, setView, S }) {
         $('#apps-search').placeholder = 'Search your apps, or apps to get (Spotify, GIMP, VLC…)';
         $('.apps-hint').textContent = A.live
           ? 'Click to open. To add apps, install Scorpion OS first (the Install button on the right): apps added now would be gone at the next restart.'
-          : 'Click to open. Right-click to pin to the taskbar. To add an app, search for it and choose Search Flathub.';
+          : `Click to open. Right-click to pin to the taskbar. To add an app, search for it and choose Search ${A.storeName}.`;
         renderTabs();
         if (A.wantTab) { const t = A.wantTab; A.wantTab = null; openTab(t); }
       }).catch(() => {});
