@@ -76,9 +76,14 @@ const base = (p) => String(p || '').split(/[\\/]/).pop();
 const modelName = (p) => S.models.find((m) => m.path === p)?.name || base(p).replace(/\.gguf$/i, '').replace(/^hf_[^_]+_/, '');
 const gb = (bytes) => (bytes / 1024 ** 3 >= 1 ? `${(bytes / 1024 ** 3).toFixed(1)} GB` : `${Math.round(bytes / 1024 ** 2)} MB`);
 
+// toast(text), toast(text, ms), or toast(text, 'error'): an error stays up longer and is marked as one. (Before, 'error' was taken as
+// the number of milliseconds, which is none, so every error notice vanished the moment it appeared.)
 function toast(text, ms = 4000) {
   const t = $('#toast');
+  const error = ms === 'error';
+  if (typeof ms !== 'number' || !(ms > 0)) ms = error ? 8000 : 4000;
   t.textContent = text;
+  t.classList.toggle('toast-error', error);
   t.classList.remove('hidden');
   clearTimeout(toast.timer);
   toast.timer = setTimeout(() => t.classList.add('hidden'), ms);

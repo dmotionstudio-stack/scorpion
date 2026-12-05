@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { parseWingetTable, parseWingetShow, parseBrewSearch, parseBrewInfo, parseBrewOutdated, createWinget, createBrew, storeAction, lastError, WIN_SHELVES, MAC_SHELVES, findBrew } from '../src/main/app-store.js';
+import { parseWingetTable, parseWingetShow, parseBrewSearch, parseBrewInfo, parseBrewOutdated, createWinget, createBrew, storeAction, lastError, WIN_SHELVES, MAC_SHELVES, findBrew, isWindowsPart } from '../src/main/app-store.js';
 
 const root = path.resolve(import.meta.dirname, '..');
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8').split(String.fromCharCode(13, 10)).join(String.fromCharCode(10));
@@ -217,4 +217,35 @@ test("Open finds an app installed a moment ago, and the hint names this computer
   const ui = read('src/renderer/desktop-ui.js');
   assert.ok(!ui.includes('choose Search Flathub.'), 'not Flathub on Windows or Mac');
   assert.match(ui, /choose Search \$\{A\.storeName\}\./);
+});
+
+// Found on Windows (5 December 2026): Installed offered Remove for Edge and the runtimes other apps need.
+test("parts of Windows are listed but can't be removed, on the Installed tab or by asking", async () => {
+  for (const id of ['Microsoft.Edge', 'Microsoft.AppInstaller', 'Microsoft.VCRedist.2015+.x64', 'Microsoft.VCLibs.Desktop.14', 'Microsoft.UI.Xaml.2.8', 'Microsoft.WindowsAppRuntime.1.8', 'Microsoft.DotNet.Native.Runtime']) assert.equal(isWindowsPart(id), true, id);
+  for (const id of ['VideoLAN.VLC', 'Microsoft.WindowsTerminal', 'Microsoft.Outlook', 'Microsoft.EdgeDev.Tools', '']) assert.equal(isWindowsPart(id), false, id);
+  const calls = [];
+  const w = createWinget({ run: async (cmd, args) => { calls.push([cmd, ...args]); return { code: 0, out: args[0] === 'list' ? LIST : '' }; } });
+  await assert.rejects(w.remove('Microsoft.Edge'), /part of Windows/);
+  assert.ok(!calls.some((c) => c[1] === 'uninstall'), 'winget was not asked');
+  const ui = read('src/renderer/desktop-ui.js');
+  assert.match(ui, /a\.removable === false \? '<span class="muted small">Part of Windows<\/span>'/);
+  assert.match(read('src/main/app-store.js'), /removable: !isWindowsPart\(r\.id\)/);
+});
+
+test("the Installed note fits this computer's store, and Windows users are told where its permission prompt is", () => {
+  const ui = read('src/renderer/desktop-ui.js');
+  assert.match(ui, /if \(A\.storeName === 'winget'\) return "Apps winget knows on this computer/);
+  assert.match(ui, /head\.innerHTML = `<p class="muted small">\$\{installedNote\(\)\}<\/p>`/);
+  assert.match(ui, /a shield on the taskbar\), click it and choose Yes\./);
+  for (const what of ['toast(`Installing ${app.name}', 'toast(`Removing ${app?.name']) {
+    const line = ui.split('\n').find((l) => l.includes(what));
+    assert.ok(line?.includes('askHint()'), what);
+  }
+});
+
+// Found on Windows: when Open failed, no message showed. toast(text, 'error') took 'error' as the number of milliseconds.
+test("an error notice stays up (toast(text, 'error') is not a zero-millisecond notice)", () => {
+  const app = read('src/renderer/app.js');
+  assert.match(app, /const error = ms === 'error';\n {2}if \(typeof ms !== 'number' \|\| !\(ms > 0\)\) ms = error \? 8000 : 4000;/);
+  assert.match(read('src/renderer/styles.css'), /\.toast\.toast-error \{/);
 });

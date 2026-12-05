@@ -50,9 +50,9 @@ what broke.
   (Updates was looked at, not used: 12 apps listed). Install worked once Windows' administrator prompt was answered. Broke:
   Open did nothing for 5 minutes after the install (the app list was kept; fixed: it looks again); Remove failed with
   error 1730 (a silent uninstall can't ask for administrator rights; fixed: no --silent); the hint said "Search Flathub"
-  (fixed). Still open: Windows' administrator prompt starts minimized on the taskbar, so the Store seems stuck; Installed
-  lists every app winget sees (Edge, .NET runtimes…) with a Remove button; its note speaks of Scorpion OS; no message
-  was seen when Open failed.*
+  (fixed). Fixed after: Windows' administrator prompt starts minimized on the taskbar (Windows' rule; the Store now says
+  where to find it); Installed offered Remove for Edge and the runtimes (now "Part of Windows", and refused); its note
+  spoke of Scorpion OS; error notices vanished at once (toast(text, 'error') was taken as 0 ms).*
 
 **Mac** (the installed app)
 - [ ] Without Homebrew: the Store says so; *Set it up…* opens Terminal with Homebrew's installer.

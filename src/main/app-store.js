@@ -97,7 +97,11 @@ export function parseWingetShow(text, id) {
     homepage: /^https:\/\//.test(home) ? home : '',
   };
 }
-const wingetApp = (r, installed = new Set()) => ({ source: 'winget', id: r.id, name: r.name, description: '', version: r.version, icon: '', installed: installed.has(r.id) });
+// Parts of Windows that winget also lists: Edge, the App Installer (winget itself) and the runtimes other apps need. The Installed tab
+// shows them, but without Remove: removing one breaks Windows or the apps that use it.
+const WINDOWS_PARTS = /^Microsoft.(AppInstaller|DesktopAppInstaller|Edge|EdgeWebView2Runtime|DotNet..+|UI.Xaml..+|VCLibs..+|VCRedist..+|WindowsAppRuntime..+|DirectX)$/i;
+export const isWindowsPart = (id) => WINDOWS_PARTS.test(String(id || ''));
+const wingetApp = (r, installed = new Set()) => ({ source: 'winget', id: r.id, name: r.name, description: '', version: r.version, icon: '', installed: installed.has(r.id), removable: !isWindowsPart(r.id) });
 const WINGET_ARGS = ['--accept-source-agreements', '--disable-interactivity'];
 
 export function createWinget({ run = capture } = {}) {
@@ -138,7 +142,7 @@ export function createWinget({ run = capture } = {}) {
       const r = await run('winget', ['show', '--id', need(id), '-e', '--source', 'winget', ...WINGET_ARGS], { timeout: 60000 });
       const d = parseWingetShow(r.out, id);
       const def = WIN_SHELVES.flatMap((s) => s[2]).find((x) => x[0] === d.id);
-      return { ...d, summary: def?.[2] || '', installed: (await idsOf()).has(d.id) };
+      return { ...d, summary: def?.[2] || '', installed: (await idsOf()).has(d.id), removable: !isWindowsPart(d.id) };
     },
     async installed() {
       const r = await run('winget', ['list', '--source', 'winget', ...WINGET_ARGS], { timeout: 90000 });
@@ -152,7 +156,7 @@ export function createWinget({ run = capture } = {}) {
     // Not --silent: winget hands an uninstall straight to the app's own uninstaller, and a silent Windows Installer one cannot ask for
     // administrator rights ("Elevation prompt disabled for silent installs", error 1730), so an app installed for all users (VLC) could
     // never be removed. The default mode asks nothing but shows its progress, and Windows can ask for the rights it needs.
-    remove: async (id) => act(['uninstall', '--id', need(id), '-e', '--disable-interactivity'], `Removed ${id}.`, `winget could not remove ${id}.`),
+    remove: async (id) => { if (isWindowsPart(id)) throw new Error(`${id} is part of Windows: it can't be removed here.`); return act(['uninstall', '--id', need(id), '-e', '--disable-interactivity'], `Removed ${id}.`, `winget could not remove ${id}.`); },
     update: async (id) => act(id ? ['upgrade', '--id', need(id), '-e', '--silent', '--accept-package-agreements', ...WINGET_ARGS] : ['upgrade', '--all', '--silent', '--accept-package-agreements', ...WINGET_ARGS],
       id ? `Updated ${id}.` : 'Updated your apps.', 'winget could not update.'),
   };

@@ -84,7 +84,7 @@ export function initDesktop({ api, $, esc, toast, errText, setView, S }) {
       head.innerHTML = `<input class="text-input apps-search" id="store-q" placeholder="Search ${esc(A.storeName)} (Spotify, VLC, Discord…)" aria-label="Search the store" autocomplete="off" value="${esc(A.storeQ || '')}">`
         + `<div class="store-chips" role="group" aria-label="Groups of apps">${(A.shelves || []).map((s) => `<button type="button" class="chip${!A.storeQ && A.shelf === s.id ? ' on' : ''}" data-shelf="${esc(s.id)}">${esc(s.name)}</button>`).join('')}</div>`;
     } else if (A.tab === 'installed') {
-      head.innerHTML = '<p class="muted small">Apps you added from the store. Apps that came with Scorpion OS are under My apps.</p>';
+      head.innerHTML = `<p class="muted small">${installedNote()}</p>`;
     } else {
       head.innerHTML = `<div class="store-bar"><span class="muted small">${A.paneLoading ? `Checking ${esc(A.storeName)}…` : A.updatesApps ? (A.updatesApps.length ? `${A.updatesApps.length} app${A.updatesApps.length === 1 ? '' : 's'} can be updated` : 'Your apps are up to date.') : ''}</span><span class="spacer"></span>`
         + `<button type="button" class="btn small" id="store-recheck"${A.paneLoading ? ' disabled' : ''}>Check again</button>`
@@ -115,14 +115,25 @@ export function initDesktop({ api, $, esc, toast, errText, setView, S }) {
         + (!A.storeQ && A.shelfMore ? '<button type="button" class="btn small store-more" id="store-more">Show more</button>' : '');
     } else if (A.tab === 'installed') {
       const apps = A.installedApps || [];
-      list.innerHTML = apps.length ? apps.map((a) => storeRow(a, `<button type="button" class="btn small" data-open="${esc(a.id)}">Open</button>`
-        + `<button type="button" class="btn small danger" data-rm="${esc(a.id)}">${A.sure === a.id ? 'Click again to remove' : 'Remove'}</button>`)).join('')
+      list.innerHTML = apps.length ? apps.map((a) => storeRow(a, `<button type="button" class="btn small" data-open="${esc(a.id)}">Open</button>${removeBtn(a)}`)).join('')
         : '<p class="muted small">You have not added any apps yet. Open the Store tab to find some.</p>';
     } else {
       const apps = A.updatesApps || [];
       list.innerHTML = apps.map((a) => storeRow(a, A.installing.has(a.id) ? '<button type="button" class="btn small" disabled>Updating…</button>' : `<button type="button" class="btn small primary" data-up="${esc(a.id)}">Update</button>`)).join('');
     }
   }
+  // Windows asks for administrator rights for many installs and removals, and as winget works in the background its prompt starts
+  // minimized: a shield on the taskbar. Said while it works, or the Store just seems stuck.
+  const askHint = () => (A.storeName === 'winget' ? ' If Windows asks for permission (a shield on the taskbar), click it and choose Yes.' : '');
+  // The Installed tab's note, for the store this computer has.
+  function installedNote() {
+    if (A.storeName === 'winget') return "Apps winget knows on this computer, including ones you installed yourself. Parts of Windows (Edge, its runtimes) are listed but can't be removed here.";
+    if (A.storeName === 'Homebrew') return 'Apps added with Homebrew. Apps you installed another way are under My apps.';
+    return 'Apps you added from the store. Apps that came with Scorpion OS are under My apps.';
+  }
+  // Remove, unless the app is a part of Windows (app-store.js: isWindowsPart).
+  const removeBtn = (a) => (a.removable === false ? '<span class="muted small">Part of Windows</span>'
+    : `<button type="button" class="btn small danger" data-rm="${esc(a.id)}">${A.sure === a.id ? 'Click again to remove' : 'Remove'}</button>`);
   async function loadShelf(shelf, page = 1) {
     A.paneLoading = page === 1; A.paneError = ''; renderPaneList();
     try {
@@ -186,7 +197,7 @@ export function initDesktop({ api, $, esc, toast, errText, setView, S }) {
     if (d.loading) return '<p class="muted small">Loading…</p>';
     if (d.error) return `<p class="muted small">${esc(d.error)}</p>`;
     const a = d.app;
-    const btn = a.installed ? `<button type="button" class="btn small" data-open="${esc(a.id)}">Open</button><button type="button" class="btn small danger" data-rm="${esc(a.id)}">${A.sure === a.id ? 'Click again to remove' : 'Remove'}</button>`
+    const btn = a.installed ? `<button type="button" class="btn small" data-open="${esc(a.id)}">Open</button>${removeBtn(a)}`
       : A.installing.has(a.id) ? '<button type="button" class="btn small" disabled>Installing…</button>' : `<button type="button" class="btn small primary" data-get="${esc(a.id)}">Install</button>`;
     const meta = [a.developer && `By ${a.developer}`, a.license && `Licence: ${a.license}`, a.version && `Version ${a.version}`, a.categories.length && a.categories.join(', ')].filter(Boolean).map(esc).join(' · ');
     return `<div class="store-detail"><div class="store-detail-head">${storeIcon(a)}<div class="store-text"><b class="store-detail-name">${esc(a.name)}</b><span class="muted small">${esc(a.summary)}</span></div><div class="store-actions">${btn}</div></div>`
@@ -213,7 +224,7 @@ export function initDesktop({ api, $, esc, toast, errText, setView, S }) {
   }
   async function installFromStore(app) {
     A.installing.add(app.id); renderPaneList(); renderStore();
-    toast(`Installing ${app.name}… (this can take a few minutes)`, 8000);
+    toast(`Installing ${app.name}… (this can take a few minutes).${askHint()}`, 20000);
     try {
       await api.sysApps({ action: 'install', id: app.id });
       app.installed = true;
@@ -265,7 +276,7 @@ export function initDesktop({ api, $, esc, toast, errText, setView, S }) {
         if (A.sure !== d.rm) { A.sure = d.rm; renderPaneList(); return; }
         A.sure = null;
         const app = byId(d.rm);
-        toast(`Removing ${app?.name || d.rm}…`);
+        toast(`Removing ${app?.name || d.rm}…${askHint()}`, 20000);
         await api.sysApps({ action: 'remove', id: d.rm });
         A.installedApps = (A.installedApps || []).filter((a) => a.id !== d.rm);
         for (const l of [A.shelfApps, A.storeFound]) for (const x of l || []) if (x.id === d.rm) x.installed = false;
@@ -277,7 +288,7 @@ export function initDesktop({ api, $, esc, toast, errText, setView, S }) {
       if (d.up) {
         const all = d.up === '*';
         A.installing.add(d.up); renderPaneHead(); renderPaneList();
-        toast(all ? 'Updating your apps… (this can take a few minutes)' : `Updating ${byId(d.up)?.name || d.up}…`, 8000);
+        toast(`${all ? 'Updating your apps… (this can take a few minutes).' : `Updating ${byId(d.up)?.name || d.up}…`}${askHint()}`, 20000);
         try {
           await api.sysApps({ action: 'update', id: all ? undefined : d.up });
           A.updatesApps = all ? [] : (A.updatesApps || []).filter((a) => a.id !== d.up);
