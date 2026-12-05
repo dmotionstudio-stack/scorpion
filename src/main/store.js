@@ -103,6 +103,7 @@ const DEFAULT_SETTINGS = {
   orbThinking: 'off', // how long the orb thinks before it answers: 'off' (fastest), 'low' or 'medium'
   orbThread: null, // the orb's own conversation (a hidden chat): voice and typing in the orb never mix with the chats
   orbTiles: 'auto', // how the tiles are laid out: 'auto', 'columns', 'rows' or 'grid' (shared/tiles.js)
+  showControl: true, // a glowing edge, a label and click ripples on screen whenever the PC is controlled (control-overlay.js)
   orbVoiceOnly: true, // the orb is a voice chat: say "Scorpion" and ask, the answer is spoken; no typing, shortcuts, apps or camera on its screen (needs the voice installed)
   wakeWord: false, // saying "Scorpion" starts listening while the orb is open
   settingsVersion: 0, // which of the steps below these settings have been through

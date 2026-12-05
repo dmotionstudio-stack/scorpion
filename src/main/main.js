@@ -63,6 +63,7 @@ import { createMusic, scanFolder } from './music.js';
 import { TelegramBot, pairingCode } from './telegram.js';
 import { createRemoteControl, APPROVE_MS } from './remote-control.js';
 import { windowsInput, macInput } from './remote-input.js';
+import { createControlOverlay } from './control-overlay.js';
 import * as macControl from './mac-control.js';
 import { TOOLS, fileSystemRoots } from './tools.js';
 import { applyEvent } from '../shared/events.js';
@@ -997,10 +998,15 @@ function rcShowBanner(session) {
 }
 ipcMain.on('rc:banner-stop', (e) => { if (rcBanner && !rcBanner.isDestroyed() && e.sender === rcBanner.webContents) rc?.endSession("ended with the banner's Stop button"); });
 
+// The screen shows when the PC is being controlled (control-overlay.js): Scorpion's PC tools, remote control and the hands' clicks.
+let controlOverlayAt = null;
+const controlOverlay = () => (controlOverlayAt ??= createControlOverlay({ BrowserWindow, screen, enabled: () => store.getSettings().showControl !== false }));
+
 function getRc() {
   if (rc) return rc;
   if (!rcAvailable) throw new Error('Remote control works on Windows and Mac.');
-  const input = process.platform === 'win32' ? windowsInput({ call: (...a) => winHelper.call(...a), toScreen: rcToScreen }) : macInput({ run: (args) => macControl.run('osascript', args), toScreen: rcToScreen });
+  const raw = process.platform === 'win32' ? windowsInput({ call: (...a) => winHelper.call(...a), toScreen: rcToScreen }) : macInput({ run: (args) => macControl.run('osascript', args), toScreen: rcToScreen });
+  const input = { handle: (c) => { controlOverlay().input(c, { who: 'Remote control', nx: c.x, ny: c.y }); return raw.handle(c); } };
   rc = createRemoteControl({
     dataDir: app.getPath('userData'),
     config: { get: rcSettings, set: (patch) => send('settings:changed', store.updateSettings({ remoteControl: { ...rcSettings(), ...patch } })) },
@@ -1394,6 +1400,7 @@ async function runAgentTurn({ thread, text, displayText = text, approve, workspa
   cancelIdleSummary(); // a reply never waits for a summary of an idle chat
   running.set(threadId, controller);
   const emit = (ev) => {
+    if (ev.type === 'tool') controlOverlay().tool(ev.name, ev.args); // what Scorpion does on the PC shows on the screen
     applyEvent(assistant.blocks, ev);
     send('chat:event', { threadId, ...ev });
     // Keep the saved chat close to what is on screen, so a crash or a quit does not lose a long answer.
@@ -2461,6 +2468,10 @@ function registerIpc() {
   h('hand:mouse', (cmd) => {
     if (process.platform !== 'win32') return false;
     const p = screen.dipToScreenRect(null, screen.getPrimaryDisplay().bounds);
+    // Your hand moves the pointer you see: only its clicks, drags and scrolls are shown (where it maps on the screen, as orb-frame's toPanel).
+    const at = cmd?.at || cmd?.move;
+    const f = (v) => Math.min(1, Math.max(0, (v - 0.5) * 1.7 + 0.5));
+    if (cmd) controlOverlay().input(cmd, { who: 'Your hand', moves: false, ...(at ? { nx: f(at.x), ny: f(at.y) } : {}) });
     return appFrame.mouse(cmd, { area: { x: p.x, y: p.y, w: p.width, h: p.height } });
   });
   // The orb's app panel: where it is (or null), a place covering the orb, an app to show, or a strip button.

@@ -3,6 +3,7 @@
 //   write — changes files; needs approval unless auto-approve is on
 //   exec  — runs a shell command; needs approval unless auto-approve is on
 // All file paths are resolved inside the workspace folder and escapes are refused.
+import { dateTime, convertUnits } from './quick-answers.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -801,6 +802,23 @@ export const TOOLS = {
       if (!Number.isFinite(v)) return `${expression} = ${v} (not a finite number)`;
       return `${expression} = ${+v.toPrecision(15)}`;
     },
+  },
+
+  // Exact answers worked out at once (quick-answers.js): faster and surer than the model's own guess.
+  date_time: {
+    access: 'read',
+    noWorkspace: true,
+    description: 'The exact time and date now, here or in any city or time zone (place: "Paris", "Asia/Tokyo"); the days between two dates (from, to); a date plus or minus days (date, add_days); or the weekday of a date (date). Dates as YYYY-MM-DD, today, tomorrow or yesterday. Use it instead of guessing any time or date.',
+    params: { type: 'object', properties: { place: { type: 'string' }, date: { type: 'string' }, from: { type: 'string' }, to: { type: 'string' }, add_days: { type: 'number' } } },
+    run: (args) => dateTime(args),
+  },
+
+  convert_units: {
+    access: 'read',
+    noWorkspace: true,
+    description: 'Convert a value between units exactly: length (km, mi, ft, in…), weight (kg, lb, oz…), volume (l, ml, gal, cup, tbsp…), temperature (C, F, K), speed (km/h, mph, knots), area (m2, acre, ha…), data (MB, GB, GiB…), time and energy (kcal, kWh…). Use it instead of converting in your head.',
+    params: { type: 'object', properties: { value: { type: 'number' }, from: { type: 'string' }, to: { type: 'string' } } },
+    run: (args) => convertUnits(args),
   },
 
   read_spreadsheet: {

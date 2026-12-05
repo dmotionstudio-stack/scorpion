@@ -118,6 +118,11 @@ code, pre { font-family: var(--mono); }
 
 .msg { margin: 0 0 22px; }
 .msg.user { display: flex; justify-content: flex-end; }
+.msg.user { position: relative; flex-wrap: wrap; }
+.msg-tools { flex-basis: 100%; display: flex; justify-content: flex-end; gap: 4px; margin-top: 2px; opacity: 0; transition: opacity .15s; }
+.msg.user:hover .msg-tools, .msg-tools:focus-within { opacity: 1; }
+.msg-tool { font-size: 11px; padding: 2px 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--panel); color: var(--muted); cursor: pointer; }
+.msg-tool:hover { color: var(--text, inherit); border-color: var(--accent); }
 .msg.user .bubble { background: var(--user-bubble); padding: 10px 14px; border-radius: 14px 14px 4px 14px; max-width: 80%; white-space: pre-wrap; word-wrap: break-word; }
 .msg.assistant .meta { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
 .md { word-wrap: break-word; }

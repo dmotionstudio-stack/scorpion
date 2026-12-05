@@ -431,7 +431,8 @@ function renderBlocks(msg, live, index = 0) {
 }
 
 function messageHtml(m, i, msgs) {
-  if (m.role === 'user') return `<div class="msg user"><div class="bubble">${esc(m.text)}</div></div>`;
+  // Your messages: Copy, and Edit (back into the message box, to change and send again). They show when the pointer is over one.
+  if (m.role === 'user') return `<div class="msg user" data-msg="${i}"><div class="bubble">${esc(m.text)}</div><div class="msg-tools"><button type="button" class="msg-tool" data-copy-msg="${i}" title="Copy this message">Copy</button><button type="button" class="msg-tool" data-edit-msg="${i}" title="Put it in the message box to change and send again">Edit</button></div></div>`;
   const live = S.running.has(S.thread.id) && i === msgs.length - 1;
   const a = agentById(m.agentId || S.thread.agentId || 'scorpion');
   const modeTag = m.mode && m.mode !== 'build' ? ` <span class="mode-tag">${m.mode === 'plan' ? 'plan' : 'chat'}</span>` : '';
@@ -2267,6 +2268,7 @@ function renderSettings() {
   $('#online-mode').checked = Boolean(S.settings.online);
   $('#unrestricted-mode').checked = S.settings.unrestricted === true;
   $('#orb-voice-only').checked = S.settings.orbVoiceOnly !== false;
+  $('#show-control').checked = S.settings.showControl !== false;
   $('#orb-captions').value = S.settings.orbCaptions || 'below';
   $('#orb-captions-fade').value = String(fadeSeconds(S.settings.orbCaptionsFade));
   $('#orb-thinking').value = ['low', 'medium'].includes(S.settings.orbThinking) ? S.settings.orbThinking : 'off';
@@ -2710,6 +2712,18 @@ function wire() {
   document.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'b' && !IX.open) { e.preventDefault(); $('#sidebar-toggle').click(); } });
 
   $('#messages').onclick = (e) => {
+    const copy = e.target.closest('[data-copy-msg]');
+    const edit = e.target.closest('[data-edit-msg]');
+    if (copy || edit) {
+      const text = S.thread?.messages?.[Number((copy || edit).dataset.copyMsg ?? (copy || edit).dataset.editMsg)]?.text ?? '';
+      if (copy) { navigator.clipboard.writeText(text).then(() => toast('Copied.', 1500), () => toast('Could not copy.', 'error')); return; }
+      const box = $('#input');
+      box.value = text;
+      box.focus();
+      box.setSelectionRange(text.length, text.length);
+      box.dispatchEvent(new Event('input', { bubbles: true })); // the box grows to fit
+      return;
+    }
     const st = e.target.closest('[data-starter]');
     if (st) {
       const starter = STARTERS.find((x) => x.id === st.dataset.starter);
@@ -3007,6 +3021,7 @@ function wire() {
   $('#unrestricted-log').onclick = () => api.unrestrictedLog().catch((err) => toast(errText(err), 'error'));
   $('#online-badge').onclick = () => setOnline(!S.settings.online);
   $('#unrestricted-badge').onclick = toggleUnrestricted;
+  $('#show-control').onchange = (e) => setSetting({ showControl: e.target.checked });
   $('#orb-voice-only').onchange = async (e) => { await setSetting({ orbVoiceOnly: e.target.checked }); orbSys?.applyVoiceOnly(); if (e.target.checked) orbSys?.scheduleWake(300); };
   $('#file-access').onchange = async (e) => {
     const full = e.target.value === 'full';

@@ -12,7 +12,7 @@ import { hasSkills, skillsPromptBlock } from './skills.js';
 import { soulPromptBlock } from './persona.js';
 
 // Tools that work without a workspace folder.
-const NO_WORKSPACE_TOOLS = new Set(['calculator', 'run_code', 'update_plan', 'use_skill', 'save_skill']);
+const NO_WORKSPACE_TOOLS = new Set(['calculator', 'date_time', 'convert_units', 'run_code', 'update_plan', 'use_skill', 'save_skill']);
 // Which arguments of each tool are paths, checked for folder access up front.
 const PATH_ARGS = {
   list_files: ['path'], read_file: ['path'], search_files: ['path'], write_file: ['path'], edit_file: ['path'],
@@ -120,7 +120,9 @@ export function thinkingFor(setting, { mode, spoken, slow = false, text = '' }) 
 // open; never changing them), a calculator, the web when Online is on, and what it is told to remember. No commands, no writing,
 // other chats or outside servers: fewer tools to read every turn means a faster first
 // word, and what is said in a chat stays out of the orb.
-export const ORB_TOOLS = new Set(['list_files', 'read_file', 'search_files', 'find_files', 'read_document', 'read_spreadsheet', 'open_path', 'search_library', 'calculator', 'list_apps', 'open_app', 'list_windows', 'switch_window', 'close_app', 'windows_settings', 'system_control', 'system_info', 'music_player', 'web_search', 'read_webpage', 'remember']);
+// Exact answers (math, time and dates, units): in every mode, the orb too.
+export const QUICK_TOOLS = new Set(['calculator', 'date_time', 'convert_units']);
+export const ORB_TOOLS = new Set(['list_files', 'read_file', 'search_files', 'find_files', 'read_document', 'read_spreadsheet', 'open_path', 'search_library', 'calculator', 'date_time', 'convert_units', 'list_apps', 'open_app', 'list_windows', 'switch_window', 'close_app', 'windows_settings', 'system_control', 'system_info', 'music_player', 'web_search', 'read_webpage', 'remember']);
 
 // A workspace inside a folder the person trusts (Settings, or the Trust chip in Build): file changes
 // and commands there run without asking. Never a system folder, and not what asks 'always'.
@@ -170,6 +172,7 @@ export function buildSystemPrompt(settings, { docNames, memoryBlock = '', agent 
   if (soul) parts.push(soul);
   if (isHelper) parts.push('Another agent asked you to do the task below. Complete it fully with your tools, then reply with the result only: concise, factual and self-contained.');
   parts.push(`Today is ${new Date().toDateString()}. Operating system: ${os.type()} ${os.release()}.`);
+  parts.push('EXACT ANSWERS: for the time (here or anywhere) or dates use date_time, for unit conversions convert_units, for any arithmetic calculator. Never guess these; one quick call, then answer.');
   const lang = languageOf(settings.voiceLanguage);
   if (lang.id !== 'en') parts.push(`LANGUAGE: the user speaks ${lang.name} (${lang.native}). Always reply in ${lang.name}, unless the user clearly writes in another language.`);
   if (spoken && !isHelper) parts.push(SPOKEN_RULES);
@@ -368,7 +371,7 @@ export function buildFunctions(ctx) {
     if (tool.access === 'system') return !(mode === 'plan' && tool.changes);
     // Looking at files (never changing them) works in Chat too, when the person gave Scorpion the whole computer.
     if (mode === 'chat' && settings.fileAccess === 'full' && FILE_READ_TOOLS.has(name)) return true;
-    if (mode === 'chat' && name !== 'calculator' && tool.access !== 'memory' && tool.access !== 'skill' && name !== 'search_past_chats' && name !== 'search_documents' && tool.requires !== 'library') return false;
+    if (mode === 'chat' && !QUICK_TOOLS.has(name) && tool.access !== 'memory' && tool.access !== 'skill' && name !== 'search_past_chats' && name !== 'search_documents' && tool.requires !== 'library') return false;
     if (name === 'search_documents') return rag.hasDocuments();
     if (name === 'use_skill') return hasSkills();
     if (tool.access === 'plan') return !isHelper;
