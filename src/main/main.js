@@ -37,7 +37,7 @@ import { Readable } from 'node:stream';
 import * as gestures from './gestures.js';
 import * as skills from './skills.js';
 import * as persona from './persona.js';
-import { summarizeIfLong, dream, dreamDue, dreamState } from './consolidate.js';
+import { summarizeIfLong, needsSummary, SUMMARY_NOW, IDLE_SUMMARY_MS, dream, dreamDue, dreamState } from './consolidate.js';
 import * as remote from './remote.js';
 import * as secrets from './secrets.js';
 import * as mcp from './mcp.js';
@@ -1380,6 +1380,7 @@ async function runAgentTurn({ thread, text, displayText = text, approve, workspa
   const slot = voicePath ? 'voice' : 'main';
 
   const controller = new AbortController();
+  cancelIdleSummary(); // a reply never waits for a summary of an idle chat
   running.set(threadId, controller);
   const emit = (ev) => {
     applyEvent(assistant.blocks, ev);
@@ -1422,11 +1423,14 @@ async function runAgentTurn({ thread, text, displayText = text, approve, workspa
     // Standing intents: "when X comes up, do Y" (only for messages from a person).
     const due = intents && settings.memoryEnabled ? memory.fireIntents(text) : [];
     if (due.length) send('memory:changed');
-    // A long chat: summarize its older turns instead of letting them fall off.
-    if ((thread.history?.length || 0) > 12) status('Summarizing the earlier conversation…');
-    try {
-      thread.history = await summarizeIfLong(thread.history, info.contextSize, (req) => completeWith(source, { ...req, slot }));
-    } catch { /* keep the full history; the engine trims it as before */ }
+    // A long chat's older turns are summarized while it is idle (idleSummary, after the answer). Only one about to overflow is
+    // summarized now, before the reply, instead of letting its older turns fall off.
+    if (needsSummary(thread.history, info.contextSize, SUMMARY_NOW)) {
+      status('Summarizing the earlier conversation…');
+      try {
+        thread.history = await summarizeIfLong(thread.history, info.contextSize, (req) => completeWith(source, { ...req, slot }), { share: SUMMARY_NOW, signal: controller.signal });
+      } catch { /* keep the full history; the engine trims it as before */ }
+    }
     if (rag.listDocuments().length && !orb) status('Searching your documents…');
     const turn = {
       threadId,
@@ -1479,8 +1483,47 @@ async function runAgentTurn({ thread, text, displayText = text, approve, workspa
     store.saveThread(thread);
     memory.invalidateRecall();
     send('chat:event', { threadId, type: 'done', error: assistant.error, stopped: assistant.stopped, title: thread.title });
+    scheduleIdleSummary({ threadId, source, slot, contextSize: info?.contextSize });
   }
   return { threadId, error: assistant.error, text: streamed };
+}
+
+// Summaries while idle: a minute after an answer, with no chat answering, the chat's older turns are summarized (consolidate.js) and
+// saved, so the next reply reads a shorter history without waiting for it. A message sent meanwhile cancels it (the summary is
+// thrown away and tried again after that answer).
+const idle = { timer: null, controller: null, threads: new Map() };
+function scheduleIdleSummary({ threadId, source, slot, contextSize }) {
+  if (!contextSize) return;
+  idle.threads.set(threadId, { source, slot, contextSize });
+  clearTimeout(idle.timer);
+  idle.timer = setTimeout(runIdleSummaries, IDLE_SUMMARY_MS);
+}
+function cancelIdleSummary() {
+  clearTimeout(idle.timer);
+  idle.timer = null;
+  idle.controller?.abort();
+}
+async function runIdleSummaries() {
+  idle.timer = null;
+  for (const [threadId, job] of [...idle.threads]) {
+    if (running.size) { idle.timer = setTimeout(runIdleSummaries, IDLE_SUMMARY_MS); return; } // a chat is answering: later
+    idle.threads.delete(threadId);
+    const thread = store.getThread(threadId);
+    if (!thread?.history || !needsSummary(thread.history, job.contextSize)) continue;
+    const controller = (idle.controller = new AbortController());
+    try {
+      const history = await summarizeIfLong(thread.history, job.contextSize, (req) => completeWith(job.source, { ...req, slot: job.slot }), { signal: controller.signal });
+      // Saved only if nothing was said in the chat meanwhile (the next answer schedules another try).
+      const now = store.getThread(threadId);
+      if (!controller.signal.aborted && history !== thread.history && !running.has(threadId) && now && (now.history?.length || 0) === thread.history.length) {
+        now.history = history;
+        store.saveThread(now);
+      }
+    } catch { /* tried again after the next answer */ } finally {
+      if (idle.controller === controller) idle.controller = null;
+    }
+    if (controller.signal.aborted) { if (!idle.threads.has(threadId)) idle.threads.set(threadId, job); return; } // after that answer
+  }
 }
 
 // When a long turn pauses for room, the follow-up carries the live plan so the

@@ -671,3 +671,27 @@ test('the air mouse stays inside the framed app', async () => {
   assert.deepEqual(toPanel({ x: -1, y: 2 }, area), { x: 100, y: 799 });
   assert.deepEqual(toPanel({ x: 0.95, y: 0.05 }, area), { x: 899, y: 200 });
 });
+
+test('summaries wait for an idle chat: before a reply only a chat about to overflow is summarized (0.1.93)', async () => {
+  const c = await import('../src/main/consolidate.js');
+  const turn = (i) => [{ type: 'user', text: `question ${i} ${'x'.repeat(400)}` }, { type: 'model', response: [`answer ${i}`] }];
+  const history = [{ type: 'system', text: 'sys' }, ...Array.from({ length: 10 }, (_, i) => turn(i)).flat()];
+  const ctx = Math.ceil(c.estimateTokens(history) / 0.7); // 70% full: due when idle, not before a reply
+  assert.equal(c.needsSummary(history, ctx), true);
+  assert.equal(c.needsSummary(history, ctx, c.SUMMARY_NOW), false);
+  assert.equal(await c.summarizeIfLong(history, ctx, () => { throw new Error('not called'); }, { share: c.SUMMARY_NOW }), history);
+  // A short chat (4 turns or fewer) is never summarized, however long its messages.
+  assert.equal(c.needsSummary(history.slice(0, 9), 64), false);
+  // A summary cancelled by a new message changes nothing.
+  const controller = new AbortController();
+  const out = await c.summarizeIfLong(history, ctx, async () => { controller.abort(); return '- something'; }, { signal: controller.signal });
+  assert.equal(out, history);
+  assert.ok(c.IDLE_SUMMARY_MS >= 30_000);
+
+  const fs = await import('node:fs');
+  const main = fs.readFileSync(new URL('../src/main/main.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(main, /history\?\.length \|\| 0\) > 12\) status\('Summarizing/, 'no "Summarizing" before every reply of a longer chat');
+  assert.match(main, /if \(needsSummary\(thread\.history, info\.contextSize, SUMMARY_NOW\)\) \{\s*status\('Summarizing the earlier conversation…'\)/);
+  assert.match(main, /cancelIdleSummary\(\); \/\/ a reply never waits[^\n]*\s*running\.set\(threadId, controller\)/);
+  assert.match(main, /scheduleIdleSummary\(\{ threadId, source, slot, contextSize: info\?\.contextSize \}\);\s*\}\s*return \{ threadId/);
+});

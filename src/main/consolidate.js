@@ -10,14 +10,19 @@ import path from 'node:path';
 import { paths, readJson, writeJson, listThreads, getThread } from './store.js';
 
 // ---------- summaries ----------
-const SUMMARY_AT = 0.6; // of the context
+// A summary is made while the chat is idle (IDLE_SUMMARY_MS after the last answer, main.js), once the history passes SUMMARY_AT of the
+// context. Only a chat about to overflow (SUMMARY_NOW) is summarized before a reply, which then waits for it: before 0.1.93 that was
+// every summary, and the chat said "Summarizing the earlier conversation…" before every reply in any chat of more than 12 entries.
+export const SUMMARY_AT = 0.6; // of the context
+export const SUMMARY_NOW = 0.85; // of the context
+export const IDLE_SUMMARY_MS = 60_000;
 const KEEP_TURNS = 4; // recent user turns kept word for word
 const SUMMARY_MARK = '(Summary of the earlier part of this chat';
 
 export const estimateTokens = (history) => Math.ceil(JSON.stringify(history || []).length / 3.5);
 
-export function needsSummary(history, contextSize) {
-  return Boolean(history?.length) && estimateTokens(history) > (contextSize || 8192) * SUMMARY_AT;
+export function needsSummary(history, contextSize, share = SUMMARY_AT) {
+  return Boolean(history?.length) && estimateTokens(history) > (contextSize || 8192) * share && summaryCut(history) >= 2;
 }
 
 // Where the kept part starts: at the KEEP_TURNS-th user turn from the end.
@@ -62,11 +67,12 @@ export function applySummary(history, cut, summary) {
 
 // Returns the shorter history, or the same one when no summary is needed.
 // `complete` runs one plain model call: ({ systemPrompt, text }) => string.
-export async function summarizeIfLong(history, contextSize, complete) {
-  if (!needsSummary(history, contextSize)) return history;
+// share: how full the context must be (SUMMARY_AT when idle, SUMMARY_NOW before a reply).
+export async function summarizeIfLong(history, contextSize, complete, { share = SUMMARY_AT, signal } = {}) {
+  if (!needsSummary(history, contextSize, share)) return history;
   const cut = summaryCut(history);
-  if (cut < 2) return history;
-  const summary = await complete({ systemPrompt: SUMMARY_SYSTEM, text: summaryRequest(history.slice(1, cut)), maxTokens: 700 });
+  const summary = await complete({ systemPrompt: SUMMARY_SYSTEM, text: summaryRequest(history.slice(1, cut)), maxTokens: 700, signal });
+  if (signal?.aborted) return history;
   if (!String(summary || '').trim()) return history;
   return applySummary(history, cut, summary);
 }
