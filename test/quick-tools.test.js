@@ -115,3 +115,15 @@ test('your messages have Copy and Edit', () => {
   assert.match(app, /box\.value = text;\s*box\.focus\(\);/, 'Edit puts it in the message box');
   assert.match(fs.readFileSync(new URL('../src/renderer/styles.css', import.meta.url), 'utf8'), /\.msg\.user:hover \.msg-tools/);
 });
+
+test('messages sent while Scorpion answers are queued, shown, removable, and sent in turn (0.1.97)', () => {
+  const app = fs.readFileSync(new URL('../src/renderer/app.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(app, /if \(S\.running\.has\(thread\.id\)\) \{ if \(orb\) stopFillers\(\); return; \}/, 'no longer ignored');
+  assert.match(app, /S\.queue\.set\(thread\.id, \[\.\.\.queued\(thread\.id\), \{ text, spoken, orb \}\]\);/);
+  assert.match(app, /S\.running\.delete\(ev\.threadId\);\s*setTimeout\(\(\) => sendNextQueued\(ev\.threadId\), 0\);/, 'the next goes when an answer ends');
+  assert.match(app, /queued\(S\.thread\.id\)\.map\(\(m, i\) => `<div class="msg user queued">/, 'shown under the chat');
+  assert.match(app, /data-unqueue="\$\{i\}"/, 'each can be removed');
+  assert.match(app, /sendMessage\(next\.text, \{ spoken: next\.spoken, orb: next\.orb, fromQueue: true \}\)/);
+  assert.match(app, /if \(!fromQueue\) \{ \$\('#input'\)\.value = '';/, 'what you are typing meanwhile stays');
+  assert.match(app, /api\.send\(\{ threadId, text: next\.text \}\)/, 'a chat you left still gets its queued messages');
+});

@@ -42,6 +42,7 @@ export function frameFeatures(data, rate = RATE) {
   fft(re, im);
   const hz = rate / n;
   let total = 0, low = 0, band = 0, logSum = 0, arith = 0, bins = 0;
+  let rumble = 0, voice = 0, vLog = 0, vArith = 0, vBins = 0;
   for (let k = 1; k < n / 2; k++) {
     const f = k * hz;
     const p = re[k] * re[k] + im[k] * im[k];
@@ -49,17 +50,22 @@ export function frameFeatures(data, rate = RATE) {
     if (f < 120) low += p;
     if (f >= 300 && f <= 3400) band += p;
     if (f >= 120 && f <= 4000) { logSum += Math.log(p + 1e-12); arith += p; bins++; }
+    if (f < 85) rumble += p;
+    if (f >= 85 && f <= 4000) { voice += p; vLog += Math.log(p + 1e-12); vArith += p; vBins++; }
   }
   const flatness = bins && arith > 0 ? Math.exp(logSum / bins) / (arith / bins) : 1;
-  return { rms, lowShare: total ? low / total : 0, bandShare: total ? band / total : 0, flatness };
+  const voiceFlatness = vBins && vArith > 0 ? Math.exp(vLog / vBins) / (vArith / vBins) : 1;
+  return { rms, lowShare: total ? low / total : 0, bandShare: total ? band / total : 0, flatness, rumbleShare: total ? rumble / total : 0, voiceShare: total ? voice / total : 0, voiceFlatness };
 }
 
-// Is this frame a human voice? Speech sits mostly in the 300 to 3400 Hz band, is not rumble, and is peaky (voiced sounds are a
-// stack of harmonics); fans, hiss, clicks and rain are flat or low. (The consonants of speech, hissy and short, are carried by
-// the voiced sounds around them: the recorder only needs a voice to start and to go on.)
+// Is this frame a human voice? A voice's energy sits between its pitch (about 85 Hz for a deep voice, 100 to 250 Hz for most) and
+// 4 kHz, little of it is rumble below that, and it is peaky (voiced sounds are a stack of harmonics); fans, hiss, clicks and rain
+// are flat or low, and a hum (a fan, a fridge) has almost nothing above 300 Hz, where a voice has its vowels. (The consonants of speech, hissy and short, are carried by the voiced sounds around them: the recorder only
+// needs a voice to start and to go on.) Before 0.1.97 only 300 to 3400 Hz counted, which leaves out a voice's pitch and first
+// harmonics: two frames of clear speech in three were taken for noise, so a turn often never began (and never ended).
 export function isVoiceFrame(data, rate = RATE) {
   const f = frameFeatures(data, rate);
-  return f.bandShare > 0.55 && f.lowShare < 0.3 && f.flatness < 0.15;
+  return f.voiceShare > 0.7 && f.bandShare > 0.2 && f.rumbleShare < 0.3 && f.voiceFlatness < 0.15;
 }
 
 // Said when someone asks what the room sounds like: a short, honest description of 4 or 5 seconds of it (not a recording).

@@ -53,7 +53,7 @@ const $ = (sel) => document.querySelector(sel);
 const S = {
   closedThoughts: new Set(), // reasoning blocks the person closed (they stay closed; the others are always open)
   settings: {}, models: [], catalog: [], threads: [], documents: [], memories: [], agents: [], tools: [], schedules: [], engine: {},
-  thread: null, running: new Set(), pending: new Map(), downloads: {}, modelStatus: null, view: 'chat',
+  thread: null, running: new Set(), pending: new Map(), downloads: {}, modelStatus: null, queue: new Map(), view: 'chat',
   newChatAgent: 'scorpion', newChatMode: savedMode(), editingAgent: null, editingSchedule: null,
 };
 function savedMode() {
@@ -462,7 +462,7 @@ function renderMessages(keepScroll) {
       <div class="starters">${STARTERS.map((s) => `<button class="starter" data-starter="${esc(s.id)}" title="${esc(s.title)}">${esc(s.label)}</button>`).join('')}</div>
       <div class="suggestions">${SUGGESTIONS.map((s) => `<button class="suggestion">${esc(s)}</button>`).join('')}</div></div>`;
   } else {
-    box.innerHTML = S.thread.messages.map(messageHtml).join('');
+    box.innerHTML = S.thread.messages.map(messageHtml).join('') + queued(S.thread.id).map((m, i) => `<div class="msg user queued"><div class="bubble">${esc(m.text)}</div><div class="msg-queued">Queued: sent when this answer ends <button type="button" class="msg-tool" data-unqueue="${i}" title="Don't send it">×</button></div></div>`).join('');
     box.querySelectorAll('.md pre').forEach((pre) => {
       const b = document.createElement('button');
       b.className = 'copy'; b.textContent = 'Copy'; b.type = 'button';
@@ -2417,7 +2417,22 @@ async function setChatAgent(agent) {
 }
 
 // orb: said or typed in the orb: it goes to the orb's own conversation, and the chats stay as they are.
-async function sendMessage(text, { spoken = false, orb = false } = {}) {
+// Messages sent while Scorpion is still answering in that chat wait in a queue (shown under the chat as "Queued", each with a ×),
+// and go one by one as each answer ends, even if you have moved to another chat meanwhile. Before 0.1.97 they were ignored.
+const queued = (threadId) => S.queue.get(threadId) || [];
+function sendNextQueued(threadId) {
+  const q = queued(threadId);
+  if (!q.length || S.running.has(threadId)) return;
+  const next = q.shift();
+  if (!q.length) S.queue.delete(threadId);
+  if (next.orb || S.thread?.id === threadId) { sendMessage(next.text, { spoken: next.spoken, orb: next.orb, fromQueue: true }); return; }
+  // A chat that is not open: sent as it is (it shows when the chat is opened).
+  S.running.add(threadId);
+  renderThreads();
+  api.send({ threadId, text: next.text }).catch(() => { S.running.delete(threadId); renderThreads(); });
+}
+
+async function sendMessage(text, { spoken = false, orb = false, fromQueue = false } = {}) {
   text = text.trim();
   if (!text) return;
   // "/coder fix this" runs that agent; "/coder" alone just switches to it.
@@ -2440,11 +2455,17 @@ async function sendMessage(text, { spoken = false, orb = false } = {}) {
   if (!S.settings.chatModel) { stopFillers(); toast('Pick or download a chat model first.'); setView('models'); return; }
   if (!orb && !S.thread) await newThread();
   const thread = orb ? await ensureOrbThread() : S.thread;
-  if (S.running.has(thread.id)) { if (orb) stopFillers(); return; }
+  if (S.running.has(thread.id)) {
+    if (orb) stopFillers();
+    S.queue.set(thread.id, [...queued(thread.id), { text, spoken, orb }]);
+    if (!orb) { $('#input').value = ''; autosize(); renderSlashMenu(); renderMessages(); }
+    toast('Queued: it is sent as soon as this answer ends.', 2500);
+    return;
+  }
   thread.messages.push({ role: 'user', text }, { role: 'assistant', startedAt: Date.now(), blocks: [], agentId: thread.agentId, model: S.engine?.chatModelName || modelName(S.settings.chatModel) });
   S.running.add(thread.id);
   if (orb) renderInteract();
-  else { $('#input').value = ''; autosize(); renderSlashMenu(); renderThreads(); renderModelSwitch(); renderMessages(); }
+  else { if (!fromQueue) { $('#input').value = ''; autosize(); renderSlashMenu(); } renderThreads(); renderModelSwitch(); renderMessages(); } // what you are typing meanwhile stays
   // In Interact with FACE on, the reply knows who is talking.
   const speakerName = orb && FX.on ? FX.speaker?.name || null : null;
   const mood = orb && FX.on ? FX.mood || null : null;
@@ -2465,6 +2486,7 @@ function applyChatEvent(ev) {
   if (ev.type === 'memory') { reloadMemories(); return; }
   if (ev.type === 'done') {
     S.running.delete(ev.threadId);
+    setTimeout(() => sendNextQueued(ev.threadId), 0); // the next queued message, if any
     for (const [id, p] of S.pending) if (p.threadId === ev.threadId) S.pending.delete(id);
     const t = S.threads.find((x) => x.id === ev.threadId);
     if (t && ev.title) t.title = ev.title;
@@ -2712,6 +2734,13 @@ function wire() {
   document.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'b' && !IX.open) { e.preventDefault(); $('#sidebar-toggle').click(); } });
 
   $('#messages').onclick = (e) => {
+    const unq = e.target.closest('[data-unqueue]');
+    if (unq && S.thread) {
+      const q = queued(S.thread.id).filter((_, i) => i !== Number(unq.dataset.unqueue));
+      if (q.length) S.queue.set(S.thread.id, q); else S.queue.delete(S.thread.id);
+      renderMessages(true);
+      return;
+    }
     const copy = e.target.closest('[data-copy-msg]');
     const edit = e.target.closest('[data-edit-msg]');
     if (copy || edit) {

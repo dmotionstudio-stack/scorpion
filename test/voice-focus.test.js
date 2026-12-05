@@ -154,3 +154,68 @@ test('another voice as loud as yours still counts (it may be you, moving): only 
   const ends = await listenTo([...times(8, () => voice(150, 0.5)), ...times(16, () => voice(200, 0.45))]);
   assert.equal(ends.length, 0, 'still listening');
 });
+
+// 0.1.97: "listening, no words, and it never stops". A voice's pitch (85 to 250 Hz) and first harmonics were left out of what
+// counted as a voice, so most frames of clear speech were taken for noise; and the room's "quiet" rose with the voice it missed.
+const vowel = (f0, sec, amp, seed = 1) => {
+  const a = new Float32Array(Math.floor(16000 * sec));
+  let s = seed;
+  for (let i = 0; i < a.length; i++) {
+    let v = 0;
+    for (let h = 1; h * f0 < 4000; h++) {
+      const f = h * f0;
+      const formant = Math.exp(-(((f - 600) / 250) ** 2)) + 0.6 * Math.exp(-(((f - 1100) / 300) ** 2)) + 0.3 * Math.exp(-(((f - 2500) / 400) ** 2)) + 0.35 / h;
+      v += formant * Math.sin((2 * Math.PI * f * i) / 16000 + h);
+    }
+    const syllable = 0.55 + 0.45 * Math.sin((2 * Math.PI * 3 * i) / 16000); // three syllables a second
+    s = (s * 16807) % 2147483647;
+    a[i] = v * syllable + (s / 2147483647 - 0.5) * 0.02;
+  }
+  const rms = Math.sqrt(a.reduce((t, v) => t + v * v, 0) / a.length);
+  return a.map((v) => (v / rms) * amp);
+};
+
+test('a low or ordinary voice counts as a voice, hiss and rumble do not', async () => {
+  const { isVoiceFrame } = await import('../src/renderer/voice-focus.js');
+  for (const f0 of [95, 120, 210]) {
+    const a = vowel(f0, 1, 0.06);
+    let v = 0, n = 0;
+    for (let at = 0; at + 2048 <= a.length; at += 2048, n++) if (isVoiceFrame(a.subarray(at, at + 2048))) v++;
+    assert.ok(v / n >= 0.7, `${f0} Hz: ${v}/${n} frames`);
+  }
+  let s = 3, lp = 0;
+  const noise = (fn) => { const a = new Float32Array(16000); for (let i = 0; i < a.length; i++) { s = (s * 16807) % 2147483647; a[i] = fn(s / 2147483647 - 0.5); } return a; };
+  for (const [name, a] of [['hiss', noise((r) => r * 0.1)], ['fan', noise((r) => (lp = lp * 0.97 + r * 0.1))]]) {
+    let v = 0;
+    for (let at = 0; at + 2048 <= a.length; at += 2048) if (isVoiceFrame(a.subarray(at, at + 2048))) v++;
+    assert.ok(v <= 1, `${name}: ${v} frames (a turn needs two within half a second)`);
+  }
+});
+
+test('the recorder hears a turn start and end, and noise alone never starts one', async () => {
+  const { Recorder } = await import('../src/renderer/voice.js');
+  let node = null;
+  const fakeNode = () => ({ connect() {}, frequency: {}, Q: {} });
+  globalThis.AudioContext = class { createMediaStreamSource() { return fakeNode(); } createBiquadFilter() { return fakeNode(); } createScriptProcessor() { node = fakeNode(); return node; } close() { return Promise.resolve(); } };
+  Object.defineProperty(globalThis, 'navigator', { value: { mediaDevices: { getUserMedia: async () => ({ getAudioTracks: () => [{ muted: false }], getTracks: () => [{ stop() {} }] }) } }, configurable: true });
+  async function listen(pcm) {
+    const r = new Recorder();
+    let ended = null, heardAt = null;
+    await r.start({ vad: true, voiceFocus: true, pauseMs: 2000, onEnd: (p) => { ended = p; } });
+    for (let at = 0; at + 2048 <= pcm.length && !ended; at += 2048) {
+      node.onaudioprocess({ inputBuffer: { getChannelData: () => pcm.subarray(at, at + 2048) } });
+      if (heardAt === null && r.heard) heardAt = (at + 2048) / 16000;
+    }
+    if (r.active) r.stop();
+    return { heardAt, ended: Boolean(ended) };
+  }
+  const room = (sec, amp) => { let s = 9; return Float32Array.from({ length: 16000 * sec }, () => { s = (s * 16807) % 2147483647; return (s / 2147483647 - 0.5) * amp * 3.4; }); };
+  const join = (...parts) => { const out = new Float32Array(parts.reduce((n, p) => n + p.length, 0)); let at = 0; for (const p of parts) { out.set(p, at); at += p.length; } return out; };
+  for (const [f0, amp, bg] of [[95, 0.05, 0.002], [120, 0.03, 0.01], [210, 0.02, 0.005]]) {
+    const bed = room(3, bg);
+    const r = await listen(join(room(2, bg), vowel(f0, 3, amp).map((v, i) => v + bed[i]), room(4, bg)));
+    assert.ok(r.heardAt !== null && r.heardAt < 2.8, `${f0} Hz voice heard (at ${r.heardAt})`);
+    assert.ok(r.ended, `${f0} Hz: the turn ends after the pause`);
+  }
+  assert.equal((await listen(room(8, 0.03))).heardAt, null, 'a hiss is never a turn');
+});

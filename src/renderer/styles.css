@@ -119,6 +119,8 @@ code, pre { font-family: var(--mono); }
 .msg { margin: 0 0 22px; }
 .msg.user { display: flex; justify-content: flex-end; }
 .msg.user { position: relative; flex-wrap: wrap; }
+.msg.user.queued .bubble { opacity: .6; border: 1px dashed var(--border); }
+.msg-queued { flex-basis: 100%; display: flex; justify-content: flex-end; align-items: center; gap: 6px; margin-top: 2px; font-size: 11px; color: var(--muted); }
 .msg-tools { flex-basis: 100%; display: flex; justify-content: flex-end; gap: 4px; margin-top: 2px; opacity: 0; transition: opacity .15s; }
 .msg.user:hover .msg-tools, .msg-tools:focus-within { opacity: 1; }
 .msg-tool { font-size: 11px; padding: 2px 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--panel); color: var(--muted); cursor: pointer; }

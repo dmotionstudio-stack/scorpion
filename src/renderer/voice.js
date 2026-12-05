@@ -76,7 +76,7 @@ export class Recorder {
     let quietMs = 0;
     let spokenMs = 0;
     let noise = 0.01;
-    let voicedRun = 0; // frames in a row that were a voice, before the turn starts
+    let recent = []; // the last few frames before the turn starts: whether each was a voice
     let sinceVoiceMs = 1e9; // how long since a voice was last heard, while it goes on
     let ownLevel = 0; // how loud your voice is in this turn (a voice far quieter is someone, or something, else)
     let paused = false; // onPause already called for this pause
@@ -99,19 +99,23 @@ export class Recorder {
       // With voice focus, a noise that is loud (a clap, a fan starting) is not a turn, and does not hold one open either.
       const loud = loudNow && near && (!voiceFocus || sinceVoiceMs < 500);
       if (!heard) {
-        // Learn the room's background level and keep a little audio from just
-        // before speech starts, so the first word isn't cut off.
-        noise = noise * 0.95 + level * 0.05;
+        // Learn the room's background level (quickly down, slowly up: a voice the check above missed must not become the "quiet",
+        // or nothing said after it is ever loud enough; before 0.1.97 it was) and keep a little audio from just before speech
+        // starts, so the first word isn't cut off.
+        noise = level < noise ? noise * 0.7 + level * 0.3 : Math.min(0.05, noise * 0.99 + level * 0.01);
         this.chunks.push(data);
         if (this.chunks.length > (voiceFocus ? 5 : 3)) this.chunks.shift();
-        voicedRun = voiced && loudNow ? voicedRun + 1 : loudNow ? Math.max(0, voicedRun - 1) : 0;
-        heard = voiceFocus ? voicedRun >= 2 : loud; // two frames (a quarter of a second) of voice start a turn
+        recent.push(voiced && loudNow);
+        if (recent.length > 4) recent.shift();
+        heard = voiceFocus ? recent.filter(Boolean).length >= 2 : loud; // two frames of voice within half a second start a turn
         if (heard) { ownLevel = level; this.heard = true; } // how loud you are, from the start of your turn
         return;
       }
       this.chunks.push(data);
       spokenMs += ms;
-      if (!(voiced && loudNow)) noise = Math.min(0.2, noise * 0.97 + level * 0.03); // a fan or a hum starting mid-turn becomes the new quiet
+      // A fan or a hum starting mid-turn becomes the new quiet, slowly (and the quiet goes down at once); the softer parts of your own
+      // voice must not raise it until the rest of what you say is taken for quiet.
+      if (!(voiced && loudNow)) noise = level < noise ? noise * 0.7 + level * 0.3 : Math.min(0.05, noise * 0.995 + level * 0.005);
       quietMs = loud ? 0 : quietMs + ms;
       if (loud) { if (paused) specOk = false; paused = false; }
       else if (onPause && !paused && quietMs >= specMs && spokenMs - quietMs > 500) { paused = true; specOk = true; onPause(this.snapshot()); }
@@ -123,6 +127,7 @@ export class Recorder {
         const pcm = this.take();
         heard = false;
         this.heard = false;
+        recent = [];
         ownLevel = 0;
         quietMs = 0;
         spokenMs = 0;
