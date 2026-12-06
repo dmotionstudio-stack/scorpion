@@ -115,6 +115,17 @@ code, pre { font-family: var(--mono); }
 .step .mark { width: 16px; flex: none; text-align: center; }
 .step.done { color: var(--muted); text-decoration: line-through; }
 .step.in_progress { color: var(--accent); font-weight: 600; }
+.plan-progress { margin: -6px 0 10px; }
+.plan-work { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border); }
+.plan-work-title { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin-bottom: 8px; }
+.plan-work ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; }
+.plan-work .work { display: flex; gap: 8px; align-items: flex-start; word-break: break-word; }
+.plan-work .dot { width: 7px; height: 7px; margin-top: 5px; flex: none; border-radius: 50%; background: var(--muted); }
+.plan-work .running .dot { background: var(--accent); animation: work-pulse 1.2s ease-in-out infinite; }
+.plan-work .waiting .dot { background: #e0a100; }
+.plan-work .server .dot { background: #3fb950; }
+@keyframes work-pulse { 50% { opacity: .3; } }
+@media (prefers-reduced-motion: reduce) { .plan-work .running .dot { animation: none; } }
 
 .msg { margin: 0 0 22px; }
 .msg.user { display: flex; justify-content: flex-end; }
@@ -272,6 +283,12 @@ code, pre { font-family: var(--mono); }
 .composer-box { flex: 1; display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); }
 .composer-box:focus-within { border-color: var(--accent); }
 .composer-box textarea { border: 0 !important; background: transparent !important; }
+/* Prediction text: a faded copy of the box behind it, with the guess after what you typed. */
+.input-wrap { position: relative; display: flex; min-width: 0; }
+.input-wrap textarea { position: relative; z-index: 1; }
+.input-ghost { position: absolute; inset: 0; padding: 10px 12px; box-sizing: border-box; white-space: pre-wrap; overflow-wrap: break-word; word-break: break-word; overflow: hidden; pointer-events: none; color: transparent; border: 0; }
+.input-ghost .guess { color: var(--muted); opacity: .75; }
+.input-ghost .guess-key { margin-left: 6px; padding: 0 5px; border: 1px solid var(--border); border-radius: 4px; font-size: 10px; color: var(--muted); vertical-align: 1px; }
 .composer-bar { display: flex; align-items: center; gap: 10px; padding: 4px 8px 6px; }
 /* The mode and Auto-approve, grouped in one drop-down in the message box */
 .mode-menu { position: relative; flex: none; }

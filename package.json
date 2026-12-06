@@ -1,7 +1,7 @@
 {
   "name": "scorpion",
   "productName": "Scorpion",
-  "version": "0.1.97",
+  "version": "0.1.98",
   "description": "Offline AI assistant and agent. Runs local GGUF models with llama.cpp - no API key, no internet.",
   "type": "module",
   "main": "src/main/main.js",

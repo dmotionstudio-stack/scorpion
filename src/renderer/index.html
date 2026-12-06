@@ -101,14 +101,16 @@
           </aside>
           <aside class="plan-panel hidden" id="plan-panel">
             <h3>Plan</h3>
+            <div class="plan-progress muted small" id="plan-progress"></div>
             <ol id="plan-list"><li class="muted">The agent's step-by-step plan appears here for multi-step tasks.</li></ol>
+            <div class="plan-work" id="plan-work" aria-live="polite"></div>
           </aside>
         </div>
         <form class="composer" id="composer">
           <div class="composer-box">
             <div class="model-loading-note hidden" id="model-loading-note" role="status" aria-live="polite"></div>
             <div class="slash-menu hidden" id="slash-menu" role="listbox" aria-label="Agents"></div>
-            <textarea id="input" rows="1" placeholder="Ask anything, or type / to run an agent…  (Enter to send, Shift+Enter for a new line)"></textarea>
+            <div class="input-wrap"><div class="input-ghost" id="input-ghost" aria-hidden="true"></div><textarea id="input" rows="1" placeholder="Ask anything, or type / to run an agent…  (Enter to send, Shift+Enter for a new line)"></textarea></div>
             <div class="composer-bar">
               <div class="mode-menu" id="mode-menu">
                 <button type="button" class="mode-trigger" id="mode-trigger" aria-haspopup="menu" aria-expanded="false" title="Chat, Plan or Build, and whether Scorpion asks before it changes anything"><span id="mode-label">Build</span><span class="mode-auto" id="mode-auto" hidden>Auto-approve</span><svg class="ico caret" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
@@ -403,6 +405,8 @@
           </div>
           <div class="field" data-sec="orb">
             <label>Voice chat</label>
+            <label class="toggle"><input type="checkbox" id="predict-text"><span>Prediction text in the chat box: a faded guess at the rest of what you are typing, from what you typed before. Tab takes it, → takes the next word, Esc hides it.</span></label>
+            <label class="toggle"><input type="checkbox" id="auto-continue"><span>Build keeps going until its plan is done: when an answer stops with steps left, Scorpion goes on with the next step by itself (it stops when you press Stop or say no to an action).</span></label>
             <label class="toggle"><input type="checkbox" id="show-control"><span>Show when the PC is being controlled: a glowing edge and a label at the top of the screen while Scorpion (or remote control) uses the PC, with a dot where the pointer goes and a ripple where it clicks.</span></label>
             <label class="toggle"><input type="checkbox" id="orb-voice-only"><span>The orb is a voice chat only: say "Scorpion" and ask a question, and the answer is spoken. No typing box, shortcuts, apps or camera on its screen, and it listens for its name whenever the orb is open. Needs the voice installed.</span></label>
           </div>

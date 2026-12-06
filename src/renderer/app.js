@@ -8,6 +8,7 @@ import { initLibrary } from './library-ui.js';
 import { initExtras } from './extras-ui.js';
 import { initHome } from './home-ui.js';
 import { initDesktop } from './desktop-ui.js';
+import { createPredictor, firstWord } from './predict.js';
 import { initOrbSystem } from './orb-system.js';
 import { orbT, orbHint } from './orb-text.js';
 import { initHandControl } from './hand-control.js';
@@ -482,8 +483,44 @@ function renderPlanPanel() {
   const plans = (S.thread?.messages || []).flatMap((m) => (m.blocks || []).filter((b) => b.type === 'plan'));
   const latest = plans.at(-1);
   $('#plan-list').outerHTML = latest ? renderPlanSteps(latest.steps).replace('<ol>', '<ol id="plan-list">') : '<ol id="plan-list"><li class="muted">The agent\'s step-by-step plan appears here for multi-step tasks.</li></ol>';
-  if (latest && !renderPlanPanel.shown) { $('#plan-panel').classList.remove('hidden'); renderPlanPanel.shown = true; }
+  const steps = latest?.steps || [];
+  const done = steps.filter((s) => s.status === 'done').length;
+  $('#plan-progress').textContent = steps.length ? `${done} of ${steps.length} done${done === steps.length ? ' ✓' : ''}` : '';
+  $('#plan-work').innerHTML = backgroundWorkHtml();
+  // Plan and Build show their panel as soon as they work (a plan, or anything running in the background).
+  const working = S.thread && (S.running.has(S.thread.id) && S.thread.mode !== 'chat');
+  if ((latest || working) && !renderPlanPanel.shown) { $('#plan-panel').classList.remove('hidden'); renderPlanPanel.shown = true; }
 }
+
+// The panel's "Working now": everything going on for this chat while it answers (the tools running, helper agents and what they
+// are doing, a step waiting for your OK, what Scorpion is busy with), the servers it started, and messages waiting their turn.
+function backgroundWorkHtml() {
+  const rows = [];
+  const live = S.thread && S.running.has(S.thread.id) ? S.thread.messages.at(-1) : null;
+  const walk = (blocks, depth) => {
+    for (const b of blocks || []) {
+      if (b.type !== 'tool' || b.status !== 'running') continue;
+      const waiting = S.pending.has(b.id);
+      const what = b.name === 'ask_agent' ? `${esc(b.args?.agent || 'An agent')} is working on: ${esc(String(b.args?.task || '').slice(0, 120))}` : `${esc(TOOL_LABEL[b.name] || b.name)}${b.summary ? ` · ${esc(String(b.summary).slice(0, 120))}` : ''}`;
+      rows.push(`<li class="work ${waiting ? 'waiting' : 'running'}" style="margin-left:${depth * 12}px"><span class="dot"></span><span>${what}${waiting ? ' <em>(waiting for your OK)</em>' : ''}</span></li>`);
+      walk(b.children, depth + 1);
+    }
+  };
+  if (live?.role === 'assistant') {
+    walk(live.blocks, 0);
+    if (!rows.length) rows.push(`<li class="work running"><span class="dot"></span><span>${esc(live.status || (live.blocks?.at(-1)?.type === 'thought' ? 'Thinking…' : 'Writing the answer…'))}</span></li>`);
+  }
+  for (const p of (S.procs || []).filter((x) => x.running)) rows.push(`<li class="work server"><span class="dot"></span><span>Running: ${esc(p.id)}${p.url ? ` · ${esc(p.url)}` : ''}</span></li>`);
+  const waitingMsgs = S.thread ? queued(S.thread.id).length : 0;
+  if (waitingMsgs) rows.push(`<li class="work queued"><span class="dot"></span><span>${waitingMsgs} message${waitingMsgs === 1 ? '' : 's'} queued, sent when this answer ends</span></li>`);
+  return `<div class="plan-work-title">Working now</div><ul>${rows.join('') || '<li class="muted">Nothing running in the background.</li>'}</ul>`;
+}
+// Servers and terminal processes (Build's start_server, the terminal panel): checked every few seconds while the panel is open.
+async function refreshProcs() {
+  try { S.procs = await api.devList(); } catch { S.procs = []; }
+  if (!$('#plan-panel').classList.contains('hidden')) $('#plan-work').innerHTML = backgroundWorkHtml();
+}
+setInterval(() => { if (document.visibilityState === 'visible' && !$('#plan-panel').classList.contains('hidden')) refreshProcs(); }, 4000);
 
 let frame = 0;
 function scheduleRender() {
@@ -2269,6 +2306,8 @@ function renderSettings() {
   $('#unrestricted-mode').checked = S.settings.unrestricted === true;
   $('#orb-voice-only').checked = S.settings.orbVoiceOnly !== false;
   $('#show-control').checked = S.settings.showControl !== false;
+  $('#predict-text').checked = S.settings.predictText !== false;
+  $('#auto-continue').checked = S.settings.autoContinue !== false;
   $('#orb-captions').value = S.settings.orbCaptions || 'below';
   $('#orb-captions-fade').value = String(fadeSeconds(S.settings.orbCaptionsFade));
   $('#orb-thinking').value = ['low', 'medium'].includes(S.settings.orbThinking) ? S.settings.orbThinking : 'off';
@@ -2435,6 +2474,7 @@ function sendNextQueued(threadId) {
 async function sendMessage(text, { spoken = false, orb = false, fromQueue = false } = {}) {
   text = text.trim();
   if (!text) return;
+  if (!spoken && !orb) learnTyped(text);
   // "/coder fix this" runs that agent; "/coder" alone just switches to it.
   const command = orb ? null : parseAgentCommand(text, S.agents);
   if (command) {
@@ -2517,13 +2557,50 @@ function applyChatEvent(ev) {
     if (ev.error) msg.error = ev.error;
     if (ev.stopped) msg.stopped = true;
   } else applyEvent(msg.blocks, ev);
+  if (ev.type === 'tool-result' || ev.type === 'done') refreshProcs(); // a server may have started or stopped
   scheduleRender();
+}
+
+// ---- Prediction text (predict.js): the faded rest of what you are typing, after the cursor ----
+const guess = { predict: createPredictor([]), typed: [], text: '', hidden: null };
+async function loadTyped() {
+  try { guess.typed = await api.typedMessages(); guess.predict = createPredictor(guess.typed); } catch { /* no history: common words only */ }
+}
+function learnTyped(text) { guess.typed = [text, ...guess.typed].slice(0, 600); guess.predict = createPredictor(guess.typed); }
+function showGuess() {
+  const box = $('#input');
+  const ghost = $('#input-ghost');
+  const v = box.value;
+  const atEnd = document.activeElement === box && box.selectionStart === v.length && box.selectionEnd === v.length;
+  const slashOpen = !$('#slash-menu').classList.contains('hidden');
+  guess.text = S.settings.predictText !== false && atEnd && !slashOpen && guess.hidden !== v ? guess.predict(v) : '';
+  if (guess.hidden !== null && guess.hidden !== v) guess.hidden = null;
+  ghost.innerHTML = guess.text ? `${esc(v)}<span class="guess">${esc(guess.text)}</span><span class="guess-key">Tab</span>` : '';
+  ghost.style.paddingRight = `${12 + box.offsetWidth - box.clientWidth}px`; // the box's scroll bar: lines wrap at the same place
+  ghost.scrollTop = box.scrollTop;
+}
+// Tab takes the whole guess, → (at the end) its next word, Esc hides it. True when the key was used.
+function guessKey(e) {
+  if (!guess.text || e.isComposing || e.ctrlKey || e.altKey || e.metaKey) return false;
+  const box = $('#input');
+  let take = '';
+  if (e.key === 'Tab' && !e.shiftKey) take = guess.text;
+  else if (e.key === 'ArrowRight' && !e.shiftKey && box.selectionStart === box.value.length) take = firstWord(guess.text);
+  else if (e.key === 'Escape') { e.preventDefault(); guess.hidden = box.value; showGuess(); return true; }
+  if (!take) return false;
+  e.preventDefault();
+  box.value += take;
+  box.selectionStart = box.selectionEnd = box.value.length;
+  autosize();
+  showGuess();
+  return true;
 }
 
 function autosize() {
   const t = $('#input');
   t.style.height = 'auto';
   t.style.height = `${Math.min(t.scrollHeight, 220)}px`;
+  try { showGuess(); } catch { /* before the prediction text is set up */ }
 }
 
 // The menu of agents that opens above the chat box while a "/command" is typed.
@@ -2586,6 +2663,7 @@ function wire() {
   $('#composer').onsubmit = (e) => { e.preventDefault(); sendMessage($('#input').value); };
   $('#input').addEventListener('keydown', (e) => {
     const open = slash.items.length && !$('#slash-menu').classList.contains('hidden');
+    if (!open && guessKey(e)) return;
     if (open && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
       e.preventDefault();
       slash.index = (slash.index + (e.key === 'ArrowDown' ? 1 : slash.items.length - 1)) % slash.items.length;
@@ -2602,7 +2680,10 @@ function wire() {
       else sendMessage($('#input').value);
     }
   });
-  $('#input').addEventListener('input', () => { autosize(); slash.dismissed = false; slash.index = 0; renderSlashMenu(); });
+  $('#input').addEventListener('input', () => { autosize(); slash.dismissed = false; slash.index = 0; renderSlashMenu(); showGuess(); });
+  for (const ev of ['click', 'keyup', 'select', 'blur', 'focus']) $('#input').addEventListener(ev, () => showGuess());
+  $('#input').addEventListener('scroll', () => { $('#input-ghost').scrollTop = $('#input').scrollTop; });
+  loadTyped();
   $('#slash-menu').addEventListener('mousedown', (e) => {
     e.preventDefault(); // keep the cursor in the chat box
     const item = e.target.closest('.slash-item');
@@ -3051,6 +3132,8 @@ function wire() {
   $('#online-badge').onclick = () => setOnline(!S.settings.online);
   $('#unrestricted-badge').onclick = toggleUnrestricted;
   $('#show-control').onchange = (e) => setSetting({ showControl: e.target.checked });
+  $('#predict-text').onchange = (e) => { setSetting({ predictText: e.target.checked }); showGuess(); };
+  $('#auto-continue').onchange = (e) => setSetting({ autoContinue: e.target.checked });
   $('#orb-voice-only').onchange = async (e) => { await setSetting({ orbVoiceOnly: e.target.checked }); orbSys?.applyVoiceOnly(); if (e.target.checked) orbSys?.scheduleWake(300); };
   $('#file-access').onchange = async (e) => {
     const full = e.target.value === 'full';

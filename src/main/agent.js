@@ -48,6 +48,8 @@ export function createLoopGuard({ maxErrors = 3, maxRepeats = 4, softSteps = SOF
   return {
     // Counts a tool call: null, 'soft' (the budget is nearly used) or 'hard' (used up).
     step() { steps++; return steps > hardSteps ? 'hard' : steps === softSteps ? 'soft' : null; },
+    // A new round of a plan (plan-runner.js): its own step budget; blocked calls stay blocked.
+    newRound() { steps = 0; },
     before(name, args) {
       return blocked.has(`${name} ${stableArgs(args)}`)
         ? `Stopped: ${name} with these arguments already failed ${maxErrors} times in a row. Do not call it again. Tell the user what went wrong, or try a different approach.`
@@ -122,7 +124,7 @@ export function thinkingFor(setting, { mode, spoken, slow = false, text = '' }) 
 // word, and what is said in a chat stays out of the orb.
 // Exact answers (math, time and dates, units): in every mode, the orb too.
 export const QUICK_TOOLS = new Set(['calculator', 'date_time', 'convert_units']);
-export const ORB_TOOLS = new Set(['list_files', 'read_file', 'search_files', 'find_files', 'read_document', 'read_spreadsheet', 'open_path', 'search_library', 'calculator', 'date_time', 'convert_units', 'list_apps', 'open_app', 'list_windows', 'switch_window', 'close_app', 'windows_settings', 'system_control', 'system_info', 'music_player', 'web_search', 'read_webpage', 'remember']);
+export const ORB_TOOLS = new Set(['list_files', 'read_file', 'search_files', 'find_files', 'read_document', 'read_spreadsheet', 'open_path', 'search_library', 'calculator', 'date_time', 'convert_units', 'scorpion_settings', 'change_setting', 'scorpion_models', 'list_apps', 'open_app', 'list_windows', 'switch_window', 'close_app', 'windows_settings', 'system_control', 'system_info', 'music_player', 'web_search', 'read_webpage', 'remember']);
 
 // A workspace inside a folder the person trusts (Settings, or the Trust chip in Build): file changes
 // and commands there run without asking. Never a system folder, and not what asks 'always'.

@@ -4,6 +4,7 @@
 //   exec  — runs a shell command; needs approval unless auto-approve is on
 // All file paths are resolved inside the workspace folder and escapes are refused.
 import { dateTime, convertUnits } from './quick-answers.js';
+import { ASKS } from './self-settings.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -485,6 +486,28 @@ export const TOOLS = {
     description: 'Where Scorpion\'s own source code is on this computer, and how to change yourself. Call it when the user asks you to change, fix or add a feature to Scorpion itself.',
     params: { type: 'object', properties: {} },
     async run(_args, { services }) { return services.sourceInfo(); },
+  },
+  // Scorpion itself, when the user asks (self-settings.js): its settings and its models. Secrets are never shown or changed; what
+  // changes what Scorpion may do without asking asks the person every time.
+  scorpion_settings: {
+    access: 'system', noWorkspace: true, // (reading only; 'system' so it is there in Chat and the orb too)
+    description: "Scorpion's own settings, with their values now: all of them, or those whose name contains find (e.g. \"voice\", \"orb\", \"theme\"). Read it before change_setting, and when the user asks how Scorpion is set up.",
+    params: { type: 'object', properties: { find: { type: 'string' } } },
+    async run({ find }, { services }) { return services.describeSettings({ find }); },
+  },
+  change_setting: {
+    access: 'system', changes: true, noWorkspace: true,
+    approve: ({ key } = {}) => (ASKS.has(String(key || '').trim()) ? 'always' : null),
+    describeAction: ({ key, value }) => `change Scorpion's setting "${key}" to ${typeof value === 'string' ? value : JSON.stringify(value)}`,
+    description: "Change one of Scorpion's own settings when the user asks (the key from scorpion_settings; the value as true/false, a number, text or JSON). It takes effect at once, as in the Settings screen. To change the chat model use scorpion_models instead.",
+    params: { type: 'object', properties: { key: { type: 'string' }, value: { type: 'string' } } },
+    async run({ key, value }, { services }) { return services.changeSetting({ key, value }); },
+  },
+  scorpion_models: {
+    access: 'system', noWorkspace: true,
+    description: "Scorpion's chat models: action 'list' (the models on this computer, which one is in use and its working memory) or 'switch' with model (a name or part of it, e.g. 'qwen 9b') when the user asks to change model. The new model loads in the background; the next answer uses it.",
+    params: { type: 'object', properties: { action: { enum: ['list', 'switch'] }, model: { type: 'string' } } },
+    async run({ action = 'list', model }, { services }) { return action === 'switch' ? services.switchModel({ model }) : services.describeModels(); },
   },
   restart_scorpion: {
     access: 'exec', noWorkspace: true, approve: () => 'always',

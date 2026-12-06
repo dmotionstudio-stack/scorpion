@@ -693,5 +693,5 @@ test('summaries wait for an idle chat: before a reply only a chat about to overf
   assert.doesNotMatch(main, /history\?\.length \|\| 0\) > 12\) status\('Summarizing/, 'no "Summarizing" before every reply of a longer chat');
   assert.match(main, /if \(needsSummary\(thread\.history, info\.contextSize, SUMMARY_NOW\)\) \{\s*status\('Summarizing the earlier conversation…'\)/);
   assert.match(main, /cancelIdleSummary\(\); \/\/ a reply never waits[^\n]*\s*running\.set\(threadId, controller\)/);
-  assert.match(main, /scheduleIdleSummary\(\{ threadId, source, slot, contextSize: info\?\.contextSize \}\);\s*\}\s*return \{ threadId/);
+  assert.match(main, /scheduleIdleSummary\(\{ threadId, source, slot, contextSize: info\?\.contextSize \}\);\s*(?:if \(reloadAfterTurn[^\n]*\s*)?\}\s*return \{ threadId/);
 });

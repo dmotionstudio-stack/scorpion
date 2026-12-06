@@ -146,6 +146,7 @@ contextBridge.exposeInMainWorld('scorpion', {
 
   createThread: invoke('thread:create'),
   getThread: invoke('thread:get'),
+  typedMessages: invoke('chat:typed'),
   deleteThread: invoke('thread:delete'),
   renameThread: invoke('thread:rename'),
   setThreadAgent: invoke('thread:setAgent'),

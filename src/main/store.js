@@ -36,6 +36,8 @@ const DEFAULT_SETTINGS = {
   faceInsightsLive: true, // Interact's face camera shows expression, age and gender (when installed)
   lockLiveness: true, // face lock refuses photos and screens (when liveness is installed) // mode of the newest chat, used to warm the model up for the next one
   autoApprove: false, // run write/exec tools without asking
+  predictText: true, // prediction text in the chat box (renderer/predict.js)
+  autoContinue: true, // Build keeps going, step after step, until its plan is done (plan-runner.js)
   unrestricted: false, // Unrestricted mode (Settings → Privacy): the internet is on, Scorpion downloads models, agents and apps and runs commands without asking, and every one is written to the activity log. Only in chats you start yourself
   commandAllowlist: [], // exact commands the user chose "Always allow" for
   memoryEnabled: true, // saved memories + remember/forget tools
@@ -232,6 +234,17 @@ export function saveThread(thread) {
 
 export function deleteThread(id) {
   fs.rmSync(paths.thread(id), { force: true });
+}
+
+// What the person typed lately, newest first (the chat box's prediction text learns from it): their messages in the most recent chats.
+export function recentUserMessages({ chats = 60, max = 600 } = {}) {
+  const out = [];
+  for (const { id } of listThreads().slice(0, chats)) {
+    const t = getThread(id);
+    for (const m of [...(t?.messages || [])].reverse()) if (m.role === 'user' && typeof m.text === 'string' && m.text.trim()) out.push(m.text);
+    if (out.length >= max) break;
+  }
+  return out.slice(0, max);
 }
 
 export function listThreads() {

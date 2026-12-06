@@ -64,11 +64,13 @@ import { TelegramBot, pairingCode } from './telegram.js';
 import { createRemoteControl, APPROVE_MS } from './remote-control.js';
 import { windowsInput, macInput } from './remote-input.js';
 import { createControlOverlay } from './control-overlay.js';
+import { describeSettings, settingPatch, hideSecrets, findModel, describeModels } from './self-settings.js';
 import * as macControl from './mac-control.js';
 import { TOOLS, fileSystemRoots } from './tools.js';
 import { applyEvent } from '../shared/events.js';
 import { findIntent, MAIN_CONTROLS } from '../shared/intents.js';
-import { buildFunctions, buildSystemPrompt, withDocumentContext, withConversationRecall, isFactualQuestion, thinkingFor } from './agent.js';
+import { buildFunctions, buildSystemPrompt, withDocumentContext, withConversationRecall, isFactualQuestion, thinkingFor, createLoopGuard } from './agent.js';
+import { currentPlan, nextRound, roundMark, endNote } from './plan-runner.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const APP_ROOT = path.resolve(__dirname, '..', '..');
@@ -783,6 +785,8 @@ async function unloadIfIdle() {
 // The chat model loading now (a switch, a start-up): a message sent meanwhile waits for it, and says so (runAgentTurn), instead of
 // going to the model being replaced.
 let chatLoading = null;
+let applySettings = null; // (set where the IPC handlers are made)
+let reloadAfterTurn = false; // the AI changed the model (or its memory) during an answer: it loads once no chat is answering
 function loadChat() {
   const promise = loadChatNow();
   const entry = { promise };
@@ -1280,6 +1284,34 @@ const music = createMusic({
 function agentServices(settings, signal) {
   return {
     music,
+    // Scorpion itself (self-settings.js).
+    describeSettings: ({ find } = {}) => describeSettings(store.getSettings(), { find }),
+    async changeSetting({ key, value }) {
+      const patch = settingPatch(store.getSettings(), key, value);
+      if (patch instanceof Error) throw patch;
+      const k = Object.keys(patch)[0];
+      const next = await applySettings(patch, { deferModel: true });
+      send('settings:changed', next);
+      logUnrestricted({ name: 'changed a setting', summary: `${k} = ${JSON.stringify(hideSecrets(next[k], k))}`, args: {} });
+      return `Changed ${k} to ${JSON.stringify(hideSecrets(next[k], k))}.${reloadAfterTurn ? ' The model reloads with it as soon as this answer ends.' : ''}`;
+    },
+    async describeModels() {
+      const s = store.getSettings();
+      const info = await engine.engineInfo().catch(() => ({}));
+      const remote = (s.providers || []).find((p) => p.id === s.chatSource);
+      return describeModels({ models: models.listLocalModels(modelEnv()).filter((m) => m.kind === 'chat'), chosen: s.chatModel, loaded: info.chatModel || null, loading: chatLoading ? 'a model' : null, contextSize: info.contextSize, auto: s.modelAuto !== false, source: remote ? `${remote.model || 'a model'} on ${remote.name}` : null });
+    },
+    async switchModel({ model }) {
+      const list = models.listLocalModels(modelEnv()).filter((m) => m.kind === 'chat');
+      const { model: m, error } = findModel(list, model);
+      if (error) throw new Error(error);
+      const s = store.getSettings();
+      if (s.chatModel === m.path && s.chatSource === 'local') return `${m.name} is already the chat model.`;
+      const next = await applySettings({ chatModel: m.path, chatSource: 'local' }, { deferModel: true });
+      send('settings:changed', next);
+      logUnrestricted({ name: 'switched model', summary: m.name, args: {} });
+      return reloadAfterTurn ? `Switched to ${m.name}. It loads as soon as this answer ends (this answer is still from the model before); tell the user.` : `Switched to ${m.name}; it is loading now.`;
+    },
     startServer({ command, name, cwd }) {
       const s = devServers.start({ command, name, cwd });
       logUnrestricted({ name: 'started server', summary: `${s.command} in ${s.cwd}`, args: {} });
@@ -1408,8 +1440,10 @@ async function runAgentTurn({ thread, text, displayText = text, approve, workspa
   };
   // "Allow for this chat" and "Always" turn Unrestricted mode on from here (the rest of this answer too), after asking once.
   const goUnrestricted = () => Object.assign(settings, { unrestricted: true, online: true, autoApprove: true });
+  let denied = false; // the person said no to an action: the plan does not go on by itself (plan-runner.js)
   const requestApproval = async (info) => {
     const answer = await approve(info, controller.signal, threadId);
+    if (!answer) denied = true;
     if (answer === 'chat' && interactive) {
       thread.unrestricted = true;
       store.saveThread(thread);
@@ -1429,6 +1463,7 @@ async function runAgentTurn({ thread, text, displayText = text, approve, workspa
   const allowedFolders = full ? fileSystemRoots() : [...(base.allowedFolders || []), ...sessionFolders];
 
   const searcher = rag.createSearcher(settings);
+  const guard = createLoopGuard();
   let streamed = '';
   const info = source.remote ? { contextSize: source.contextSize || 32768, maxToolChars: 16000 } : await engine.engineInfo();
   const effort = source.remote ? null : orb ? (['low', 'medium'].includes(base.orbThinking) ? base.orbThinking : 'off') : slot === 'voice' && !['low', 'medium', 'high'].includes(settings.thinking) ? 'off' : await thinkingLevel(settings.thinking, { mode: settings.mode, spoken, text }, slot === 'voice' ? await voiceModelPath() : await effectiveChatModel());
@@ -1465,7 +1500,7 @@ async function runAgentTurn({ thread, text, displayText = text, approve, workspa
       maxTokens: replyTokens({ spoken: spoken || orb, mode: settings.mode, contextSize: info.contextSize || 8192, effort }),
       signal: controller.signal,
       functions: buildFunctions({
-        orb, settings, agent, rag: searcher, memory, threadId, emit, requestApproval, requestFolderAccess, allowedFolders, ...toolFlags(),
+        orb, settings, agent, guard, rag: searcher, memory, threadId, emit, requestApproval, requestFolderAccess, allowedFolders, ...toolFlags(),
         services: agentServices(settings, controller.signal), onUnrestricted: logUnrestricted,
         signal: controller.signal, streamedText: () => streamed,
         runHelper: (opts) => (source.remote ? remote.runRemoteHelper({ ...opts, provider: source, apiKey: providerKey(source) }) : engine.runHelperTurn({ ...opts, slot, threadId })),
@@ -1475,7 +1510,7 @@ async function runAgentTurn({ thread, text, displayText = text, approve, workspa
           if (!list.includes(command)) send('settings:changed', store.updateSettings({ commandAllowlist: [...list, command] }));
         },
       }),
-      continuation: () => continuationPrompt(assistant.blocks),
+      continuation: () => continuationPrompt(currentPlan(thread.messages, assistant.blocks)),
       onText: (delta) => { streamed += delta; emit({ type: 'text', delta }); },
       onThought: (delta) => emit({ type: 'thought', delta }),
     };
@@ -1491,6 +1526,20 @@ async function runAgentTurn({ thread, text, displayText = text, approve, workspa
       assistant.model = sourceLabel(source);
       thread.history = await runTurnWith(source, turn);
     }
+    // Build goes on through its plan by itself: the next open step, round after round, until every step is done.
+    if (!orb && !spoken) {
+      let before = null;
+      for (let round = 1; ; round++) {
+        const steps = currentPlan(thread.messages, assistant.blocks);
+        const next = nextRound({ mode: settings.mode, enabled: settings.autoContinue !== false, steps, round, stopped: controller.signal.aborted, denied, before, blocks: assistant.blocks });
+        if (!next.go) { const note = endNote(next.why, steps); if (note) emit({ type: 'text', delta: note }); break; }
+        before = roundMark(steps, assistant.blocks);
+        guard.newRound();
+        emit({ type: 'text', delta: '\n\n' });
+        status(`Continuing the plan: step ${next.index} of ${next.total}, ${next.step.title}`);
+        thread.history = await runTurnWith(source, { ...turn, history: thread.history, text: continuationPrompt(steps) });
+      }
+    }
     if (controller.signal.aborted) assistant.stopped = true;
   } catch (err) {
     assistant.error = err?.message || String(err);
@@ -1502,6 +1551,7 @@ async function runAgentTurn({ thread, text, displayText = text, approve, workspa
     memory.invalidateRecall();
     send('chat:event', { threadId, type: 'done', error: assistant.error, stopped: assistant.stopped, title: thread.title });
     scheduleIdleSummary({ threadId, source, slot, contextSize: info?.contextSize });
+    if (reloadAfterTurn && !running.size) { reloadAfterTurn = false; engine.unloadChatModel().catch(() => {}).then(() => loadChat()).catch(() => {}); }
   }
   return { threadId, error: assistant.error, text: streamed };
 }
@@ -1546,13 +1596,12 @@ async function runIdleSummaries() {
 
 // When a long turn pauses for room, the follow-up carries the live plan so the
 // model knows exactly where it is even after older context is dropped.
-function continuationPrompt(blocks) {
-  const plan = blocks.find((b) => b.type === 'plan');
+function continuationPrompt(steps = []) {
   const mark = (s) => (s.status === 'done' ? '[done]' : s.status === 'in_progress' ? '[in progress]' : '[todo]');
-  const status = plan?.steps?.length
-    ? `\nPlan status:\n${plan.steps.map((s) => `${mark(s)} ${s.title}`).join('\n')}`
+  const status = steps.length
+    ? `\nPlan status:\n${steps.map((s) => `${mark(s)} ${s.title}`).join('\n')}`
     : '';
-  return `(Scorpion: continuing the same task.)${status}\nCarry on with the next unfinished step. When every step is done and tested, give the final summary.`;
+  return `(Scorpion: continuing the same task.)${status}\nCarry on with the next unfinished step and mark it done with update_plan when it is finished. If you truly need the user's answer to go on, ask and stop. When every step is done and tested, give the final summary.`;
 }
 
 // Interactive approval: show Allow/Deny in the chat and wait for the click.
@@ -2328,9 +2377,20 @@ function registerIpc() {
     if (systemPreferences.getMediaAccessStatus('camera') === 'granted') return true;
     return systemPreferences.askForMediaAccess('camera');
   }
-  h('settings:update', async (patch) => {
+  // A change of settings, from the Settings screen or from Scorpion's AI (change_setting, scorpion_models: deferModel, so the model
+  // it is answering with is swapped only once the answer has ended, by runAgentTurn).
+  applySettings = async (patch, { deferModel = false } = {}) => {
     if (patch && 'remoteControl' in patch) { patch = { ...patch }; delete patch.remoteControl; } // only Settings → Connections (rc:*) changes it, with its warnings
     const before = store.getSettings();
+    const modelChange = (patch.chatModel && patch.chatModel !== before.chatModel) || (patch.modelAuto === true && before.modelAuto === false)
+      || (patch.contextSize && patch.contextSize !== before.contextSize) || (patch.gpuLayers !== undefined && patch.gpuLayers !== before.gpuLayers) || (patch.parallelChats !== undefined && patch.parallelChats !== before.parallelChats);
+    if (deferModel && modelChange && running.size) {
+      if (patch.chatModel && patch.chatModel !== before.chatModel && !('modelAuto' in patch)) patch = { ...patch, modelAuto: false };
+      const next = store.updateSettings(patch);
+      reloadAfterTurn = true;
+      send('settings:changed', next);
+      return next;
+    }
     // Choosing a model by hand keeps it (until Auto is chosen again).
     if (patch.chatModel && patch.chatModel !== before.chatModel && !('modelAuto' in patch)) patch = { ...patch, modelAuto: false };
     if (patch.modelAuto === true && before.modelAuto === false) await autoPickModel().catch(() => {});
@@ -2355,7 +2415,8 @@ function registerIpc() {
     if (['taskbar', 'railAway', 'appsFull', 'orbBubbles', 'orbTiles', 'orbCaptions', 'orbTitle'].some((k) => k in patch)) send('settings:changed', next);
     if ('appsFull' in patch) watchWindows();
     return next;
-  });
+  };
+  h('settings:update', (patch) => applySettings(patch));
 
   h('model:load', () => loadChat());
   h('model:download', async (id) => {
@@ -3076,6 +3137,7 @@ function registerIpc() {
   });
   h('app:setLoginStart', (mode) => setLoginStart(['tray', 'orb'].includes(mode) ? mode : 'off'));
   h('thread:get', (id) => liveThreads.get(id) || store.getThread(id));
+  h('chat:typed', () => store.recentUserMessages());
   // ---- mods
   h('mods:state', () => ({ folder: mods.dir, safe: mods.safe, notice: mods.notice(), mods: mods.list() }));
   h('mods:payload', () => mods.payload());
