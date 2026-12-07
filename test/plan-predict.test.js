@@ -86,6 +86,6 @@ test('the chat box shows it faded, Tab takes it, → a word, Esc hides it', () =
   assert.match(app, /if \(!spoken && !orb\) learnTyped\(text\);/);
   assert.match(app, /guess\.text = S\.settings\.predictText !== false && atEnd/);
   const html = fs.readFileSync(new URL('../src/renderer/index.html', import.meta.url), 'utf8');
-  assert.match(html, /<div class="input-wrap"><div class="input-ghost" id="input-ghost" aria-hidden="true"><\/div><textarea id="input"/);
+  assert.match(html, /<div class="input-ghost" id="input-ghost" aria-hidden="true"><\/div>\s*<textarea id="input"/);
   assert.match(fs.readFileSync(new URL('../src/preload.cjs', import.meta.url), 'utf8'), /typedMessages: invoke\('chat:typed'\)/);
 });

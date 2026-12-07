@@ -2576,7 +2576,9 @@ function showGuess() {
   guess.text = S.settings.predictText !== false && atEnd && !slashOpen && guess.hidden !== v ? guess.predict(v) : '';
   if (guess.hidden !== null && guess.hidden !== v) guess.hidden = null;
   ghost.innerHTML = guess.text ? `${esc(v)}<span class="guess">${esc(guess.text)}</span><span class="guess-key">Tab</span>` : '';
-  ghost.style.paddingRight = `${12 + box.offsetWidth - box.clientWidth}px`; // the box's scroll bar: lines wrap at the same place
+  // The faded copy sits exactly over the box (the box itself is left as it was): same place and size, and its scroll bar's width,
+  // so the lines wrap at the same place.
+  Object.assign(ghost.style, { left: `${box.offsetLeft}px`, top: `${box.offsetTop}px`, width: `${box.offsetWidth}px`, height: `${box.offsetHeight}px`, paddingRight: `${12 + box.offsetWidth - box.clientWidth}px` });
   ghost.scrollTop = box.scrollTop;
 }
 // Tab takes the whole guess, → (at the end) its next word, Esc hides it. True when the key was used.
