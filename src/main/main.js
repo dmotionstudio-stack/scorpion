@@ -71,6 +71,7 @@ import { applyEvent } from '../shared/events.js';
 import { findIntent, MAIN_CONTROLS } from '../shared/intents.js';
 import { buildFunctions, buildSystemPrompt, withDocumentContext, withConversationRecall, isFactualQuestion, thinkingFor, createLoopGuard } from './agent.js';
 import { currentPlan, nextRound, roundMark, endNote } from './plan-runner.js';
+import { raceAbort } from './abort-race.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const APP_ROOT = path.resolve(__dirname, '..', '..');
@@ -1516,7 +1517,7 @@ async function runAgentTurn({ thread, text, displayText = text, approve, workspa
     };
     status('Reading your message and its tools…'); // before the first word the model reads everything it was given
     try {
-      thread.history = await runTurnWith(source, turn);
+      thread.history = await raceAbort(runTurnWith(source, turn), controller.signal, thread.history);
     } catch (err) {
       // Fallback: the chosen source failed before saying anything.
       const fallback = sourceById(settings.fallbackSource);
@@ -1524,7 +1525,7 @@ async function runAgentTurn({ thread, text, displayText = text, approve, workspa
       emit({ type: 'text', delta: `*${sourceLabel(source)} failed (${String(err?.message || err).slice(0, 160)}). Answering with ${sourceLabel(fallback)} instead.*\n\n` });
       source = fallback;
       assistant.model = sourceLabel(source);
-      thread.history = await runTurnWith(source, turn);
+      thread.history = await raceAbort(runTurnWith(source, turn), controller.signal, thread.history);
     }
     // Build goes on through its plan by itself: the next open step, round after round, until every step is done.
     if (!orb && !spoken) {
@@ -1537,12 +1538,13 @@ async function runAgentTurn({ thread, text, displayText = text, approve, workspa
         guard.newRound();
         emit({ type: 'text', delta: '\n\n' });
         status(`Continuing the plan: step ${next.index} of ${next.total}, ${next.step.title}`);
-        thread.history = await runTurnWith(source, { ...turn, history: thread.history, text: continuationPrompt(steps) });
+        thread.history = await raceAbort(runTurnWith(source, { ...turn, history: thread.history, text: continuationPrompt(steps) }), controller.signal, thread.history);
       }
     }
     if (controller.signal.aborted) assistant.stopped = true;
   } catch (err) {
-    assistant.error = err?.message || String(err);
+    if (controller.signal.aborted) assistant.stopped = true; // stopped while waiting or reading: not an error
+    else assistant.error = err?.message || String(err);
   } finally {
     lastModelUse = Date.now();
     running.delete(threadId);

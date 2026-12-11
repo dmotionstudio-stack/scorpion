@@ -48,7 +48,7 @@ test('Build goes on until every step is done, and stops for Stop, a no, an error
 test('main.js runs the rounds; the panel shows the background work', () => {
   const main = fs.readFileSync(new URL('../src/main/main.js', import.meta.url), 'utf8');
   assert.match(main, /const next = nextRound\(\{ mode: settings\.mode, enabled: settings\.autoContinue !== false, steps, round, stopped: controller\.signal\.aborted, denied, before, blocks: assistant\.blocks \}\);/);
-  assert.match(main, /thread\.history = await runTurnWith\(source, \{ \.\.\.turn, history: thread\.history, text: continuationPrompt\(steps\) \}\);/);
+  assert.match(main, /thread\.history = await raceAbort\(runTurnWith\(source, \{ \.\.\.turn, history: thread\.history, text: continuationPrompt\(steps\) \}\), controller\.signal, thread\.history\);/);
   assert.match(main, /if \(!answer\) denied = true;/);
   assert.match(main, /orb, settings, agent, guard, rag: searcher/);
   const app = fs.readFileSync(new URL('../src/renderer/app.js', import.meta.url), 'utf8');
@@ -99,4 +99,26 @@ test('Stop is held down for 3 seconds, with a button that fills while it is held
   assert.match(app, /e\.key === ' ' \|\| e\.key === 'Enter'\) && !e\.repeat\) \{ e\.preventDefault\(\); stopHold\(\)/, 'the keyboard holds too');
   assert.match(fs.readFileSync(new URL('../src/renderer/styles.css', import.meta.url), 'utf8'), /#stop\.holding \.hold-fill \{ width: 100%; transition: width 3s linear; \}/);
   assert.match(fs.readFileSync(new URL('../src/renderer/index.html', import.meta.url), 'utf8'), /id="stop"[^>]*>\s*<span class="hold-fill"[\s\S]*Hold to stop/);
+});
+
+test('Stop ends an answer at once: a stop while waiting or reading is not lost, and the chat gives up on a slow engine (0.1.101)', async () => {
+  const { raceAbort } = await import('../src/main/abort-race.js');
+  const slow = new Promise((r) => setTimeout(() => r('late'), 400));
+  const c = new AbortController();
+  const t0 = Date.now();
+  setTimeout(() => c.abort(), 20);
+  assert.equal(await raceAbort(slow, c.signal, 'kept', 60), 'kept', 'after the grace time it gives up');
+  assert.ok(Date.now() - t0 < 300);
+  assert.equal(await raceAbort(Promise.resolve('done'), new AbortController().signal, 'kept', 60), 'done', 'no stop: the real result');
+  const quick = new AbortController();
+  quick.abort();
+  assert.equal(await raceAbort(new Promise((r) => setTimeout(() => r('wound down'), 10)), quick.signal, 'kept', 200), 'wound down', 'an engine that stops in time is used');
+  await assert.rejects(raceAbort(Promise.reject(new Error('x')), new AbortController().signal, null, 10), /x/);
+  const engine = fs.readFileSync(new URL('../src/main/engine.js', import.meta.url), 'utf8');
+  assert.match(engine, /if \(signal\?\.aborted\) throw new Error\('Stopped'\);/);
+  assert.match(engine, /signal\?\.addEventListener\('abort', wake, \{ once: true \}\)/, 'waiting for a lane ends on stop');
+  assert.match(engine, /if \(signal\?\.aborted\) break; \/\/ stopped before this part began/);
+  const main = fs.readFileSync(new URL('../src/main/main.js', import.meta.url), 'utf8');
+  assert.equal((main.match(/await raceAbort\(runTurnWith\(/g) || []).length, 3, 'first, fallback and plan rounds');
+  assert.match(main, /if \(controller\.signal\.aborted\) assistant\.stopped = true; \/\/ stopped while waiting or reading/);
 });

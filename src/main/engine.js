@@ -326,10 +326,11 @@ export function chatModelName(slot = 'main') {
 // One loaded model serves every chat, scheduled run and helper. A turn takes a lane: the one that already holds its chat (nothing to re-read),
 // else one with nothing in it, else the one used longest ago. When every lane is busy the turn waits for one (onQueued tells the person), and
 // a chat is never in two lanes. (Helpers run *inside* a main turn, on its lane's sequence, and don't take a lane.)
-async function acquireLane(slotName, threadId, onQueued) {
+async function acquireLane(slotName, threadId, onQueued, signal) {
   const chat = slots[slotName];
   let told = false;
   for (;;) {
+    if (signal?.aborted) throw new Error('Stopped');
     if (!chat.lanes.length) throw new Error('No chat model loaded. Pick one in Models.');
     if (!(threadId && chat.lanes.some((l) => l.busy && l.threadId === threadId))) {
       const free = chat.lanes.filter((l) => !l.busy);
@@ -337,7 +338,8 @@ async function acquireLane(slotName, threadId, onQueued) {
       if (lane) { lane.busy = true; lane.usedAt = Date.now(); return lane; }
     }
     if (!told) { told = true; try { onQueued?.(chat.lanes.length); } catch { /* only a message */ } }
-    await new Promise((wake) => chat.waiters.push(wake));
+    // Waiting for a free lane ends at once when the person stops.
+    await new Promise((wake) => { chat.waiters.push(wake); signal?.addEventListener('abort', wake, { once: true }); });
   }
 }
 function releaseLane(chat, lane) {
@@ -348,7 +350,7 @@ function releaseLane(chat, lane) {
 
 export async function runTurn(opts) {
   const slot = opts.slot || 'main';
-  const lane = await acquireLane(slot, opts.threadId, opts.onQueued);
+  const lane = await acquireLane(slot, opts.threadId, opts.onQueued, opts.signal);
   try {
     return await runTurnUnlocked({ ...opts, lane });
   } finally {
@@ -564,6 +566,7 @@ async function runTurnUnlocked({ threadId, history, systemPrompt, text, function
     let recoveries = 0;
     let textToolRescues = 0;
     for (let segment = 0; segment < MAX_SEGMENTS; segment++) {
+      if (signal?.aborted) break; // stopped before this part began (while waiting, or between parts)
       const segmentStop = new AbortController();
       const relay = () => segmentStop.abort();
       signal?.addEventListener('abort', relay, { once: true });
