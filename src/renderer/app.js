@@ -2458,6 +2458,7 @@ async function setChatAgent(agent) {
 // orb: said or typed in the orb: it goes to the orb's own conversation, and the chats stay as they are.
 // Messages sent while Scorpion is still answering in that chat wait in a queue (shown under the chat as "Queued", each with a ×),
 // and go one by one as each answer ends, even if you have moved to another chat meanwhile. Before 0.1.97 they were ignored.
+const STOP_HOLD_MS = 3000; // how long Stop is held to stop an answer
 const queued = (threadId) => S.queue.get(threadId) || [];
 function sendNextQueued(threadId) {
   const q = queued(threadId);
@@ -2691,7 +2692,22 @@ function wire() {
     const item = e.target.closest('.slash-item');
     if (item) pickSlash(Number(item.dataset.i));
   });
-  $('#stop').onclick = () => { speaker.stop(); if (S.thread) api.stop(S.thread.id); };
+  // Stop is held down for 3 seconds, so a stray click never cuts an answer short (the button fills while it is held).
+  const stopBtn = $('#stop');
+  let stopTimer = 0;
+  const stopNow = () => { stopRelease(); speaker.stop(); if (S.thread && S.running.has(S.thread.id)) api.stop(S.thread.id); };
+  const stopRelease = () => { clearTimeout(stopTimer); stopTimer = 0; stopBtn.classList.remove('holding'); stopBtn.querySelector('.hold-label').textContent = 'Hold to stop'; };
+  const stopHold = () => {
+    if (stopTimer) return;
+    stopBtn.classList.add('holding');
+    stopBtn.querySelector('.hold-label').textContent = 'Keep holding…';
+    stopTimer = setTimeout(stopNow, STOP_HOLD_MS);
+  };
+  stopBtn.addEventListener('pointerdown', (e) => { if (e.button === 0) { stopBtn.setPointerCapture?.(e.pointerId); stopHold(); } });
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) stopBtn.addEventListener(ev, () => { if (stopTimer) { stopRelease(); toast('Hold Stop down for 3 seconds to stop the answer.'); } });
+  stopBtn.addEventListener('keydown', (e) => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); stopHold(); } });
+  stopBtn.addEventListener('keyup', (e) => { if ((e.key === ' ' || e.key === 'Enter') && stopTimer) { stopRelease(); toast('Hold Stop down for 3 seconds to stop the answer.'); } });
+  stopBtn.addEventListener('click', (e) => e.preventDefault());
   wireVoice();
   wireInteract();
   wirePeople();

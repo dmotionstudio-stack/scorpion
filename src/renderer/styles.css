@@ -287,6 +287,11 @@ code, pre { font-family: var(--mono); }
 .composer-box textarea { position: relative; z-index: 1; }
 .input-ghost { position: absolute; left: 0; top: 0; width: 100%; height: 0; padding: 10px 12px; box-sizing: border-box; white-space: pre-wrap; overflow-wrap: break-word; word-break: break-word; overflow: hidden; pointer-events: none; color: transparent; border: 0; }
 .input-ghost .guess { color: var(--muted); opacity: .75; }
+/* Stop is a hold: the button fills while it is held, and the answer stops when it is full (3 seconds). */
+#stop { position: relative; overflow: hidden; user-select: none; touch-action: none; }
+#stop .hold-fill { position: absolute; inset: 0 auto 0 0; width: 0; background: rgba(255, 255, 255, .35); pointer-events: none; }
+#stop.holding .hold-fill { width: 100%; transition: width 3s linear; }
+#stop .hold-label { position: relative; }
 .input-ghost .guess-key { margin-left: 6px; padding: 0 5px; border: 1px solid var(--border); border-radius: 4px; font-size: 10px; color: var(--muted); vertical-align: 1px; }
 .composer-bar { display: flex; align-items: center; gap: 10px; padding: 4px 8px 6px; }
 /* The mode and Auto-approve, grouped in one drop-down in the message box */

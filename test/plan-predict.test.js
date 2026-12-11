@@ -89,3 +89,14 @@ test('the chat box shows it faded, Tab takes it, → a word, Esc hides it', () =
   assert.match(html, /<div class="input-ghost" id="input-ghost" aria-hidden="true"><\/div>\s*<textarea id="input"/);
   assert.match(fs.readFileSync(new URL('../src/preload.cjs', import.meta.url), 'utf8'), /typedMessages: invoke\('chat:typed'\)/);
 });
+
+test('Stop is held down for 3 seconds, with a button that fills while it is held (0.1.99+)', () => {
+  const app = fs.readFileSync(new URL('../src/renderer/app.js', import.meta.url), 'utf8');
+  assert.match(app, /const STOP_HOLD_MS = 3000;/);
+  assert.match(app, /stopTimer = setTimeout\(stopNow, STOP_HOLD_MS\);/);
+  assert.doesNotMatch(app, /\$\('#stop'\)\.onclick = \(\) => \{ speaker\.stop\(\)/, 'a click alone no longer stops');
+  assert.match(app, /for \(const ev of \['pointerup', 'pointercancel', 'pointerleave'\]\)[^\n]*stopRelease\(\); toast\('Hold Stop down for 3 seconds/);
+  assert.match(app, /e\.key === ' ' \|\| e\.key === 'Enter'\) && !e\.repeat\) \{ e\.preventDefault\(\); stopHold\(\)/, 'the keyboard holds too');
+  assert.match(fs.readFileSync(new URL('../src/renderer/styles.css', import.meta.url), 'utf8'), /#stop\.holding \.hold-fill \{ width: 100%; transition: width 3s linear; \}/);
+  assert.match(fs.readFileSync(new URL('../src/renderer/index.html', import.meta.url), 'utf8'), /id="stop"[^>]*>\s*<span class="hold-fill"[\s\S]*Hold to stop/);
+});
