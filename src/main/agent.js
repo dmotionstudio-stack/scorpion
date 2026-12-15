@@ -2,6 +2,7 @@
 // permission gate, and streams every step to the UI. node-llama-cpp keeps calling
 // functions until the model answers in plain text, which is the agent loop.
 import { isSmallTalk } from '../shared/small-talk.js';
+import { raceAbort } from './abort-race.js';
 import os from 'node:os';
 import path from 'node:path';
 import { defineChatSessionFunction } from 'node-llama-cpp';
@@ -37,6 +38,7 @@ const MAX_HELPER_OUTPUT = 6000;
 const stableArgs = (args) => JSON.stringify(args, Object.keys(args || {}).sort());
 // A step budget as well: a model that keeps trying (writing the same files, checking the same page) for hours is not getting closer. At
 // SOFT_STEPS it is told to wrap up; past HARD_STEPS no more tools run, and it tells the person where it is (they say "continue" for more).
+const STOPPED_TEXT = 'Stopped by the user. Do not call any more tools.';
 export const SOFT_STEPS = 40;
 export const HARD_STEPS = 60;
 export function createLoopGuard({ maxErrors = 3, maxRepeats = 4, softSteps = SOFT_STEPS, hardSteps = HARD_STEPS } = {}) {
@@ -472,7 +474,9 @@ export function buildFunctions(ctx) {
         }
 
         try {
-          const result = await tool.run(args, {
+          // Stop: no further tool starts, and a running one is not waited for (commands and downloads are ended by the signal).
+          if (signal?.aborted) { emit({ type: 'tool-result', id, ok: false, output: STOPPED_TEXT }); return STOPPED_TEXT; }
+          const result = await raceAbort(Promise.resolve().then(() => tool.run(args, {
             workspace: settings.workspace,
             allowed,
             rag,
@@ -483,7 +487,7 @@ export function buildFunctions(ctx) {
             threadId,
             onMemory: () => emit({ type: 'memory' }),
             services: ctx.services,
-          });
+          })), signal, STOPPED_TEXT);
           const full = typeof result === 'string' ? result : JSON.stringify(result, null, 1);
           const note = guard.after(name, args, true, full) + (budget === 'soft' ? `\n\n[Scorpion: ${SOFT_STEPS} steps used. Wrap up: finish what is essential, then give the user a short summary of what works and what is left.]` : '');
           emit({ type: 'tool-result', id, ok: true, output: full });
@@ -523,14 +527,14 @@ export function buildFunctions(ctx) {
           let helperText = '';
           const sub = (e) => emit({ ...e, parent: id });
           try {
-            const answer = await runHelper({
+            const answer = await raceAbort(runHelper({
               systemPrompt: buildSystemPrompt(settings, { docNames: [], agent: helper, isHelper: true, canAskForFolders: Boolean(requestFolderAccess) }),
               text: args.task,
               temperature: helper.temperature ?? settings.temperature,
               functions: buildFunctions({ ...ctx, agent: helper, isHelper: true, emit: sub, streamedText: () => helperText }),
               onText: (d) => { helperText += d; sub({ type: 'helper-text', delta: d }); },
               signal,
-            });
+            }), signal, STOPPED_TEXT);
             const output = (answer || helperText).trim() || '(the agent returned no answer)';
             emit({ type: 'tool-result', id, ok: true, output });
             return `${helper.name} replied:\n${output.slice(0, MAX_HELPER_OUTPUT)}`;

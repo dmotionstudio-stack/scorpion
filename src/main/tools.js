@@ -12,6 +12,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { evaluate } from './calc.js';
 import { extractText } from './rag.js';
 import { webSearch, readWebpage, UNTRUSTED } from './web.js';
+import { killTree } from './devserver.js';
 import { analyzeFile, analyzeImage, decodeFile, groupPhotos, listImages, cosine, SAME_PERSON } from './faces.js';
 import { describeFaces, insightsStatus } from './face-insights.js';
 import { searchLibrary, itemInfo, tagFile } from './library.js';
@@ -264,22 +265,40 @@ export function installCommand({ manager, name, scope = 'project' }, python = ['
   }
 }
 
+// Stop (the signal) and the time limit end the command with everything it started: npm starts node, a shell starts the program, and
+// killing only the first one left the rest running and its output pipes open, so the answer never ended.
 export function runProcess(file, args, { timeoutMs = COMMAND_TIMEOUT_MS, ...options } = {}, signal) {
   return new Promise((resolve) => {
-    const child = spawn(file, args, { windowsHide: true, ...options });
+    if (signal?.aborted) { resolve({ exitCode: -1, output: '[stopped by the user before it ran]' }); return; }
+    // (Elsewhere than Windows the command gets its own process group, so the whole group can be ended.)
+    const child = spawn(file, args, { windowsHide: true, detached: process.platform !== 'win32', ...options });
     let output = '';
+    let done = false;
+    let why = '';
     const add = (d) => { output += d.toString(); if (output.length > MAX_OUTPUT_CHARS * 2) output = output.slice(-MAX_OUTPUT_CHARS * 2); };
     child.stdout.on('data', add);
     child.stderr.on('data', add);
-    const kill = () => child.kill();
-    const timer = setTimeout(() => { output += `\n[timed out after ${Math.round(timeoutMs / 1000)}s]`; kill(); }, timeoutMs);
-    signal?.addEventListener('abort', kill, { once: true });
-    child.on('error', (err) => { clearTimeout(timer); resolve({ exitCode: -1, output: String(err) }); });
-    child.on('close', (code) => {
-      clearTimeout(timer);
-      signal?.removeEventListener('abort', kill);
-      resolve({ exitCode: code, output: clip(output.trim(), MAX_OUTPUT_CHARS) || '(no output)' });
-    });
+    const timers = [];
+    const finish = (exitCode, text) => {
+      if (done) return;
+      done = true;
+      timers.forEach(clearTimeout);
+      signal?.removeEventListener('abort', stop);
+      resolve({ exitCode, output: text });
+    };
+    const said = () => clip([output.trim(), why].filter(Boolean).join('\n'), MAX_OUTPUT_CHARS) || '(no output)';
+    const kill = (reason) => {
+      why = reason;
+      killTree(child.pid);
+      // What ignores the polite request is ended outright, and the answer never waits on it.
+      timers.push(setTimeout(() => { if (process.platform !== 'win32') { try { process.kill(-child.pid, 'SIGKILL'); } catch { /* gone */ } } }, 1000));
+      timers.push(setTimeout(() => { child.stdout.destroy(); child.stderr.destroy(); finish(-1, said()); }, 3000));
+    };
+    const stop = () => kill('[stopped by the user]');
+    timers.push(setTimeout(() => kill(`[timed out after ${Math.round(timeoutMs / 1000)}s]`), timeoutMs));
+    signal?.addEventListener('abort', stop, { once: true });
+    child.on('error', (err) => finish(-1, String(err)));
+    child.on('close', (code) => finish(why ? -1 : code, said()));
   });
 }
 

@@ -1364,8 +1364,11 @@ function agentServices(settings, signal) {
       const src = String(source || '').trim();
       let file;
       const cat = models.CATALOG.find((m) => m.id === src);
-      if (cat) file = await models.downloadModel(cat.id);
-      else if (/^hf:/i.test(src)) file = await models.downloadUri(src);
+      if (cat) {
+        const cancel = () => models.cancelDownload(cat.id); // Stop ends the download this answer started
+        signal?.addEventListener('abort', cancel, { once: true });
+        try { file = await models.downloadModel(cat.id); } finally { signal?.removeEventListener('abort', cancel); }
+      } else if (/^hf:/i.test(src)) file = await models.downloadUri(src, undefined, { signal });
       else {
         if (!/\.gguf(\?|$)/i.test(src)) throw new Error('Give a catalog id, an hf: address or a link to a .gguf file.');
         file = (await downloadFile(src, store.paths.models, { signal })).path;

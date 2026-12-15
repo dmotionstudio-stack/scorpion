@@ -404,6 +404,7 @@ function promptOptions({ functions, temperature, signal, onText, onThought, maxT
 export async function runHelperTurn({ systemPrompt, text, functions, temperature, signal, onText, slot = 'main', threadId = null }) {
   const chat = slots[slot];
   if (!chat.model) throw new Error('No chat model loaded');
+  if (signal?.aborted) return ''; // stopped before the helper began
   // The lane of the turn that asked for this helper (it is paused, waiting for the answer).
   const parent = chat.lanes.find((l) => l.busy && l.threadId === threadId) || chat.lanes.find((l) => l.busy) || chat.lanes[0];
   // Prefer a spare sequence (runs without disturbing the main chat's cache).

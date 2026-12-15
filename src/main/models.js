@@ -231,13 +231,13 @@ async function downloadDirect(item, signal, onProgress) {
 }
 
 // Download a model from a Hugging Face address (hf:user/repo/file.gguf), into the library.
-export async function downloadUri(uri, onProgress) {
+export async function downloadUri(uri, onProgress, { signal } = {}) {
   if (!/^hf:[^/\s]+\/[^/\s]+\/\S+\.gguf$/i.test(String(uri))) throw new Error('That is not a model address (hf:user/repo/file.gguf).');
   const downloader = await createModelDownloader({
     modelUri: uri, dirPath: paths.models, showCliProgress: false, skipExisting: true,
     onProgress: ({ totalSize, downloadedSize }) => onProgress?.({ totalSize, downloadedSize }),
   });
-  try { return await downloader.download(); } catch (err) { removePartial(downloader.entrypointFilePath); throw err; }
+  try { return await downloader.download({ signal }); } catch (err) { removePartial(downloader.entrypointFilePath); throw err; }
 }
 
 function removePartial(file) {
