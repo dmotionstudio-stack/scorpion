@@ -63,3 +63,12 @@ test('tools, helpers and downloads follow Stop', () => {
   assert.match(read('main.js'), /const cancel = \(\) => models\.cancelDownload\(cat\.id\);/);
   assert.match(read('main.js'), /models\.downloadUri\(src, undefined, \{ signal \}\)/);
 });
+
+// 0.1.102 release fix: a re-run of the publish job (after a later step failed) puts the files on the release that is already there, and the Cloudflare copies try three times.
+test('the release workflow can run again and retries the Cloudflare copies', () => {
+  const wf = (f) => fs.readFileSync(new URL(`../.github/workflows/${f}`, import.meta.url), 'utf8');
+  const rel = wf('release.yml');
+  assert.match(rel, /if gh release view "\$GITHUB_REF_NAME" >\/dev\/null 2>&1; then\s+gh release upload "\$GITHUB_REF_NAME" [^\n]*--clobber/);
+  assert.match(rel, /else\s+gh release create "\$GITHUB_REF_NAME"/);
+  for (const f of [rel, wf('linux-update.yml')]) assert.match(f, /put\(\) \{ for try in 1 2 3; do aws s3 cp [^\n]*&& return 0;/);
+});

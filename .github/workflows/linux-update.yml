@@ -101,7 +101,7 @@ jobs:
         run: |
           v="$(node -p "require('./package.json').version")"
           ls -la app
-          put() { aws s3 cp "$1" "s3://$R2_BUCKET/$v/$2" --endpoint-url "$R2_ENDPOINT" --no-progress; }
+          put() { for try in 1 2 3; do aws s3 cp "$1" "s3://$R2_BUCKET/$v/$2" --endpoint-url "$R2_ENDPOINT" --no-progress && return 0; echo "Copy of $2 failed (try $try of 3)"; sleep $((try * 10)); done; return 1; }
           for f in app/*.deb; do put "$f" "scorpion_${v}_amd64.deb"; done
           for f in app/*.AppImage; do put "$f" "Scorpion-$v.AppImage"; done
       - name: Not copied (no Cloudflare R2 secrets)

@@ -195,7 +195,13 @@ jobs:
           APT_SIGNING_KEY="$APT_SIGNING_KEY" bash scripts/sign-checksums.sh dist/SHA256SUMS
           notes="docs/releases/${GITHUB_REF_NAME}.md"
           if [ -f "$notes" ]; then set -- --notes-file "$notes"; else set -- --generate-notes; fi
-          gh release create "$GITHUB_REF_NAME" dist/*.exe dist/*.exe.blockmap dist/latest.yml dist/*.dmg dist/*.zip dist/*.zip.blockmap dist/latest-mac.yml dist/SHA256SUMS* --title "Scorpion ${GITHUB_REF_NAME#v}" "$@"
+          # Safe to run again: when the release is already there (a re-run after a later step failed), the files are put on it again instead of failing.
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/*.exe dist/*.exe.blockmap dist/latest.yml dist/*.dmg dist/*.zip dist/*.zip.blockmap dist/latest-mac.yml dist/SHA256SUMS* --clobber
+            if [ -f "$notes" ]; then gh release edit "$GITHUB_REF_NAME" --title "Scorpion ${GITHUB_REF_NAME#v}" --notes-file "$notes"; fi
+          else
+            gh release create "$GITHUB_REF_NAME" dist/*.exe dist/*.exe.blockmap dist/latest.yml dist/*.dmg dist/*.zip dist/*.zip.blockmap dist/latest-mac.yml dist/SHA256SUMS* --title "Scorpion ${GITHUB_REF_NAME#v}" "$@"
+          fi
       # The website's downloads come from Cloudflare R2 (a GitHub release holds files up to 2 GB; this is also where
       # the big Scorpion OS image goes). Files go to <bucket>/<version>/ under the names the website's catalog uses.
       - name: Copy the installers to Cloudflare R2
@@ -209,7 +215,7 @@ jobs:
           R2_ENDPOINT: https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
         run: |
           v="${GITHUB_REF_NAME#v}"
-          put() { aws s3 cp "$1" "s3://$R2_BUCKET/$v/$2" --endpoint-url "$R2_ENDPOINT" --no-progress; }
+          put() { for try in 1 2 3; do aws s3 cp "$1" "s3://$R2_BUCKET/$v/$2" --endpoint-url "$R2_ENDPOINT" --no-progress && return 0; echo "Copy of $2 failed (try $try of 3)"; sleep $((try * 10)); done; return 1; }
           put dist/SHA256SUMS SHA256SUMS; [ -f dist/SHA256SUMS.asc ] && put dist/SHA256SUMS.asc SHA256SUMS.asc
           for f in dist/*.exe; do put "$f" "Scorpion Setup $v.exe"; done
           for f in dist/*arm64.dmg; do put "$f" "Scorpion-$v-arm64.dmg"; done
