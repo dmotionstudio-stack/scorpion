@@ -490,7 +490,7 @@ export function buildFunctions(ctx) {
           })), signal, STOPPED_TEXT);
           const full = typeof result === 'string' ? result : JSON.stringify(result, null, 1);
           const note = guard.after(name, args, true, full) + (budget === 'soft' ? `\n\n[Scorpion: ${SOFT_STEPS} steps used. Wrap up: finish what is essential, then give the user a short summary of what works and what is left.]` : '');
-          emit({ type: 'tool-result', id, ok: true, output: full });
+          emit({ type: 'tool-result', id, ok: !signal?.aborted, output: full }); // a tool ended by Stop is not shown as done
           // Keep any one tool result from crowding out the rest of the context.
           return (full.length > maxToolChars
             ? `${full.slice(0, maxToolChars)}
