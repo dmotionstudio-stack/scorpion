@@ -18,6 +18,13 @@ touch this site.
 | `updates.html` | News and release notes, filterable |
 | `guide.html` | Install steps (Windows, Mac, USB), requirements, FAQ |
 | `success.html` | Where Stripe sends buyers back: their download links and USB status |
+| `android.html` | Scorpion for Android: what it does and the free `.apk` (served by `/android/download`, with its version, size and SHA-256 from `/android/latest.json`) |
+| `verify.html` | How to check a download against its published checksum and signature (`/checksums/...`) |
+| `privacy.html` | The privacy policy |
+
+The home page also shows **how many times Scorpion has been downloaded** (`assets/downloads-count.js` reads
+`GET /api/downloads-count`): the installers' download counts on the GitHub releases, plus our own count for files the Worker
+streams from the bucket (kept in KV; a resumed download or a `HEAD` request is not counted twice).
 
 ## The ORB and the humanoid
 
@@ -153,10 +160,20 @@ GitHub does the rest when you release (the secrets to set once, and the full pic
 
 Each workflow skips its Cloudflare steps, with a yellow warning on its run, when its secrets are not set.
 
-## Other places to run it (Hugging Face, Vercel)
+Live at https://www.scorpionai.tech and https://scorpionai.tech (the domain's nameservers are Cloudflare's). Still to do by hand
+once: verify the sending domain at Resend, add the Stripe webhook (see *Customer sign-in*), and create the R2 bucket
+`scorpion-downloads` (until it exists, deploy from a copy of `wrangler.toml` without the `[[r2_buckets]]` block and with
+`DOWNLOAD_BASE_URL = ""`, as the first live deploys did).
 
-These serve the pages and the checkout, order and download functions, but not what needs the Worker: the `r2://` private
-bucket, the free `/dl` route and sign-in (KV). Cloudflare is the supported home.
+## Other places to run it (GitHub Pages, Hugging Face, Vercel)
+
+These serve the pages and some of the functions, but not what needs the Worker: the `r2://` private bucket, the free `/dl`
+route and sign-in (KV). Cloudflare is the supported home.
+
+- **GitHub Pages** (`github-pages/`, repo `dmotionstudio-stack/scorpionai`): a static copy of the pages, no backend (the
+  checkout button then says payments aren't switched on). It is a separate repository because this repository's own Pages
+  site serves the signed apt repository. `github-pages/publish.sh` copies the site there.
+- **Hugging Face**: a static Space (`hf-space/`, pushed with `hf-space/push.ps1`, which asks for the token and never stores it).
 
 ## Deploy (Hugging Face Space)
 
