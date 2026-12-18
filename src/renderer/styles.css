@@ -1142,3 +1142,7 @@ body.ix-voice-only .ix-ask, body.ix-voice-only .ix-facecam, body.ix-voice-only .
 /* Tracking without showing it: the camera views and the status stay on, out of sight (so the tracking still sees); an error still shows. */
 body.tracking-hidden .ix-cam:not([data-error]), body.tracking-hidden .ix-facecam, body.tracking-hidden .hand-cam:not([data-error]) { position: fixed; left: 0; top: 0; right: auto; bottom: auto; width: 2px; height: 2px; max-height: 2px; overflow: hidden; opacity: .01; border: 0; pointer-events: none; z-index: -1; }
 body.tracking-hidden .ix-facecam * { pointer-events: none; }
+
+/* Scorpion Voice (the lite build): the library, home and camera features are not part of it. */
+body.lite #open-library, body.lite #open-home { display: none !important; }
+body.lite .field:has(#hands-always), body.lite .toggle:has(#orb-hands), body.lite .toggle:has(#orb-face) { display: none !important; }

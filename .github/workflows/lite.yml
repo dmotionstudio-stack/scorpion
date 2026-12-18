@@ -1,0 +1,43 @@
+# Builds Scorpion Voice, the lite build (Windows installer and Mac dmg/zip), and keeps them as downloads of this run.
+# It publishes nothing: run it from the Actions tab. The settings are made by scripts/make-lite-config.mjs.
+name: Lite
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            script: dist:lite:win
+            name: windows-x64
+          - os: macos-latest
+            script: dist:lite:mac -- --arm64
+            name: mac-arm64
+          - os: macos-15-intel
+            script: dist:lite:mac -- --x64
+            name: mac-x64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Build Scorpion Voice
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+        run: npm run ${{ matrix.script }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: scorpion-voice-${{ matrix.name }}
+          path: |
+            release-lite/*.exe
+            release-lite/*.dmg
+            release-lite/*.zip
+          if-no-files-found: error

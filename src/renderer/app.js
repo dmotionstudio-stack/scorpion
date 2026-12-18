@@ -93,6 +93,7 @@ function toast(text, ms = 4000) {
 async function refresh() {
   Object.assign(S, await api.state());
   document.documentElement.dataset.perf = S.perf || 'full';
+  document.body.classList.toggle('lite', S.lite === true); // Scorpion Voice: the heavy screens are not shown
   renderAll();
 }
 

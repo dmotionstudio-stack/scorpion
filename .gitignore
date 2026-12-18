@@ -10,3 +10,5 @@ os/out/
 
 # The Node runtime the Linux build ships for the model engine (CI downloads it)
 vendor/
+electron-builder.lite.json
+release-lite/

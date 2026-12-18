@@ -69,6 +69,7 @@ import * as macControl from './mac-control.js';
 import { TOOLS, fileSystemRoots } from './tools.js';
 import { applyEvent } from '../shared/events.js';
 import { findIntent, MAIN_CONTROLS } from '../shared/intents.js';
+import { LITE, LITE_DEFAULTS } from './flavor.js';
 import { buildFunctions, buildSystemPrompt, withDocumentContext, withConversationRecall, isFactualQuestion, thinkingFor, createLoopGuard } from './agent.js';
 import { currentPlan, nextRound, roundMark, endNote } from './plan-runner.js';
 import { raceAbort } from './abort-race.js';
@@ -631,6 +632,7 @@ async function state() {
     tools: Object.entries(TOOLS).map(([name, t]) => ({ name, access: t.access, description: t.description.split('. ')[0] })).concat([{ name: 'ask_agent', access: 'agent', description: 'Hand subtasks to other agents' }]),
     schedules: scheduleView(),
     loginStart: loginStart(),
+    lite: LITE,
     fullMode,
     live: process.platform === 'linux' && winctl.isLiveSession(), // Scorpion OS from the ISO or a USB stick
     taskbarInset: taskbarInset(),
@@ -3230,6 +3232,8 @@ function ensureTrayHint() {
 app.whenReady().then(async () => {
   if (!primary) return;
   store.initStore(app.getPath('userData'));
+  // Scorpion Voice (lite): the first start turns the voice assistant on (flavor.js).
+  if (LITE && !store.getSettings().liteInit) store.updateSettings(LITE_DEFAULTS);
   // Windows: the helper (windows, the mouse, the taskbar's room) is built and kept here.
   winHelper.initHelper(path.join(app.getPath('userData'), 'bin'));
   desktop.initShell({ BrowserWindow, screen, preload: path.join(__dirname, '..', 'preload.cjs'), dataDir: app.getPath('userData'), getMainWindow: () => win, showView, getLayout: () => taskbarSettings().layout, perf: currentPerf,
@@ -3316,7 +3320,7 @@ app.whenReady().then(async () => {
   if (process.platform === 'linux') {
     updates = createUpdates({ sys: winctl, send, getSettings: store.getSettings, updateSettings: store.updateSettings, onInstallAsked: () => showView('settings', { section: 'system' }) });
     updates.start();
-  } else {
+  } else if (!LITE) { // a lite copy has no updater yet: it is a download from the lite page
     appUpdates = createAppUpdates({
       version: app.getVersion(),
       packaged: app.isPackaged,
@@ -3354,7 +3358,8 @@ app.whenReady().then(async () => {
   // Full mode from the start (once the window is on screen, so nothing flashes).
   if (!startHidden && store.getSettings().fullModeAtStart !== false && !accessSettings().keyboard) { if (win.isVisible()) setFullMode(true); else win.once('show', () => setFullMode(true)); }
   // Signed in with "Open the orb": Scorpion fills the screen with the orb.
-  if (startOrb && !asDesktop) { win.maximize(); showView('orb', { signin: true }); }
+  // Scorpion Voice (lite) always starts as the orb: it is a voice assistant first.
+  if ((startOrb || LITE) && !asDesktop) { win.maximize(); showView('orb', { signin: true }); }
   app.on('activate', showWindow);
 });
 

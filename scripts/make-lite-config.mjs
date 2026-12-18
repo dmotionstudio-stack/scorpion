@@ -1,0 +1,42 @@
+// Writes electron-builder.lite.json: the build settings of Scorpion Voice (the lite build), made from the normal ones in package.json.
+//   node scripts/make-lite-config.mjs && npx electron-builder --win --config electron-builder.lite.json --publish never
+// It is the same app with: its own name and app id (so it installs beside Scorpion and keeps its own data), no camera/hand library
+// (@mediapipe), no spreadsheet library (exceljs), no Vulkan graphics build of the engine on Windows (the CPU one runs the small
+// models it starts with), and "scorpionFlavor": "lite" in its package.json (src/main/flavor.js turns the voice assistant on).
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+export const LITE_NAME = 'Scorpion Voice';
+// Everything that is not the app: electron-builder packs the whole project folder unless told not to.
+export const LITE_EXCLUDES = ['!release/**', '!release-lite/**', '!docs/**', '!test/**', '!website/**', '!os/**', '!spaces/**', '!scripts/**', '!marketing/**', '!graphify-out/**', '!README.md', '!testers-*.csv', '!electron-builder.lite.json', '!node_modules/@mediapipe/**', '!node_modules/exceljs/**', '!src/vendor/mediapipe/**'];
+const WIN_ONLY_EXCLUDES = ['!node_modules/@node-llama-cpp/win-x64-vulkan/**'];
+
+export function liteConfig(pkg) {
+  const base = JSON.parse(JSON.stringify(pkg.build));
+  const c = { ...base };
+  c.appId = 'app.scorpion.voice';
+  c.productName = LITE_NAME;
+  c.directories = { ...(base.directories || {}), output: 'release-lite' };
+  delete c.publish; // a lite copy has no updater yet: it is downloaded
+  c.files = [...base.files, ...LITE_EXCLUDES];
+  c.extraMetadata = { name: 'scorpion-voice', productName: LITE_NAME, scorpionFlavor: 'lite' };
+  // The platform's own file list is the one electron-builder uses for that platform, so the exclusions go there too.
+  c.win = { ...base.win, files: [...(base.win?.files || []), ...LITE_EXCLUDES, ...WIN_ONLY_EXCLUDES], artifactName: 'Scorpion-Voice-Setup-${version}.${ext}' };
+  c.nsis = { ...base.nsis, shortcutName: LITE_NAME, uninstallDisplayName: LITE_NAME };
+  c.mac = {
+    ...base.mac,
+    files: [...(base.mac?.files || []), ...LITE_EXCLUDES],
+    artifactName: 'Scorpion-Voice-${version}-${arch}.${ext}',
+    extendInfo: { ...(base.mac?.extendInfo || {}), NSCameraUsageDescription: 'Scorpion Voice does not use the camera.' },
+  };
+  delete c.linux; // Windows and macOS only for now
+  return c;
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+  fs.writeFileSync(path.join(root, 'electron-builder.lite.json'), `${JSON.stringify(liteConfig(pkg), null, 2)}\n`);
+  console.log('Wrote electron-builder.lite.json');
+}

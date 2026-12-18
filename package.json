@@ -16,7 +16,9 @@
     "dist:mac": "electron-builder --mac",
     "dist": "electron-builder",
     "dist:portable": "electron-builder --win dir && node scripts/make-portable.mjs",
-    "dist:linux": "electron-builder --linux"
+    "dist:linux": "electron-builder --linux",
+    "dist:lite:win": "node scripts/make-lite-config.mjs && electron-builder --win --x64 --config electron-builder.lite.json --publish never",
+    "dist:lite:mac": "node scripts/make-lite-config.mjs && electron-builder --mac --config electron-builder.lite.json --publish never"
   },
   "dependencies": {
     "@huggingface/transformers": "3.8.1",
