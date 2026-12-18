@@ -108,6 +108,7 @@ const DEFAULT_SETTINGS = {
   showControl: true, // a glowing edge, a label and click ripples on screen whenever the PC is controlled (control-overlay.js)
   orbVoiceOnly: true, // the orb is a voice chat: say "Scorpion" and ask, the answer is spoken; no typing, shortcuts, apps or camera on its screen (needs the voice installed)
   wakeWord: false, // saying "Scorpion" starts listening while the orb is open
+  assistantMode: false, // Settings → Voice: Scorpion as a voice assistant: opens its orb at sign-in, listens for "Scorpion" and answers aloud
   settingsVersion: 0, // which of the steps below these settings have been through
 };
 

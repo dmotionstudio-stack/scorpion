@@ -174,6 +174,33 @@ export function parseAction(text, { lang = 'en' } = {}) {
   return null;
 }
 
+// Quick controls of the computer, done at once without the model: "set the volume to 40 percent", "brightness 70",
+// "minimize Chrome", "maximize the calculator", "restore Spotify". Returns { say, control: 'set_volume' | 'brightness', amount }
+// or { say, window, action } or null. English only. A level must be a number (written or spoken as digits); the window name is
+// matched against the open windows by the caller, and a name that matches none goes to the model.
+const LEVEL_WORDS = { zero: 0, ten: 10, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90, hundred: 100, 'a hundred': 100, 'one hundred': 100, half: 50, max: 100, maximum: 100, full: 100 };
+const levelOf = (s) => {
+  const w = String(s || '').trim();
+  if (/^\d{1,3}$/.test(w)) return Math.min(100, Number(w));
+  return Object.hasOwn(LEVEL_WORDS, w) ? LEVEL_WORDS[w] : null;
+};
+const WINDOW_VERBS = { minimize: 'minimize', minimise: 'minimize', maximize: 'maximize', maximise: 'maximize', restore: 'restore', 'bring up': 'focus', 'bring back': 'restore' };
+export function parseQuickControl(text, { lang = 'en' } = {}) {
+  if (String(lang || 'en').toLowerCase().split('-')[0] !== 'en') return null;
+  const t = clean(text).replace(/^(?:hey |ok |okay )?(?:scorpion )?(?:please |can you |could you |would you )?/, '').replace(/ please$/, '').trim();
+  if (!t || t.split(' ').length > 9) return null;
+  const vol = /^(?:set |turn |put |change )?(?:the )?(?:volume|sound)(?: up| down)?(?: to| at| on)? ([a-z0-9 ]+?)(?: percent| %)?$/.exec(t);
+  if (vol) { const n = levelOf(vol[1]); if (n !== null) return { say: `Volume ${n} percent.`, control: 'set_volume', amount: n }; }
+  const bright = /^(?:set |turn |put |change )?(?:the |my )?(?:screen |display )?brightness(?: up| down)?(?: to| at| on)? ([a-z0-9 ]+?)(?: percent| %)?$/.exec(t);
+  if (bright) { const n = levelOf(bright[1]); if (n !== null) return { say: `Brightness ${Math.max(5, n)} percent.`, control: 'brightness', amount: Math.max(5, n) }; }
+  const win = /^(minimi[sz]e|maximi[sz]e|restore|bring up|bring back)(?: the| my)? ([a-z0-9][a-z0-9 .+-]{0,30}?)(?: window| app)?$/.exec(t);
+  if (win && !/^(?:it|that|this|everything|all|all windows|windows)$/.test(win[2])) {
+    const action = WINDOW_VERBS[win[1]] || 'focus';
+    return { say: `${action === 'focus' ? 'Bringing up' : action === 'restore' ? 'Restoring' : action === 'minimize' ? 'Minimizing' : 'Maximizing'} ${win[2]}.`, window: win[2], action };
+  }
+  return null;
+}
+
 // The installed app a spoken name means: an exact name, then one that starts with it, then a word of it, then one containing it.
 // apps: [{ name, id }]. Null when nothing fits well (the model then gets the request).
 export function bestApp(query, apps) {

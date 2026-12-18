@@ -1173,6 +1173,7 @@ function renderVoiceSettings() {
   $('#voice-options').classList.toggle('hidden', !v.installed);
   if (!v.installed) return;
   $('#voice-speak').checked = Boolean(S.settings.voiceSpeak);
+  $('#assistant-mode').checked = S.settings.assistantMode === true;
   const here = currentLanguage();
   const voices = v.languageVoices?.[here.id] || v.voices; // the voices for this language (English: Kokoro's English ones)
   const chosen = here.id === 'en' ? S.settings.voiceName : S.settings.languageVoices?.[here.id] || voices[0]?.id;
@@ -1237,6 +1238,17 @@ function wireVoice() {
     if (S.view === 'settings') renderVoiceSettings();
     renderInteract();
   });
+  // The voice assistant: the orb at sign-in, the wake word and spoken replies, as one switch (and back off together).
+  $('#assistant-mode').onchange = async (e) => {
+    const on = e.target.checked;
+    S.settings = await api.updateSettings({ assistantMode: on, wakeWord: on, voiceSpeak: on });
+    if (on) S.loginStart = await api.setLoginStart('orb');
+    else if (S.loginStart === 'orb') S.loginStart = await api.setLoginStart('off');
+    if (!on) speaker.stop();
+    renderVoiceButtons();
+    renderVoiceSettings();
+    if (S.view === 'settings') { const a = $('#open-at-login'); if (a) a.checked = S.loginStart !== 'off'; const l = $('#login-start'); if (l) l.value = S.loginStart || 'off'; }
+  };
   $('#voice-speak').onchange = async (e) => {
     if (!e.target.checked) speaker.stop();
     S.settings = await api.updateSettings({ voiceSpeak: e.target.checked });

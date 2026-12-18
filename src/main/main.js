@@ -2647,6 +2647,12 @@ function registerIpc() {
   });
   h('shell:show', (view) => { showView(view || 'home'); return true; });
   // The keyboard's volume keys (each step is 2%).
+  // Quick spoken controls (orb-commands.js parseQuickControl): a level (volume, brightness) or a window action, done at once.
+  h('shell:voicecontrol', async ({ control, amount, window: target, action } = {}) => {
+    if (control === 'set_volume' || control === 'brightness') { const r = await winctl.systemControl(control, Number(amount)); if (control === 'set_volume') showOsd('volume'); return r; }
+    if (target && ['minimize', 'maximize', 'restore', 'focus'].includes(action)) { const done = await winctl.windowAction(String(target).slice(0, 60), action); return `${action}: ${done.title}`; }
+    throw new Error('Unknown quick control');
+  });
   h('shell:volume', async (action) => { const r = await winctl.volumeStep(action); showOsd('volume'); return r; });
   // The welcome's internet step (Scorpion OS): online or not, the Wi-Fi
   // networks in range, joining one. Windows and macOS handle their own.

@@ -10,7 +10,7 @@
 //   left (orb-frame.js does the window work), the orb moves to the right.
 // - At sign-in the orb greets the person it recognizes.
 // - The wake word: saying "Scorpion" starts listening.
-import { instantCommand, parseMusic, parseAction, parseLook, parseSwitch, parseSoundCheck, bestApp, parseWake, parseYesNo, matchShortcut, nextIndex, callGreeting } from './orb-commands.js';
+import { instantCommand, parseQuickControl, parseMusic, parseAction, parseLook, parseSwitch, parseSoundCheck, bestApp, parseWake, parseYesNo, matchShortcut, nextIndex, callGreeting } from './orb-commands.js';
 import { intentsFor, matchSpoken } from '/shared/intents.js';
 import { PLATFORM } from './palette.js';
 import { orbT, orbHint } from './orb-text.js';
@@ -429,6 +429,13 @@ export function initOrbSystem(ctx) {
       caption(q.say);
       if (q.volume) for (let i = 0; i < (q.volume === 'mute' ? 1 : IS_WINDOWS ? 5 : 2); i++) api.shellVolume(q.volume).catch(() => {});
       if (q.volume !== 'mute' && S.voice?.installed) speaker.say(q.say);
+      return true;
+    }
+    // A level or a window, at once: "set the volume to 40", "minimize Chrome". A window that is not open says so; nothing goes to the model.
+    const qc = parseQuickControl(text, { lang });
+    if (qc) {
+      $('#ix-you').textContent = text;
+      api.shellVoiceControl(qc).then(() => say(qc.say)).catch((err) => say(qc.window ? `I couldn't find ${qc.window} open.` : errText(err)));
       return true;
     }
     // Background noises are ignored; only when asked does Scorpion listen to the room and say what it hears.
