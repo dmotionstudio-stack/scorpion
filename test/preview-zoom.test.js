@@ -52,3 +52,12 @@ test('a bad zoom counts as 100%, and a hidden pane is taken off the window', () 
   preview.rezoom(1.5); // still hidden after a zoom change
   assert.equal(children.size, 0);
 });
+
+// 0.1.105: in a narrow pane or at a big interface size the address box was squeezed to a sliver; it keeps a usable width now.
+test('the browser bar keeps its address box a usable width and moves it to its own row when the pane is narrow', async () => {
+  const fs = await import('node:fs');
+  const css = fs.readFileSync(new URL('../src/renderer/styles.css', import.meta.url), 'utf8');
+  assert.match(css, /#dock-preview \.dock-bar \{ flex-wrap: wrap; \}/);
+  assert.match(css, /#dock-preview \.dock-bar \.btn \{ flex: none; white-space: nowrap; \}/);
+  assert.match(css, /#dock-preview \.dock-bar #preview-url \{ flex: 1 1 11rem; min-width: 9rem; \}/);
+});

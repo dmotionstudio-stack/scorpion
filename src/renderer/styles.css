@@ -981,6 +981,10 @@ html.full-wall .sidebar { background: color-mix(in srgb, var(--panel) 62%, trans
 .dock-pane.hidden { display: none; }
 .dock-bar { display: flex; gap: 4px; padding: 6px 8px; align-items: center; }
 .dock-bar input[type=text], .dock-bar select { flex: 1; min-width: 0; }
+/* The browser bar keeps its address box a usable width: in a narrow pane or at a big interface size the box moves to its own row, and the buttons never squeeze. */
+#dock-preview .dock-bar { flex-wrap: wrap; }
+#dock-preview .dock-bar .btn { flex: none; white-space: nowrap; }
+#dock-preview .dock-bar #preview-url { flex: 1 1 11rem; min-width: 9rem; }
 .dock-sub { display: flex; justify-content: space-between; gap: 8px; padding: 0 10px 4px; }
 .preview-host { flex: 1; min-height: 120px; margin: 0 8px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel-2); padding: 12px; overflow: auto; }
 .dev-out { flex: 1; margin: 0 8px; padding: 8px; overflow: auto; white-space: pre-wrap; word-break: break-word; font: 12px/1.4 ui-monospace, Consolas, monospace; background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; }
