@@ -12,6 +12,7 @@ export function createPreview({ WebContentsView, session, getWindow, openExterna
   let view = null;
   let attached = false;
   let bounds = { x: 0, y: 0, width: 0, height: 0 };
+  let pageRect = null; // the pane's place as the page measured it (CSS pixels), kept to place it again when the zoom changes
   let wanted = false; // the pane is open
   let agentAt = 0; // when the agent last used the page: a download it starts by a click is refused
   let guarded = false;
@@ -65,12 +66,18 @@ export function createPreview({ WebContentsView, session, getWindow, openExterna
     return wc().loadURL(url).catch((err) => { /* a server that is not up yet: the page says so */ if (!/ERR_ABORTED/.test(err.message)) throw err; });
   }
   return {
-    // The pane's place (CSS pixels of the window) and whether it is open.
-    setBounds({ x, y, width, height, visible }) {
-      bounds = { x: Math.round(x), y: Math.round(y), width: Math.max(0, Math.round(width)), height: Math.max(0, Math.round(height)) };
+    // The pane's place as the page measured it (CSS pixels) and whether it is open. The view is placed in the window's own
+    // units, and the page is zoomed by the interface size (Settings → Look), so the place is multiplied by that zoom:
+    // without it the page showed in the wrong place and size, over the chat, at any size but 100%.
+    setBounds({ x, y, width, height, visible }, zoom = 1) {
+      pageRect = { x, y, width, height, visible };
+      const z = Number(zoom) > 0 ? Number(zoom) : 1;
+      bounds = { x: Math.round(x * z), y: Math.round(y * z), width: Math.max(0, Math.round(width * z)), height: Math.max(0, Math.round(height * z)) };
       wanted = Boolean(visible) && bounds.width > 20 && bounds.height > 20;
       if (wanted) attach(); else detach();
     },
+    // The zoom changed: place the pane again from what the page last measured.
+    rezoom(zoom) { if (pageRect) this.setBounds(pageRect, zoom); },
     load,
     nav(action) {
       const c = wc();

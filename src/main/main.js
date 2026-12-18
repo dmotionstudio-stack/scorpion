@@ -1972,6 +1972,7 @@ function currentZoom() {
 }
 async function applyZoom() {
   if (win && !win.isDestroyed()) win.webContents.setZoomFactor(currentZoom());
+  if (previewPane && win && !win.isDestroyed()) previewPane.rezoom(win.webContents.getZoomFactor()); // the browser view follows the zoom
   sendTaskbarInset(); // the rail's room is counted in the page's own pixels
   await winctl.textScale(Math.min(2, currentZoom())); // the system's own apps (GTK) follow on Scorpion OS
 }
@@ -2767,7 +2768,7 @@ function registerIpc() {
   h('music:run', (arg = {}) => music.run(arg));
   h('music:url', (file) => { const p = path.resolve(String(file || '')); return musicAllowed.has(p) && fs.existsSync(p) ? mediaUrl(p) : null; });
   h('music:report', (s) => { musicLast = s && typeof s === 'object' ? s : null; return true; });
-  h('preview:bounds', (rect = {}) => { preview().setBounds(rect); return true; });
+  h('preview:bounds', (rect = {}) => { preview().setBounds(rect, win && !win.isDestroyed() ? win.webContents.getZoomFactor() : 1); return true; });
   h('pet:report', (s) => orbPet?.report(s && typeof s === 'object' ? s : {}) ?? false);
   h('pet:click', () => { orbPet?.clicked(); return true; });
   h('preview:go', ({ url } = {}) => showPreview(url, { web: true }));
