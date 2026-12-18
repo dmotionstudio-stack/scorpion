@@ -10,7 +10,7 @@
 //   left (orb-frame.js does the window work), the orb moves to the right.
 // - At sign-in the orb greets the person it recognizes.
 // - The wake word: saying "Scorpion" starts listening.
-import { instantCommand, parseQuickControl, parseMusic, parseAction, parseLook, parseSwitch, parseSoundCheck, bestApp, parseWake, parseYesNo, matchShortcut, nextIndex, callGreeting } from './orb-commands.js';
+import { instantCommand, parseQuickControl, parseMusic, parseAction, parseLook, parseSwitch, parseSoundCheck, bestApp, parseWake, parseYesNo, matchShortcut, nextIndex, callGreeting, parseConfirm } from './orb-commands.js';
 import { intentsFor, matchSpoken } from '/shared/intents.js';
 import { PLATFORM } from './palette.js';
 import { orbT, orbHint } from './orb-text.js';
@@ -491,7 +491,7 @@ export function initOrbSystem(ctx) {
     if (!IX.open) return false;
     if (instant(text)) return true;
     if (voiceOnly()) return false; // everything said is a question for Scorpion: no opening apps or running intents
-    if (O.approval) { answer(parseYesNo(text)); return true; }
+    if (O.approval) { answer(O.approval.risky ? parseConfirm(text) : parseYesNo(text)); return true; }
     const m = matchShortcut(text, items());
     if (!m) {
       // Anything else Scorpion does in one step ("open Wi-Fi settings", "lock the screen").
@@ -692,22 +692,32 @@ export function initOrbSystem(ctx) {
     renderInteract();
     if (!S.voice?.installed) return;
     O.tries = 0;
+    // A risky one (it can lose work or cut you off): what was heard is read back, only a plain yes goes ahead, and silence or a muddle cancels.
+    if (ev.risky) {
+      const heard = String($('#ix-you').textContent || '').trim().slice(0, 90);
+      askAloud(`${heard ? `I heard: ${heard}. ` : ''}Should I ${lowerFirst(what)}? Say yes to confirm, or no.`, { strict: true });
+      return;
+    }
     askAloud(`Should I ${lowerFirst(what)}? Say yes or no.`);
   }
 
-  function askAloud(question) {
+  function askAloud(question, { strict = false } = {}) {
     O.asking = true;
     speaker.say(question);
+    // Strict: no answer within 25 seconds cancels it.
+    clearTimeout(O.askTimer);
+    if (strict) O.askTimer = setTimeout(() => { if (O.approval) { speaker.say('No answer, so I cancelled it.'); answer(false); } }, 25000);
     const wait = () => {
       if (!O.approval) { O.asking = false; return; }
       if (speaker.busy || V.transcribing || V.starting) { setTimeout(wait, 150); return; }
       if (O.wakeListening || V.onText) { setTimeout(wait, 150); return; } // the microphone is busy
       listen((text) => {
         if (!O.approval) return;
-        const yes = parseYesNo(text);
-        if (yes === null && O.tries++ < 1) { askAloud('Please say yes or no.'); return; }
+        const yes = strict ? parseConfirm(text) : parseYesNo(text);
+        if (yes === null && O.tries++ < 1) { askAloud(strict ? 'Please say yes to confirm, or no.' : 'Please say yes or no.', { strict }); return; }
         O.asking = false;
         if (yes !== null) answer(yes);
+        else if (strict) { speaker.say("I wasn't sure, so I cancelled it."); answer(false); }
       });
     };
     setTimeout(wait, 200);
@@ -724,6 +734,7 @@ export function initOrbSystem(ctx) {
 
   function clearApproval(id) {
     if (id && O.approval?.id !== id) return;
+    clearTimeout(O.askTimer);
     O.approval = null;
     O.asking = false;
     $('#ix-approval').classList.add('hidden');

@@ -27,6 +27,16 @@ export function parseYesNo(text) {
   return null;
 }
 
+// A spoken answer to a risky question (delete, close, restart, run a command): only a plain yes counts as yes. "ok", "sure" and
+// "of course" are fine for a small question but not here; anything unclear is null (the orb then cancels, never guesses).
+const SURE = /^(?:yes|yeah|yep|confirm(?:ed)?|do it|go ahead|affirmative)\b/;
+export function parseConfirm(text) {
+  const t = clean(text);
+  if (!t) return null;
+  if (NO.test(t) || /\b(?:don'?t|do not|no|stop|cancel|wait)\b/.test(t)) return false;
+  return SURE.test(t) ? true : null;
+}
+
 // What Scorpion says when it is called by name and nothing else ("Scorpion"). Time of
 // day in English; a short "yes, I'm listening" in the languages with a line here, and a
 // plain "Yes?" for the rest. pick: a function giving 0 to 1 (for tests).

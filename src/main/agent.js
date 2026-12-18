@@ -461,7 +461,9 @@ export function buildFunctions(ctx) {
         // A trusted folder: edits and commands in it run without asking (not the ones that ask 'always').
         const trustedRun = (tool.access === 'write' || tool.access === 'exec') && rule !== 'always' && isTrusted(settings);
         if (asks && !settings.unrestricted && !trustedRun && (!settings.autoApprove || rule === 'always') && !preapproved) {
-          const ok = await requestApproval({ id, name, access: tool.access, summary, args });
+          // risky: what can lose work or cut the person off (the orb then reads back what it heard and wants a clear spoken yes).
+          const risky = rule === 'always' || tool.changes === true || tool.access === 'exec';
+          const ok = await requestApproval({ id, name, access: tool.access, summary, args, risky });
           if (!ok) {
             emit({ type: 'tool-result', id, ok: false, output: 'Denied by user' });
             return 'The user denied this action. Do not retry it; ask what they would like instead.';
