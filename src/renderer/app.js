@@ -27,7 +27,7 @@ import { SoundWake } from './clap-detector.js';
 import { initBuildDock } from './build-dock.js';
 import { initModelScan } from './model-scan-ui.js';
 import { commandOf, parseAgentCommand, suggestAgents } from './agent-commands.js';
-import { SETTINGS_GROUPS, GENERAL_SECTIONS, groupOf } from './settings-nav.js';
+import { groupsFor, sectionsFor, groupOf } from './settings-nav.js';
 
 // Every settings change that goes through here says "Saved" in the Settings header.
 // (A copy, not a Proxy: the object the preload exposes is read-only, and a Proxy
@@ -90,10 +90,20 @@ function toast(text, ms = 4000) {
   toast.timer = setTimeout(() => t.classList.add('hidden'), ms);
 }
 
+// Scorpion Voice: the small orb (compact) or the opened-up window for Settings.
+function liteMode(expanded) {
+  document.body.classList.toggle('lite-compact', !expanded);
+  document.body.classList.toggle('lite-expanded', expanded);
+  $('#lite-bar').hidden = false;
+  $('#lite-back').hidden = !expanded;
+  $('#lite-settings').hidden = expanded;
+}
+
 async function refresh() {
   Object.assign(S, await api.state());
   document.documentElement.dataset.perf = S.perf || 'full';
   document.body.classList.toggle('lite', S.lite === true); // Scorpion Voice: the heavy screens are not shown
+  if (S.lite && !document.body.classList.contains('lite-compact') && !document.body.classList.contains('lite-expanded')) liteMode(false);
   renderAll();
 }
 
@@ -132,13 +142,14 @@ function setView(view) {
 // The tab bar shows a few groups; a group with several pages shows them in a second
 // row. A group's tab opens the page you last had open in it.
 function renderSettingsNav(view) {
-  const group = groupOf(view);
+  const groups = groupsFor(S.lite === true);
+  const group = groups.find((g) => g.views.some(([v]) => v === view)) || null;
   if (group) (S.groupView ||= {})[group.id] = view;
-  $('#settings-groups').innerHTML = SETTINGS_GROUPS.map((g) =>
+  $('#settings-groups').innerHTML = groups.map((g) =>
     `<button class="stab${g === group ? ' active' : ''}" data-view="${S.groupView?.[g.id] || g.views[0][0]}">${g.label}</button>`).join('');
   const pages = group && group.views.length > 1 ? group.views : [];
   // General is one page with a tab for each part of it.
-  const sections = view === 'settings' ? GENERAL_SECTIONS : [];
+  const sections = view === 'settings' ? sectionsFor(S.lite === true) : [];
   $('#settings-pages').innerHTML = sections.length
     ? sections.map(([id, label]) => `<button class="stab${id === generalSection() ? ' active' : ''}" data-section="${id}">${label}</button>`).join('')
     : pages.map(([v, label]) => `<button class="stab${v === view ? ' active' : ''}" data-view="${v}">${label}</button>`).join('');
@@ -148,7 +159,8 @@ function renderSettingsNav(view) {
 // General's tab: the last one you had open (kept on this computer).
 function generalSection() {
   if (!S.generalSection) { try { S.generalSection = localStorage.getItem('generalSection') || ''; } catch { /* default */ } }
-  return GENERAL_SECTIONS.some(([id]) => id === S.generalSection) ? S.generalSection : GENERAL_SECTIONS[0][0];
+  const list = sectionsFor(S.lite === true);
+  return list.some(([id]) => id === S.generalSection) ? S.generalSection : list[0][0];
 }
 // Shows only the fields of the open tab.
 function applyGeneralSection() {
@@ -2797,6 +2809,12 @@ function wire() {
     if (IX.open && !orbSys.away) orbSys.leave(open); else open();
   };
   api.onNavView?.(onNav);
+  // Scorpion Voice: the window is a small orb; ⚙ opens it up for Settings, "Orb" brings the small orb back, × hides it in the tray.
+  {
+    $('#lite-settings').onclick = async () => { await api.liteWindow('expanded'); liteMode(true); orbSys?.returnToOrb?.(); if (IX.open) closeInteract(); setView('settings'); }; // the plain Settings screen, not the orb's
+    $('#lite-back').onclick = async () => { await api.liteWindow('compact'); liteMode(false); if (!IX.open) await openInteract({ desktop: true, signin: true }); };
+    $('#lite-hide').onclick = () => api.liteHide();
+  }
   api.onDictationToggle?.(toggleDictation);
   // Settings → Voice: how to start it, with the shortcut Windows gave Scorpion.
   api.dictation?.({ ask: true }).then((d) => {

@@ -1146,3 +1146,30 @@ body.tracking-hidden .ix-facecam * { pointer-events: none; }
 /* Scorpion Voice (the lite build): the library, home and camera features are not part of it. */
 body.lite #open-library, body.lite #open-home { display: none !important; }
 body.lite .field:has(#hands-always), body.lite .toggle:has(#orb-hands), body.lite .toggle:has(#orb-face) { display: none !important; }
+
+/* Scorpion Voice: the window is a small orb in the corner (a see-through window, so the orb has rounded corners), with a thin bar to
+   drag it by. ⚙ opens it up for Settings; the bar then has "Orb" to go back. */
+.lite-bar { display: none; }
+body.lite .lite-bar { display: flex; position: fixed; top: 0; left: 0; right: 0; height: 30px; z-index: 9000; align-items: center; gap: 4px; padding: 0 6px 0 12px; -webkit-app-region: drag; background: rgba(12, 10, 6, 0.72); color: var(--muted, #a89f86); font-size: 12px; letter-spacing: 0.04em; }
+body.lite .lite-bar[hidden] { display: none; }
+body.lite .lite-title { flex: 1; }
+body.lite .lite-bar button { -webkit-app-region: no-drag; background: transparent; border: 0; color: inherit; font-size: 15px; line-height: 1; padding: 4px 8px; border-radius: 6px; cursor: pointer; }
+body.lite .lite-bar button:hover { background: rgba(255, 255, 255, 0.12); color: #fff; }
+body.lite .lite-bar button[hidden] { display: none; }
+html:has(body.lite-compact), body.lite-compact { background: transparent !important; }
+body.lite-compact #interact { border-radius: 22px; overflow: hidden; box-shadow: inset 0 0 0 1px rgba(230, 190, 60, 0.35); }
+body.lite-compact .ix-title, body.lite-compact .ix-hint, body.lite-compact .ix-tiles, body.lite-compact .ix-taskbar, body.lite-compact .ix-facecam,
+body.lite-compact .ix-scanlines, body.lite-compact .ix-grain, body.lite-compact #ix-model, body.lite-compact .ix-send { display: none !important; }
+body.lite-compact .ix-status { top: 38px; left: 14px; }
+body.lite-compact .ix-captions { font-size: 13px; left: 14px; right: 14px; }
+body.lite-compact .ix-bottom { width: calc(100% - 20px); bottom: 10px; }
+body.lite-compact .ix-row { flex-wrap: wrap; gap: 6px; }
+body.lite-compact .ix-ask { flex: 1 1 140px; min-width: 0; }
+body.lite-compact .ix-ask input { width: 100%; min-width: 0; }
+body.lite-expanded #interact { border-radius: 0; }
+body.lite-expanded .app { height: calc(100vh - 30px); margin-top: 30px; }
+body.lite-expanded #interact { top: 30px; }
+/* Scorpion Voice has no chats list: its window is the small orb, and Settings when it is opened up. */
+body.lite .sidebar, body.lite .sidebar-toggle { display: none !important; }
+body.lite .app { grid-template-columns: 1fr; }
+body.lite .main .page, body.lite .settings-header, body.lite .topbar { padding-left: 24px; }

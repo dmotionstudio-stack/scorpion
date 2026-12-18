@@ -45,7 +45,7 @@ test('a lite copy starts as the voice assistant, with the camera features off', 
   assert.equal(LITE_DEFAULTS.handsAlwaysOn, false);
   const main = read('../src/main/main.js');
   assert.match(main, /if \(LITE && !store\.getSettings\(\)\.liteInit\) store\.updateSettings\(LITE_DEFAULTS\)/);
-  assert.match(main, /\(startOrb \|\| LITE\) && !asDesktop/);
+  assert.match(main, /if \(LITE && !asDesktop\) showView\('orb'/);
   assert.match(main, /else if \(!LITE\) \{/);
   assert.match(read('../src/renderer/app.js'), /classList\.toggle\('lite', S\.lite === true\)/);
   assert.match(read('../src/renderer/styles.css'), /body\.lite #open-library/);
@@ -59,4 +59,66 @@ test('the lite workflow builds Windows and both Macs and publishes nothing', () 
   assert.doesNotMatch(y, /gh release|aws s3|tags:/);
   assert.match(pkg.scripts['dist:lite:win'], /--publish never/);
   assert.match(pkg.scripts['dist:lite:mac'], /--publish never/);
+});
+
+test('the small orb sits at the bottom right of the free screen, Settings opens it in the middle, and it never leaves the screen', async () => {
+  const { compactBounds, expandedBounds, keepInside, COMPACT } = await import('../src/shared/lite-window.js');
+  const area = { x: 0, y: 0, width: 1440, height: 852 }; // the screen without the taskbar
+  assert.deepEqual(compactBounds(area), { x: 1440 - 340 - 16, y: 852 - 500 - 16, width: 340, height: 500 });
+  assert.deepEqual(compactBounds({ x: 100, y: 50, width: 300, height: 400 }), { x: 100 + 300 - 300 - 16, y: 50 + 400 - 400 - 16, width: 300, height: 400 });
+  assert.deepEqual(expandedBounds(area), { x: 220, y: 66, width: 1000, height: 720 });
+  assert.deepEqual(keepInside({ x: 1400, y: 800, width: 340, height: 500 }, area), { x: 1100, y: 352, width: 340, height: 500 });
+  assert.deepEqual(keepInside({ x: -50, y: -20, width: 340, height: 500 }, area), { x: 0, y: 0, width: 340, height: 500 });
+  assert.equal(COMPACT.width, 340);
+});
+
+test('Scorpion Voice is a small see-through always-on-top window with a bar to drag it, ⚙ for Settings and × to hide it', async () => {
+  const { LITE_DEFAULTS, LITE_PLACES } = await import('../src/main/flavor.js');
+  const { PLACE_IDS } = await import('../src/renderer/orb-bubbles.js');
+  assert.deepEqual(LITE_PLACES, PLACE_IDS, 'every place of the orb is switched off in the small orb');
+  assert.ok(LITE_DEFAULTS.orbBubbles.places.every((p) => p.on === false) && LITE_DEFAULTS.orbBubbles.windows === false);
+  const main = read('../src/main/main.js');
+  assert.match(main, /\.\.\.\(LITE \? \{ \.\.\.compactBounds\(screen\.getPrimaryDisplay\(\)\.workArea\)/);
+  assert.match(main, /frame: false, transparent: true, resizable: false, alwaysOnTop: true/);
+  assert.match(main, /h\('lite:window'/);
+  assert.match(main, /h\('lite:hide'/);
+  assert.match(main, /if \(LITE && !quitting && !leaving\) \{ e\.preventDefault\(\); win\.hide\(\)/);
+  assert.match(main, /if \(!LITE && !startHidden && store\.getSettings\(\)\.fullModeAtStart/, 'no full screen at start');
+  assert.match(main, /else if \(!LITE && process\.platform === 'win32' && store\.getSettings\(\)\.taskbarAlwaysOn/, 'no taskbar rail');
+  assert.match(main, /if \(LITE && !asDesktop\) showView\('orb', \{ signin: true \}\)/);
+  assert.match(read('../src/preload.cjs'), /liteWindow: invoke\('lite:window'\)/);
+  assert.match(read('../src/preload.cjs'), /liteHide: invoke\('lite:hide'\)/);
+  const html = read('../src/renderer/index.html');
+  for (const id of ['lite-bar', 'lite-settings', 'lite-back', 'lite-hide']) assert.ok(html.includes(`id="${id}"`), id);
+  assert.match(read('../src/renderer/app.js'), /if \(IX\.open\) closeInteract\(\); setView\('settings'\)/);
+  assert.match(read('../src/renderer/styles.css'), /body\.lite \.lite-bar \{[^}]*-webkit-app-region: drag/);
+});
+
+test('Scorpion Voice only talks and runs commands: no library, music, building, plans, agents or schedules', async () => {
+  const { LITE_TOOLS, ORB_TOOLS } = await import('../src/main/agent.js');
+  for (const t of ['open_app', 'close_app', 'switch_window', 'system_control', 'windows_settings', 'list_files', 'open_path', 'move_file', 'copy_path', 'recycle_path', 'run_command', 'date_time', 'calculator', 'web_search', 'remember']) assert.ok(LITE_TOOLS.has(t), t);
+  for (const t of ['search_library', 'music_player', 'write_file', 'edit_file', 'start_server', 'open_preview', 'add_agent', 'mod_apply', 'own_code', 'update_plan', 'download_model', 'find_faces', 'run_code']) assert.ok(!LITE_TOOLS.has(t), t);
+  assert.ok(!ORB_TOOLS.has('run_command'), 'the normal orb is unchanged');
+  const agent = read('../src/main/agent.js');
+  assert.match(agent, /\(LITE \? LITE_TOOLS : ORB_TOOLS\)\.has\(name\)/);
+  assert.match(agent, /const liteDoes = LITE && ctx\.orb && settings\.fileAccess === 'full'/);
+  const main = read('../src/main/main.js');
+  assert.match(main, /if \(!LITE\) loadMainMods\(\)/);
+  assert.match(main, /if \(!LITE\) scheduler\.startScheduler\(runScheduled\)/);
+  assert.match(main, /if \(!LITE\) setTimeout\(\(\) => \{ if \(library\.libraryStatus/);
+});
+
+test('the lite Settings are the orb, voice, privacy, system and the model, and nothing else', async () => {
+  const { groupsFor, sectionsFor, SETTINGS_GROUPS, GENERAL_SECTIONS } = await import('../src/renderer/settings-nav.js');
+  assert.deepEqual(groupsFor(false), SETTINGS_GROUPS);
+  assert.deepEqual(sectionsFor(false), GENERAL_SECTIONS);
+  assert.deepEqual(groupsFor(true).map((g) => [g.id, g.views.map(([v]) => v)]), [['general', ['settings']], ['models', ['models']]]);
+  assert.deepEqual(sectionsFor(true).map(([id]) => id), ['orb', 'privacy', 'voice', 'system']);
+  assert.match(read('../src/renderer/styles.css'), /body\.lite \.sidebar, body\.lite \.sidebar-toggle \{ display: none !important; \}/);
+});
+
+test('Scorpion Voice never goes full screen, so opening Settings keeps its window size', () => {
+  const main = read('../src/main/main.js');
+  assert.match(main, /if \(!win \|\| win\.isDestroyed\(\) \|\| LITE\) return false; \/\/ Scorpion Voice is a small orb/);
+  assert.match(main, /!fullMode && !LITE\) win\.setFullScreen\(Boolean\(on\)\)/);
 });

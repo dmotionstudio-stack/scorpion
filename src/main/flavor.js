@@ -13,4 +13,9 @@ export const LITE = readFlavor() === 'lite';
 
 // What a lite copy starts with (applied once, on its first start): the voice assistant on, and the camera features off. The person
 // can change all of it in Settings; the sign-in start stays their choice (Settings → Voice).
-export const LITE_DEFAULTS = { assistantMode: true, wakeWord: true, voiceSpeak: true, orbVoiceOnly: true, handsAlwaysOn: false, liteInit: true };
+// The small orb shows just the orb: no bubbles around it (Scorpion's places, the open windows) and no title line.
+export const LITE_PLACES = ['apps', 'files', 'library', 'chats', 'people', 'settings']; // = PLACE_IDS in renderer/orb-bubbles.js (a test keeps them the same)
+export const LITE_DEFAULTS = {
+  assistantMode: true, wakeWord: true, voiceSpeak: true, orbVoiceOnly: true, handsAlwaysOn: false, orbTitle: 'hidden', liteInit: true,
+  orbBubbles: { places: LITE_PLACES.map((id) => ({ id, on: false })), custom: [], windows: false, maxWindows: 8, size: 'normal', speed: 'normal' },
+};

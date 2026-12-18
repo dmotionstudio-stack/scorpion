@@ -70,6 +70,7 @@ import { TOOLS, fileSystemRoots } from './tools.js';
 import { applyEvent } from '../shared/events.js';
 import { findIntent, MAIN_CONTROLS } from '../shared/intents.js';
 import { LITE, LITE_DEFAULTS } from './flavor.js';
+import { compactBounds, expandedBounds } from '../shared/lite-window.js';
 import { buildFunctions, buildSystemPrompt, withDocumentContext, withConversationRecall, isFactualQuestion, thinkingFor, createLoopGuard } from './agent.js';
 import { currentPlan, nextRound, roundMark, endNote } from './plan-runner.js';
 import { raceAbort } from './abort-race.js';
@@ -290,6 +291,8 @@ function createWindow() {
       nodeIntegration: false,
       sandbox: true,
     },
+    // Scorpion Voice (lite): a small orb in the corner of the screen, above other windows; Settings opens it up (lite:window).
+    ...(LITE ? { ...compactBounds(screen.getPrimaryDisplay().workArea), minWidth: 0, minHeight: 0, frame: false, transparent: true, resizable: false, alwaysOnTop: true, hasShadow: true, backgroundColor: '#00000000', backgroundMaterial: 'none', vibrancy: undefined } : {}),
   });
   // Scorpion is offline: never navigate the app window anywhere else; open
   // external links (e.g. in rendered Markdown) in the system browser.
@@ -346,6 +349,8 @@ function createWindow() {
 
   // With scheduled agents on, closing the window keeps Scorpion running in the tray.
   win.on('close', (e) => {
+    // Scorpion Voice: closing the small orb hides it in the tray (Quit is in the tray's menu).
+    if (LITE && !quitting && !leaving) { e.preventDefault(); win.hide(); ensureTray(); return; }
     // As the Windows desktop, closing Scorpion's window only hides it (the
     // taskbar's Scorpion button brings it back).
     if (!quitting && desktop.shellMode() === 'shell') { e.preventDefault(); win.hide(); return; }
@@ -375,7 +380,7 @@ function createWindow() {
 let fullMode = false;
 let fullWatch = 0;
 function setFullMode(on) {
-  if (!win || win.isDestroyed()) return false;
+  if (!win || win.isDestroyed() || LITE) return false; // Scorpion Voice is a small orb: it never goes full screen
   fullMode = Boolean(on);
   if (fullMode) { if (!win.isVisible()) win.show(); if (win.isMinimized()) win.restore(); }
   win.setFullScreen(fullMode);
@@ -596,9 +601,9 @@ function ensureTray() {
   tray = new Tray(icon);
   tray.setToolTip('Scorpion — scheduled agents are running');
   tray.setContextMenu(Menu.buildFromTemplate([
-    { label: 'Open Scorpion', click: showWindow },
+    { label: LITE ? 'Show the orb' : 'Open Scorpion', click: showWindow },
     { type: 'separator' },
-    { label: 'Quit Scorpion', click: () => { quitting = true; app.quit(); } },
+    { label: LITE ? 'Quit Scorpion Voice' : 'Quit Scorpion', click: () => { quitting = true; app.quit(); } },
   ]));
   tray.on('click', showWindow);
 }
@@ -2337,7 +2342,7 @@ function registerIpc() {
   // macOS asks the user once; Windows uses its own privacy setting.
   // Interact takes over the whole screen (no title bar or taskbar).
   h('window:fullscreen', (on) => {
-    if (win && !win.isDestroyed() && !fullMode) win.setFullScreen(Boolean(on));
+    if (win && !win.isDestroyed() && !fullMode && !LITE) win.setFullScreen(Boolean(on));
     return Boolean(win?.isFullScreen());
   });
   h('window:fullMode', (on) => setFullMode(on));
@@ -2650,6 +2655,16 @@ function registerIpc() {
   h('shell:show', (view) => { showView(view || 'home'); return true; });
   // The keyboard's volume keys (each step is 2%).
   // Quick spoken controls (orb-commands.js parseQuickControl): a level (volume, brightness) or a window action, done at once.
+  // Scorpion Voice: the window is the small orb, or opened up for Settings; hiding it keeps Scorpion in the tray.
+  h('lite:window', (mode) => {
+    if (!LITE || !win || win.isDestroyed()) return false;
+    const area = screen.getDisplayMatching(win.getBounds()).workArea;
+    if (mode === 'expanded') { win.setResizable(true); win.setMinimumSize(480, 360); win.setBounds(expandedBounds(area)); win.setAlwaysOnTop(false); }
+    else { win.setMinimumSize(0, 0); win.setBounds(compactBounds(area)); win.setResizable(false); win.setAlwaysOnTop(true); }
+    win.show(); win.focus();
+    return true;
+  });
+  h('lite:hide', () => { if (!LITE || !win || win.isDestroyed()) return false; win.hide(); ensureTray(); return true; });
   h('shell:voicecontrol', async ({ control, amount, window: target, action } = {}) => {
     if (control === 'set_volume' || control === 'brightness') { const r = await winctl.systemControl(control, Number(amount)); if (control === 'set_volume') showOsd('volume'); return r; }
     if (target && ['minimize', 'maximize', 'restore', 'focus'].includes(action)) { const done = await winctl.windowAction(String(target).slice(0, 60), action); return `${action}: ${done.title}`; }
@@ -3304,14 +3319,14 @@ app.whenReady().then(async () => {
   }
   createWindow();
   win.webContents.on('render-process-gone', () => { modsUnhealthy = true; });
-  loadMainMods().catch((err) => console.error('[mods]', err.message));
+  if (!LITE) loadMainMods().catch((err) => console.error('[mods]', err.message)); // Scorpion Voice has no mods
   // A start counts as healthy once it has run for a while without the screens crashing (or the person quit normally after a moment).
-  setTimeout(() => { if (!modsUnhealthy) mods.markHealthy(); }, 25_000);
+  setTimeout(() => { if (!modsUnhealthy) mods?.markHealthy(); }, 25_000);
   orbPet = createOrbPet({ BrowserWindow, screen, preload: path.join(__dirname, '..', 'preload.cjs'), windowRects: winctl.windowRects, enabled: () => store.getSettings().orbPet !== false,
     onClick: () => { if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } } });
   if (asDesktop) await desktop.startShell('shell').then(() => orbPet.start()).catch((err) => { console.error(err); return winctl.startExplorer(); });
-  else if (process.platform === 'win32' && store.getSettings().taskbarAlwaysOn !== false) desktop.startShell('bar').then(() => { desktop.raiseTaskbar(); sendTaskbarInset(); }).catch((err) => console.error(err));
-  scheduler.startScheduler(runScheduled);
+  else if (!LITE && process.platform === 'win32' && store.getSettings().taskbarAlwaysOn !== false) desktop.startShell('bar').then(() => { desktop.raiseTaskbar(); sendTaskbarInset(); }).catch((err) => console.error(err));
+  if (!LITE) scheduler.startScheduler(runScheduled); // Scorpion Voice has no schedules
   // Accessibility from last time: Scorpion's zoom everywhere; on Scorpion OS
   // also the screen reader and keyboard (Windows starts its own).
   win.webContents.once('did-finish-load', () => applyAccess(accessSettings(), process.platform === 'linux' ? ACCESS_FEATURES : ['bigText']).catch((err) => console.error('accessibility:', err.message)));
@@ -3352,14 +3367,15 @@ app.whenReady().then(async () => {
   startTelegram().catch(() => {});
   if (rcAvailable && rcSettings().enabled) getRc().start().catch(() => {});
   // Pick up new and changed files a little after start-up.
-  setTimeout(() => { if (library.libraryStatus().folders.length) library.scan().catch(() => {}); }, 20000);
+  if (!LITE) setTimeout(() => { if (library.libraryStatus().folders.length) library.scan().catch(() => {}); }, 20000);
   ensureTrayHint();
   if (startHidden && !keepsRunning()) showWindow();
   // Full mode from the start (once the window is on screen, so nothing flashes).
-  if (!startHidden && store.getSettings().fullModeAtStart !== false && !accessSettings().keyboard) { if (win.isVisible()) setFullMode(true); else win.once('show', () => setFullMode(true)); }
+  if (!LITE && !startHidden && store.getSettings().fullModeAtStart !== false && !accessSettings().keyboard) { if (win.isVisible()) setFullMode(true); else win.once('show', () => setFullMode(true)); }
   // Signed in with "Open the orb": Scorpion fills the screen with the orb.
   // Scorpion Voice (lite) always starts as the orb: it is a voice assistant first.
-  if ((startOrb || LITE) && !asDesktop) { win.maximize(); showView('orb', { signin: true }); }
+  if (LITE && !asDesktop) showView('orb', { signin: true }); // the small orb stays small
+  else if (startOrb && !asDesktop) { win.maximize(); showView('orb', { signin: true }); }
   app.on('activate', showWindow);
 });
 

@@ -6,6 +6,7 @@ import { raceAbort } from './abort-race.js';
 import os from 'node:os';
 import path from 'node:path';
 import { defineChatSessionFunction } from 'node-llama-cpp';
+import { LITE } from './flavor.js';
 import { TOOLS, resolveInside, FolderAccessNeeded, isProtectedPath } from './tools.js';
 import { listAgents, findAgentByName, agentAllows } from './agents.js';
 import { languageOf } from './voice.js';
@@ -128,6 +129,10 @@ export function thinkingFor(setting, { mode, spoken, slow = false, text = '' }) 
 export const QUICK_TOOLS = new Set(['calculator', 'date_time', 'convert_units']);
 export const ORB_TOOLS = new Set(['list_files', 'read_file', 'search_files', 'find_files', 'read_document', 'read_spreadsheet', 'open_path', 'search_library', 'calculator', 'date_time', 'convert_units', 'scorpion_settings', 'change_setting', 'scorpion_models', 'list_apps', 'open_app', 'list_windows', 'switch_window', 'close_app', 'windows_settings', 'system_control', 'system_info', 'music_player', 'web_search', 'read_webpage', 'remember']);
 
+// Scorpion Voice (lite): only talking and commands: apps, windows, system controls, files and folders (look, open, move, copy, bin),
+// running commands, the time and sums, the web, and remembering. No library, music player, building, plans, agents or models to download.
+export const LITE_TOOLS = new Set([...ORB_TOOLS].filter((n) => !['search_library', 'music_player'].includes(n)).concat(['run_command', 'move_file', 'copy_path', 'recycle_path', 'find_apps', 'pc_cleaner']));
+
 // A workspace inside a folder the person trusts (Settings, or the Trust chip in Build): file changes
 // and commands there run without asking. Never a system folder, and not what asks 'always'.
 export function isTrusted(settings) {
@@ -179,6 +184,7 @@ export function buildSystemPrompt(settings, { docNames, memoryBlock = '', agent 
   parts.push('EXACT ANSWERS: for the time (here or anywhere) or dates use date_time, for unit conversions convert_units, for any arithmetic calculator. Never guess these; one quick call, then answer.');
   const lang = languageOf(settings.voiceLanguage);
   if (lang.id !== 'en') parts.push(`LANGUAGE: the user speaks ${lang.name} (${lang.native}). Always reply in ${lang.name}, unless the user clearly writes in another language.`);
+  if (LITE && !isHelper) parts.push('You are Scorpion Voice, a small voice assistant. You only talk and run commands on this computer: open and close apps, control windows and settings, work with files and folders, run commands, answer questions. You do not build projects or websites, write programs for the user, manage a photo library or play music; if asked, say that Scorpion Voice is only for voice and commands.');
   if (spoken && !isHelper) parts.push(SPOKEN_RULES);
   if (speaker && !isHelper) parts.push(`The person talking to you right now is ${speaker} (Scorpion recognized their face on camera). Use their name naturally, not in every reply.`);
   const mode = modeOf(settings);
@@ -360,7 +366,7 @@ export function buildFunctions(ctx) {
   // Built-in tools plus any from outside (MCP servers, the agent browser).
   const table = { ...TOOLS, ...(ctx.extraTools || {}) };
   const available = Object.entries(table).filter(([name, tool]) => {
-    if (ctx.orb && !ORB_TOOLS.has(name)) return false;
+    if (ctx.orb && !(LITE ? LITE_TOOLS : ORB_TOOLS).has(name)) return false;
     if (agent && !agentAllows(agent, name)) return false;
     if (tool.access === 'web') return Boolean(settings.online); // works in every mode, only when online
     if (tool.access === 'ask-web') return !settings.online && !ctx.orb; // internet off: one tool that asks the person first
@@ -370,7 +376,9 @@ export function buildFunctions(ctx) {
     if (tool.requires === 'windows' && !ctx.windowsReady) return false;
     if (tool.requires === 'linux' && process.platform !== 'linux') return false;
     const mode = modeOf(settings);
-    if (mode !== 'build' && (tool.access === 'write' || tool.access === 'exec')) return false;
+    // Scorpion Voice runs commands and changes files by voice (each one asks first, and risky ones are read back and need a spoken yes).
+    const liteDoes = LITE && ctx.orb && settings.fileAccess === 'full';
+    if (mode !== 'build' && (tool.access === 'write' || tool.access === 'exec') && !liteDoes) return false;
     // Running Windows works in every mode (talk to it in Chat), but Plan stays read-only.
     if (tool.access === 'system') return !(mode === 'plan' && tool.changes);
     // Looking at files (never changing them) works in Chat too, when the person gave Scorpion the whole computer.
@@ -380,7 +388,7 @@ export function buildFunctions(ctx) {
     if (name === 'use_skill') return hasSkills();
     if (tool.access === 'plan') return !isHelper;
     if (tool.access === 'memory' || name === 'search_past_chats') return Boolean(settings.memoryEnabled && memory && !isHelper);
-    if (NO_WORKSPACE_TOOLS.has(name) || tool.noWorkspace) return true;
+    if (NO_WORKSPACE_TOOLS.has(name) || tool.noWorkspace || liteDoes) return true;
     return Boolean(settings.workspace || requestFolderAccess);
   });
 
