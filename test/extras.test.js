@@ -695,3 +695,25 @@ test('summaries wait for an idle chat: before a reply only a chat about to overf
   assert.match(main, /cancelIdleSummary\(\); \/\/ a reply never waits[^\n]*\s*running\.set\(threadId, controller\)/);
   assert.match(main, /scheduleIdleSummary\(\{ threadId, source, slot, contextSize: info\?\.contextSize \}\);\s*(?:if \(reloadAfterTurn[^\n]*\s*)?\}\s*return \{ threadId/);
 });
+
+test('Magnitude is a model source: its own address, on this computer, listing models from its OpenAI-compatible API', async () => {
+  const http = await import('node:http');
+  const r = await import('../src/main/remote.js');
+  assert.equal(r.PRESETS.magnitude.name, 'Magnitude');
+  assert.equal(r.PRESETS.magnitude.baseUrl, 'http://127.0.0.1:10100/inference/v1');
+  assert.equal(r.PRESETS.magnitude.needsKey, false);
+  assert.equal(r.isLocalUrl(r.PRESETS.magnitude.baseUrl), true, 'the chat stays private');
+  const server = http.createServer((req, res) => {
+    res.setHeader('Content-Type', 'application/json');
+    res.end(req.url === '/inference/v1/models' ? JSON.stringify({ data: [{ id: 'qwen3-30b-a3b' }, { id: 'gpt-oss-20b' }] }) : '{}');
+  });
+  await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
+  try {
+    const base = `http://127.0.0.1:${server.address().port}/inference/v1`;
+    assert.deepEqual(await r.listRemoteModels({ baseUrl: base }, null), ['gpt-oss-20b', 'qwen3-30b-a3b']);
+  } finally { server.close(); }
+  const ui = (await import('node:fs')).readFileSync(new URL('../src/renderer/extras-ui.js', import.meta.url), 'utf8');
+  assert.match(ui, /data-src="add-magnitude"/);
+  assert.match(ui, /d\.src === 'add-magnitude'/);
+  assert.match(ui, /does not make a model that already fits any faster/);
+});

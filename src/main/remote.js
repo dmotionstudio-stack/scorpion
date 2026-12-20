@@ -1,6 +1,6 @@
 // Other model sources, after OpenClaw's model providers: any server that
 // speaks the OpenAI chat-completions API. That covers Ollama and LM Studio on
-// this computer, llama.cpp's own server, vLLM, and cloud services such as
+// this computer, Magnitude (big models streamed from RAM and SSD), llama.cpp's own server, vLLM, and cloud services such as
 // OpenAI, OpenRouter, Groq or Mistral with the user's own key.
 //
 // Chats keep node-llama-cpp's history format either way, so a chat can switch
@@ -9,6 +9,8 @@
 export const PRESETS = {
   ollama: { name: 'Ollama', baseUrl: 'http://localhost:11434/v1', needsKey: false },
   lmstudio: { name: 'LM Studio', baseUrl: 'http://localhost:1234/v1', needsKey: false },
+  // Magnitude (magnitude.dev) spreads big mixture-of-experts models over graphics memory, RAM and the SSD; it serves this API while its app or `magnitude serve` runs.
+  magnitude: { name: 'Magnitude', baseUrl: 'http://127.0.0.1:10100/inference/v1', needsKey: false },
   openai: { name: 'OpenAI', baseUrl: 'https://api.openai.com/v1', needsKey: true },
   openrouter: { name: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1', needsKey: true },
   custom: { name: 'OpenAI-compatible server', baseUrl: '', needsKey: false },

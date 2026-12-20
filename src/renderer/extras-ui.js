@@ -164,6 +164,7 @@ If I write in Haitian Creole, answer in Haitian Creole.`;
     return `<div class="card">
       <div class="title">${e.id ? `Edit ${esc(e.name)}` : 'Add a model source'}</div>
       <div class="row"><span class="small muted">Kind</span><select data-src-kind>${Object.entries(X.presets).map(([k, p]) => `<option value="${k}"${k === e.kind ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</select></div>
+      ${e.kind === 'magnitude' ? '<p class="small muted">Magnitude runs big models (mixture-of-experts ones, bigger than your memory) by streaming them from RAM and the SSD, so they run on an ordinary PC. It does not make a model that already fits any faster. Install it from magnitude.dev (a separate program; Scorpion does not install it), download a model there, keep it running, then press List the server\'s models below and pick one.</p>' : ''}
       <label class="small muted">Name</label><input class="text-input" id="src-name" value="${esc(e.name)}">
       <label class="small muted">Server address</label><input class="text-input" id="src-url" value="${esc(e.baseUrl)}" placeholder="http://localhost:11434/v1">
       <label class="small muted">API key ${preset.needsKey ? '(needed)' : '(only if the server asks for one)'}${e.hasKey ? ' · one is saved; leave empty to keep it' : ''}</label>
@@ -229,14 +230,14 @@ If I write in Haitian Creole, answer in Haitian Creole.`;
     const fallbackOptions = [['', 'Nothing (show the error)'], ['local', 'The model on this computer'], ...sources.map((p) => [p.id, `${p.model || '?'} · ${p.name}`])];
     $('#connections-page').innerHTML = `<h1>Connections</h1>
       <h2>Model sources</h2>
-      <p class="muted small">Besides the models on this computer, Scorpion can use a model server: Ollama or LM Studio on this computer, or a cloud service with your own key (OpenAI, OpenRouter, or anything OpenAI-compatible). Pick which one answers in the model menu at the top of a chat.</p>
+      <p class="muted small">Besides the models on this computer, Scorpion can use a model server: Ollama, LM Studio or Magnitude (for very big models) on this computer, or a cloud service with your own key (OpenAI, OpenRouter, or anything OpenAI-compatible). Pick which one answers in the model menu at the top of a chat.</p>
       <div class="list">${sources.map((p) => `<div class="card">
         <div class="row space"><div class="title">${esc(p.name)} <span class="tag">${p.local ? 'this computer / network' : 'cloud'}</span>${s.chatSource === p.id ? '<span class="tag on">in use</span>' : ''}</div></div>
         <div class="small muted">${esc(p.model || 'no model chosen')} · ${esc(p.baseUrl)}${p.hasKey ? ' · key saved' : ''}</div>
         <div class="row">${s.chatSource === p.id ? '' : `<button class="btn small primary" data-src-use="${esc(p.id)}">Use for chats</button>`}<button class="btn small" data-src-test="${esc(p.id)}">Test</button><button class="btn small" data-src-edit="${esc(p.id)}">Edit</button><button class="btn small" data-src-delete="${esc(p.id)}">Remove</button></div>
       </div>`).join('')}</div>
       ${s.chatSource && s.chatSource !== 'local' ? '<div class="row"><button class="btn small" data-src="use-local">Use the model on this computer again</button></div>' : ''}
-      ${X.editingSource ? sourceForm() : '<div class="row"><button class="btn" data-src="add">Add a model source</button></div>'}
+      ${X.editingSource ? sourceForm() : '<div class="row"><button class="btn" data-src="add">Add a model source</button><button class="btn" data-src="add-magnitude" title="Connect to Magnitude running on this computer">Add Magnitude</button></div>'}
       <div class="field"><label>If the chosen model fails before answering, use</label>
         <select data-src-fallback>${fallbackOptions.map(([v, l]) => `<option value="${esc(v)}"${(s.fallbackSource || '') === v ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></div>
 
@@ -284,6 +285,7 @@ If I write in Haitian Creole, answer in Haitian Creole.`;
     const d = b.dataset;
     // model sources
     if (d.src === 'add') { X.editingSource = { kind: 'ollama', ...X.presets.ollama, model: '', contextSize: 32768 }; X.sourceModels = []; renderConnections(); return; }
+    if (d.src === 'add-magnitude') { X.editingSource = { kind: 'magnitude', ...X.presets.magnitude, model: '', contextSize: 32768 }; X.sourceModels = []; renderConnections(); return; }
     if (d.src === 'cancel') { X.editingSource = null; renderConnections(); return; }
     if (d.src === 'load-models') {
       const { provider, key } = readSourceForm();
