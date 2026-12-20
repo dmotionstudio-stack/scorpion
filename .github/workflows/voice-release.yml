@@ -1,0 +1,110 @@
+# Scorpion Voice, the lite build, as its own download on GitHub: a separate release with its own tag
+# (scorpion-voice-v0.1.110), apart from Scorpion's releases.
+#   - Push a tag scorpion-voice-v<version> (the version in package.json) and the installers are built and published.
+#   - Or run it from the Actions tab: it builds the installers and keeps them as downloads of the run; tick "publish"
+#     to also publish them as the release scorpion-voice-v<version>.
+# The tag does not start with "v", so Scorpion's Release workflow (tags v*) never runs for it. The release is made
+# "not latest" and holds no update files: Scorpion's own updater, which reads the latest release, never sees it.
+name: Voice release
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Publish the release scorpion-voice-v<version> as well'
+        type: boolean
+        default: false
+  push:
+    tags: ['scorpion-voice-v*']
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            script: dist:lite:win
+            name: windows-x64
+          - os: macos-latest
+            script: dist:lite:mac -- --arm64
+            name: mac-arm64
+          - os: macos-15-intel
+            script: dist:lite:mac -- --x64
+            name: mac-x64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - name: The tag names the version in package.json
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        run: |
+          want="scorpion-voice-v$(node -p "require('./package.json').version")"
+          [ "$GITHUB_REF_NAME" = "$want" ] || { echo "The tag is $GITHUB_REF_NAME but package.json says $want"; exit 1; }
+      - run: npm ci
+      - run: npm test
+      - name: Build Scorpion Voice
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+        run: npm run ${{ matrix.script }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: scorpion-voice-${{ matrix.name }}
+          path: |
+            release-lite/*.exe
+            release-lite/*.dmg
+            release-lite/*.zip
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/') || inputs.publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: scorpion-voice-*
+          path: dist
+          merge-multiple: true
+      - name: Publish the release
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          tag="scorpion-voice-v${version}"
+          ls -l dist
+          # Every installer must be here: a Windows one and a Mac one for each kind of Mac.
+          for want in "Scorpion-Voice-Setup-${version}.exe" "Scorpion-Voice-${version}-arm64.dmg" "Scorpion-Voice-${version}-x64.dmg"; do
+            [ -f "dist/$want" ] || { echo "$want is missing"; exit 1; }
+          done
+          (cd dist && sha256sum *.exe *.dmg *.zip > SHA256SUMS)
+          cat > notes.md <<EOF
+          # Scorpion Voice ${version}
+
+          A small floating orb you talk to: it listens for "Scorpion" and controls Windows or macOS by voice (volume, windows, apps, files, commands and questions). It is not the full Scorpion system, and it is a separate download.
+
+          ## Download
+          - **Windows:** Scorpion-Voice-Setup-${version}.exe
+          - **Mac (Apple silicon):** Scorpion-Voice-${version}-arm64.dmg
+          - **Mac (Intel):** Scorpion-Voice-${version}-x64.dmg
+          - SHA256SUMS holds the checksum of every file.
+
+          ## First start
+          It downloads its voice (about 490 MB) and, when this computer has no model yet, one small model (about 1.1 GB), then works offline. Nothing is sent anywhere.
+
+          ## Not signed yet
+          Windows may show "Windows protected your PC" (More info, then Run anyway). On a Mac, open it from the right-click menu the first time. There is no automatic update yet: download the newer release to update.
+          EOF
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" dist/*.exe dist/*.dmg dist/*.zip dist/SHA256SUMS --clobber
+            gh release edit "$tag" --title "Scorpion Voice ${version}" --notes-file notes.md --latest=false
+          else
+            gh release create "$tag" dist/*.exe dist/*.dmg dist/*.zip dist/SHA256SUMS --target "$GITHUB_SHA" --title "Scorpion Voice ${version}" --notes-file notes.md --latest=false
+          fi

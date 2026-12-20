@@ -228,3 +228,21 @@ test('Scorpion Voice never floats a Windows taskbar rail when it is minimized or
   assert.match(main, /alwaysOnTop: true, skipTaskbar: true, hasShadow: false/);
   assert.match(read('../src/main/flavor.js'), /railAway: false/);
 });
+
+test('Scorpion Voice has its own GitHub release workflow that can never touch Scorpion\'s releases or updates', () => {
+  const wf = read('../.github/workflows/voice-release.yml');
+  const tag = wf.match(/tags: \['([^']+)'\]/)[1];
+  assert.equal(tag, 'scorpion-voice-v*');
+  // Scorpion's Release workflow runs for tags v*: Voice's tag must not match it.
+  const scorpionTag = read('../.github/workflows/release.yml').match(/tags: \['([^']+)'\]/)[1];
+  assert.equal(scorpionTag, 'v*');
+  assert.equal(tag.startsWith('v'), false);
+  assert.match(wf, /--latest=false/, 'Scorpion\'s updater reads the latest release');
+  assert.doesNotMatch(wf, /latest\.yml|latest-mac\.yml|\.blockmap/, 'no update files');
+  assert.match(wf, /scorpion-voice-v\$\{version\}/);
+  assert.match(wf, /Scorpion-Voice-Setup-\$\{version\}\.exe/);
+  assert.match(wf, /-arm64\.dmg/);
+  assert.match(wf, /-x64\.dmg/);
+  assert.match(wf, /if: startsWith\(github\.ref, 'refs\/tags\/'\) \|\| inputs\.publish/);
+  assert.match(wf, /contents: write/);
+});
