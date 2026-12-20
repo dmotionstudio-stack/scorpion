@@ -110,7 +110,7 @@ async function refresh() {
   // ...and the small model it thinks with (LFM3 1.7B, 1.1 GB), when the computer has none.
   if (S.lite === true && S.voice && Array.isArray(S.models) && !S.models.some((m) => m.kind === 'chat') && !V.autoModel) {
     V.autoModel = true; V.modelDl = true; renderInteract();
-    api.downloadModel('lfm3-1.7b').catch((err) => toast(`The model download failed: ${errText(err)}`, 8000)).finally(async () => { V.modelDl = false; try { await refresh(); } catch { /* next start */ } renderInteract(); });
+    api.downloadModel('lfm3-1.7b').catch((err) => toast(`The model download failed: ${errText(err)}`, 8000)).finally(async () => { V.modelDl = false; try { await refresh(); } catch { /* next start */ } renderInteract(); api.warmOrb?.().catch(() => {}); /* the first question is answered at once, not after reading its prompt */ });
   } // Scorpion Voice: the heavy screens are not shown
   if (S.lite && !document.body.classList.contains('lite-compact') && !document.body.classList.contains('lite-expanded')) liteMode(false);
   renderAll();
@@ -1607,7 +1607,7 @@ async function openInteract(opts = {}) {
   if (!IX.open) return;
   orbSys?.onOpen({ desktop, signin: opts?.signin === true });
   syncSoundWake();
-  if (S.settings.chatModel) api.warmOrb?.().catch(() => {}); // its prompt and tools are read now, so the first question is not slowed by them
+  if (S.settings.chatModel || S.lite === true) api.warmOrb?.().catch(() => {}); // its prompt and tools are read now, so the first question is not slowed by them
   // A fresh install (no chats yet): the spoken first start, once.
   if (!S.settings.welcomeDone && !S.threads?.length) welcome?.start();
   else if (S.settings.orbLook === 'humanoid') introduceHumanoid();

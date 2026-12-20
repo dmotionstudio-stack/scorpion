@@ -246,3 +246,15 @@ test('Scorpion Voice has its own GitHub release workflow that can never touch Sc
   assert.match(wf, /if: startsWith\(github\.ref, 'refs\/tags\/'\) \|\| inputs\.publish/);
   assert.match(wf, /contents: write/);
 });
+
+test('Scorpion Voice answers quickly: a 1 s pause ends your turn (kept if you chose another), shorter pauses in Settings, a warm model', () => {
+  const flavor = read('../src/main/flavor.js');
+  assert.match(flavor, /liteFastTalk: true, talkPauseSec: 1,/);
+  const main = read('../src/main/main.js');
+  assert.match(main, /if \(LITE && !store\.getSettings\(\)\.liteFastTalk\) store\.updateSettings\(\{ liteFastTalk: true, \.\.\.\(store\.getSettings\(\)\.talkPauseSec === 2\.5 \? \{ talkPauseSec: 1 \} : \{\}\) \}\);/);
+  const html = read('../src/renderer/index.html');
+  assert.match(html, /<option value="0\.7">0\.7 seconds \(fastest\)<\/option><option value="1">1 second \(fast\)<\/option>/);
+  const app = read('../src/renderer/app.js');
+  assert.match(app, /if \(S\.settings\.chatModel \|\| S\.lite === true\) api\.warmOrb/);
+  assert.match(app, /renderInteract\(\); api\.warmOrb\?\.\(\)\.catch/, 'the model that just downloaded is warmed up');
+});

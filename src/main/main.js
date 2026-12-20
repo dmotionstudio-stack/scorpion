@@ -3267,6 +3267,8 @@ app.whenReady().then(async () => {
   store.initStore(app.getPath('userData'));
   // Scorpion Voice (lite): the first start turns the voice assistant on (flavor.js).
   if (LITE && !store.getSettings().liteInit) store.updateSettings(LITE_DEFAULTS);
+  // Scorpion Voice answers quickly: after 1 s of quiet, not the 2.5 s Scorpion waits. A copy started before this keeps a pause the person chose.
+  if (LITE && !store.getSettings().liteFastTalk) store.updateSettings({ liteFastTalk: true, ...(store.getSettings().talkPauseSec === 2.5 ? { talkPauseSec: 1 } : {}) });
   // Windows: the helper (windows, the mouse, the taskbar's room) is built and kept here.
   winHelper.initHelper(path.join(app.getPath('userData'), 'bin'));
   desktop.initShell({ BrowserWindow, screen, preload: path.join(__dirname, '..', 'preload.cjs'), dataDir: app.getPath('userData'), getMainWindow: () => win, showView, getLayout: () => taskbarSettings().layout, perf: currentPerf,
