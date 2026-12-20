@@ -102,7 +102,9 @@ function liteMode(expanded) {
 async function refresh() {
   Object.assign(S, await api.state());
   document.documentElement.dataset.perf = S.perf || 'full';
-  document.body.classList.toggle('lite', S.lite === true); // Scorpion Voice: the heavy screens are not shown
+  document.body.classList.toggle('lite', S.lite === true);
+  // Scorpion Voice installs its own voice the first time it opens: there is no Install button to find.
+  if (S.lite === true && S.voice && !S.voice.installed && !V.download && !V.autoInstall) { V.autoInstall = true; installVoice(); } // Scorpion Voice: the heavy screens are not shown
   if (S.lite && !document.body.classList.contains('lite-compact') && !document.body.classList.contains('lite-expanded')) liteMode(false);
   renderAll();
 }
@@ -981,7 +983,7 @@ async function installVoice() {
   renderInteract();
   try {
     S.voice = await api.installVoice();
-    toast('Voice installed. Use the microphone button to speak a message, or the conversation button to talk hands-free.');
+    if (S.lite !== true) toast('Voice installed. Use the microphone button to speak a message, or the conversation button to talk hands-free.');
   } catch (err) {
     toast(`Voice download failed: ${errText(err)}`, 8000);
   }
@@ -1564,7 +1566,7 @@ async function openInteract(opts = {}) {
     if (!IX.orb) {
       IX.look = kind;
       IX.loading ??= look === 'classic'
-        ? import('./orb.js').then(({ createOrb }) => createOrb($('#ix-stage'), { accent: accentColor(), quality: strong ? 'high' : 'low' }))
+        ? import('./orb.js').then(({ createOrb }) => createOrb($('#ix-stage'), { accent: accentColor(), quality: strong ? 'high' : 'low', transparent: S.lite === true }))
         : import('./humanoid.js').then(({ createHumanoid }) => createHumanoid($('#ix-stage'), { accent: accentColor(), quality: strong ? 'high' : 'low', lines: S.settings.orbLines, style: S.settings.orbStyle, glow: S.settings.orbGlow }));
       IX.orb = await IX.loading;
       applyOrbCap();
@@ -2813,7 +2815,16 @@ function wire() {
   {
     $('#lite-settings').onclick = async () => { await api.liteWindow('expanded'); liteMode(true); orbSys?.returnToOrb?.(); if (IX.open) closeInteract(); setView('settings'); }; // the plain Settings screen, not the orb's
     $('#lite-back').onclick = async () => { await api.liteWindow('compact'); liteMode(false); if (!IX.open) await openInteract({ desktop: true, signin: true }); };
-    $('#lite-hide').onclick = () => api.liteHide();
+    // Scorpion Voice: the scroll wheel over the orb makes the little window bigger or smaller (it can't be dragged by its edges).
+  $('#interact').addEventListener('wheel', (e) => { if (!document.body.classList.contains('lite-compact')) return; e.preventDefault(); e.stopPropagation(); api.liteResize(e.deltaY < 0 ? 1.08 : 0.92); }, { capture: true, passive: false });
+  // ...and the orb itself is a handle: drag it anywhere on the desktop.
+  { let drag = null; const st = $('#ix-stage');
+    st.addEventListener('pointerdown', (e) => { if (document.body.classList.contains('lite-compact') && e.button === 0) { drag = { x: e.screenX, y: e.screenY, moved: 0 }; st.setPointerCapture(e.pointerId); } });
+    st.addEventListener('pointermove', (e) => { if (!drag) return; const dx = e.screenX - drag.x, dy = e.screenY - drag.y; if (dx || dy) { drag.moved += Math.abs(dx) + Math.abs(dy); drag.x = e.screenX; drag.y = e.screenY; if (drag.moved > 4) api.liteMove({ dx, dy }); } });
+    // A click on the orb (not a drag) is how you talk to it by hand: it listens, or stops.
+    st.addEventListener('pointerup', () => { if (drag && drag.moved <= 4 && S.voice?.installed) $('#ix-talk').click(); });
+    const end = () => { drag = null; }; st.addEventListener('pointerup', end); st.addEventListener('pointercancel', end); }
+  $('#lite-hide').onclick = () => api.liteHide();
   }
   api.onDictationToggle?.(toggleDictation);
   // Settings → Voice: how to start it, with the shortcut Windows gave Scorpion.

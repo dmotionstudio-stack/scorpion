@@ -1173,3 +1173,20 @@ body.lite-expanded #interact { top: 30px; }
 body.lite .sidebar, body.lite .sidebar-toggle { display: none !important; }
 body.lite .app { grid-template-columns: 1fr; }
 body.lite .main .page, body.lite .settings-header, body.lite .topbar { padding-left: 24px; }
+/* Scorpion Voice is only the orb that listens and talks: no typing box, shortcuts, tiles, taskbar, snapping or Scorpion's own app windows. */
+body.lite .ix-ask, body.lite .ix-send, body.lite .ix-tiles, body.lite .ix-taskbar, body.lite .ix-hint, body.lite .ix-title, body.lite #ix-model { display: none !important; }
+body.lite .field:has(#predict-text), body.lite .toggle:has(#orb-pet), body.lite .toggle:has(#orb-camview), body.lite .toggle:has(#orb-tiles), body.lite .toggle:has(#orb-title), body.lite .field:has(#orb-reset-view) { display: none !important; }
+body.lite-compact .ix-row { justify-content: center; }
+/* The orb floats on the desktop by itself: no black box, no frame; the bar only shows when the mouse is over it. */
+body.lite-compact #interact { background: transparent !important; box-shadow: none !important; border-radius: 0; }
+body.lite-compact .ix-vignette { display: none !important; }
+body.lite-compact .lite-bar { background: transparent; opacity: 0; transition: opacity 0.2s; }
+body.lite-compact:hover .lite-bar { opacity: 1; background: rgba(12, 10, 6, 0.55); border-radius: 12px 12px 0 0; }
+body.lite-compact .ix-stage { cursor: default; }
+body.lite-compact .app { visibility: hidden !important; }
+/* Scorpion Voice: no buttons or boxes on the orb. What it is doing is one line of words under it; a click on the orb talks. */
+body.lite-compact .ix-bottom .ix-row { display: none !important; }
+body.lite-compact .ix-status { display: flex !important; top: auto; bottom: 14px; left: 0; right: 0; justify-content: center; background: none !important; border: 0 !important; box-shadow: none !important; pointer-events: none; text-shadow: 0 0 8px rgba(0, 0, 0, 0.9); }
+body.lite-compact .ix-status .ix-dot { display: none; }
+body.lite-compact .ix-captions { bottom: 44px; }
+body.lite-compact .ix-stage { cursor: pointer; }

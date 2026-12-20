@@ -55,7 +55,7 @@ export function paletteFrom(accent) {
   };
 }
 
-export function createOrb(container, { accent, quality = 'high' } = {}) {
+export function createOrb(container, { accent, quality = 'high', transparent = false } = {}) {
   const low = quality === 'low';
   let pal = paletteFrom(accent);
 
@@ -63,7 +63,8 @@ export function createOrb(container, { accent, quality = 'high' } = {}) {
   const camera = new THREE.PerspectiveCamera(55, container.clientWidth / container.clientHeight, 0.1, 500);
   camera.position.copy(HOME);
 
-  const renderer = new THREE.WebGLRenderer({ antialias: !low, powerPreference: low ? 'low-power' : 'high-performance' });
+  const renderer = new THREE.WebGLRenderer({ antialias: !low, alpha: transparent, premultipliedAlpha: true, powerPreference: low ? 'low-power' : 'high-performance' });
+  if (transparent) renderer.setClearColor(0x000000, 0); // Scorpion Voice: the orb floats on the desktop, no black box
   renderer.setSize(container.clientWidth, container.clientHeight);
   renderer.setPixelRatio(low ? 1 : Math.min(window.devicePixelRatio, 1.5));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -75,10 +76,10 @@ export function createOrb(container, { accent, quality = 'high' } = {}) {
   const bloom = new UnrealBloomPass(new THREE.Vector2(container.clientWidth, container.clientHeight), 1.6, 0.4, 0.2);
   composer.addPass(bloom);
   const chromatic = new ShaderPass({
-    uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uIntensity: { value: 0.003 }, uTint: { value: pal.tint } },
+    uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uIntensity: { value: 0.003 }, uTint: { value: pal.tint }, uAlpha: { value: transparent ? 1 : 0 } },
     vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: `
-      uniform sampler2D tDiffuse; uniform float uTime; uniform float uIntensity; uniform vec3 uTint; varying vec2 vUv;
+      uniform sampler2D tDiffuse; uniform float uTime; uniform float uIntensity; uniform vec3 uTint; uniform float uAlpha; varying vec2 vUv;
       void main() {
         vec2 dir = vUv - vec2(0.5);
         float offset = uIntensity * length(dir);
@@ -88,6 +89,7 @@ export function createOrb(container, { accent, quality = 'high' } = {}) {
         vec4 cb = texture2D(tDiffuse, vUv - dir * offset * 0.5);
         gl_FragColor = vec4(cr.r, cg.g * 1.05, cb.b * 0.6, 1.0) * flicker;
         gl_FragColor.rgb = mix(gl_FragColor.rgb, gl_FragColor.rgb * uTint, 0.45);
+        if (uAlpha > 0.5) { float m = max(gl_FragColor.r, max(gl_FragColor.g, gl_FragColor.b)); float k = smoothstep(0.045, 0.14, m); gl_FragColor.a = min(m * 2.2, 1.0) * k; gl_FragColor.rgb = min(gl_FragColor.rgb * 2.2, vec3(gl_FragColor.a)) * k; }
       }`,
   });
   composer.addPass(chromatic);

@@ -70,7 +70,7 @@ import { TOOLS, fileSystemRoots } from './tools.js';
 import { applyEvent } from '../shared/events.js';
 import { findIntent, MAIN_CONTROLS } from '../shared/intents.js';
 import { LITE, LITE_DEFAULTS } from './flavor.js';
-import { compactBounds, expandedBounds } from '../shared/lite-window.js';
+import { compactBounds, expandedBounds, resizedBounds, keepInside } from '../shared/lite-window.js';
 import { buildFunctions, buildSystemPrompt, withDocumentContext, withConversationRecall, isFactualQuestion, thinkingFor, createLoopGuard } from './agent.js';
 import { currentPlan, nextRound, roundMark, endNote } from './plan-runner.js';
 import { raceAbort } from './abort-race.js';
@@ -249,12 +249,13 @@ function nativeGlassSupported() {
 function glassMode() {
   if (['native', 'css', 'off'].includes(process.env.SCORPION_GLASS)) return process.env.SCORPION_GLASS; // testing
   const pref = store.getSettings().glass;
-  if (pref === 'off') return 'off';
+  if (LITE || pref === 'off') return 'off'; // Scorpion Voice: the orb floats by itself, no glass behind it
   return nativeGlassSupported() ? 'native' : 'css';
 }
 
 function applyGlass() {
   if (!win || win.isDestroyed()) return;
+  if (LITE) { win.setBackgroundMaterial?.('none'); win.setBackgroundColor('#00000000'); return; }
   const native = glassMode() === 'native';
   if (process.platform === 'win32') {
     win.setBackgroundMaterial?.(native ? 'acrylic' : 'none');
@@ -292,7 +293,7 @@ function createWindow() {
       sandbox: true,
     },
     // Scorpion Voice (lite): a small orb in the corner of the screen, above other windows; Settings opens it up (lite:window).
-    ...(LITE ? { ...compactBounds(screen.getPrimaryDisplay().workArea), minWidth: 0, minHeight: 0, frame: false, transparent: true, resizable: false, alwaysOnTop: true, hasShadow: true, backgroundColor: '#00000000', backgroundMaterial: 'none', vibrancy: undefined } : {}),
+    ...(LITE ? { ...compactBounds(screen.getPrimaryDisplay().workArea), minWidth: 0, minHeight: 0, frame: false, transparent: true, resizable: false, alwaysOnTop: true, hasShadow: false, backgroundColor: '#00000000', backgroundMaterial: 'none', vibrancy: undefined } : {}),
   });
   // Scorpion is offline: never navigate the app window anywhere else; open
   // external links (e.g. in rendered Markdown) in the system browser.
@@ -515,7 +516,7 @@ function sendTaskbarInset() { send('layout:taskbar', taskbarInset()); }
 let pulling = false;
 let pendingFrame = null; // the app to put inside the orb once its panel exists
 async function pullAppsIntoOrb() {
-  if (pulling || !fullMode || appFrame.hasPanel()) return;
+  if (LITE || pulling || !fullMode || appFrame.hasPanel()) return;
   pulling = true;
   try {
     const fg = await appFrame.foregroundApp();
@@ -2537,7 +2538,7 @@ function registerIpc() {
   h('nav:ready', () => { navReady = true; const p = pendingNav; pendingNav = null; return p; });
   h('pc:events', (on) => { if (on) startPcEvents(); else stopPcEvents(); return true; });
   // Hand gestures inside the framed app: the real pointer, clicks, drags, the wheel (only within its panel).
-  h('orb:mouse', (cmd) => (process.platform === 'win32' ? appFrame.mouse(cmd) : false));
+  h('orb:mouse', (cmd) => (process.platform === 'win32' && !LITE ? appFrame.mouse(cmd) : false));
   // Hands replacing the mouse: the real pointer over the whole (main) screen.
   h('hand:mouse', (cmd) => {
     if (process.platform !== 'win32') return false;
@@ -2550,7 +2551,7 @@ function registerIpc() {
   });
   // The orb's app panel: where it is (or null), a place covering the orb, an app to show, or a strip button.
   h('orb:frame', async ({ panel, away, frame, action, layout, hwnd, dip } = {}) => {
-    if (process.platform !== 'win32') return null;
+    if (process.platform !== 'win32' || LITE) return null; // Scorpion Voice never puts apps into tiles: they open as normal windows
     if (panel !== undefined) await appFrame.setPanel(panel);
     if (panel && pendingFrame) { const h = pendingFrame; pendingFrame = null; await appFrame.frameWindow(h); }
     if (away !== undefined) await appFrame.setAway(Boolean(away));
@@ -2662,6 +2663,22 @@ function registerIpc() {
     if (mode === 'expanded') { win.setResizable(true); win.setMinimumSize(480, 360); win.setBounds(expandedBounds(area)); win.setAlwaysOnTop(false); }
     else { win.setMinimumSize(0, 0); win.setBounds(compactBounds(area)); win.setResizable(false); win.setAlwaysOnTop(true); }
     win.show(); win.focus();
+    return true;
+  });
+  // The wheel on the small orb: bigger or smaller around its middle, between a little ball and most of the screen height.
+  h('lite:resize', (factor) => {
+    if (!LITE || !win || win.isDestroyed() || win.isResizable()) return false;
+    const b = win.getBounds(); const area = screen.getDisplayMatching(b).workArea;
+    const nb = resizedBounds(b, Number(factor) || 1, area);
+    win.setResizable(true); win.setMinimumSize(0, 0); win.setBounds(nb); win.setResizable(false);
+    return true;
+  });
+  // Dragging the small orb by the orb itself: moved by the mouse's change, kept on the screen.
+  h('lite:move', ({ dx, dy } = {}) => {
+    if (!LITE || !win || win.isDestroyed() || win.isResizable()) return false;
+    const b = win.getBounds(); const area = screen.getDisplayMatching(b).workArea;
+    const nb = keepInside({ ...b, x: b.x + Math.round(Number(dx) || 0), y: b.y + Math.round(Number(dy) || 0) }, area);
+    win.setPosition(nb.x, nb.y);
     return true;
   });
   h('lite:hide', () => { if (!LITE || !win || win.isDestroyed()) return false; win.hide(); ensureTray(); return true; });

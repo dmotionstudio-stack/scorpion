@@ -21,3 +21,15 @@ export function expandedBounds(area, size = EXPANDED) {
 export function keepInside(b, area) {
   return { ...b, x: fit(b.x, area.x, area.x + area.width - b.width), y: fit(b.y, area.y, area.y + area.height - b.height) };
 }
+
+// The wheel on the small orb: the window grows or shrinks by a factor around its middle (same shape), from a little ball to most of the
+// screen height, and stays inside the work area.
+export const SMALLEST = { width: 120, height: 176 };
+export function resizedBounds(b, factor, area) {
+  const ratio = COMPACT.height / COMPACT.width;
+  const maxW = Math.min(area.width, Math.floor(area.height / ratio));
+  const width = Math.round(fit(b.width * factor, SMALLEST.width, maxW));
+  const height = Math.round(width * ratio);
+  const grown = { x: Math.round(b.x + (b.width - width) / 2), y: Math.round(b.y + (b.height - height) / 2), width, height };
+  return keepInside(grown, area);
+}

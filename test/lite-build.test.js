@@ -122,3 +122,48 @@ test('Scorpion Voice never goes full screen, so opening Settings keeps its windo
   assert.match(main, /if \(!win \|\| win\.isDestroyed\(\) \|\| LITE\) return false; \/\/ Scorpion Voice is a small orb/);
   assert.match(main, /!fullMode && !LITE\) win\.setFullScreen\(Boolean\(on\)\)/);
 });
+
+test('Scorpion Voice is only the orb: no typing box, tiles, taskbar or app shortcuts', () => {
+  const css = read('../src/renderer/styles.css');
+  assert.match(css, /body\.lite \.ix-ask, body\.lite \.ix-send, body\.lite \.ix-tiles, body\.lite \.ix-taskbar/);
+  assert.match(css, /body\.lite \.field:has\(#predict-text\)/);
+});
+
+test('the small orb floats: transparent, moved by the orb, resized by the wheel, inside the screen', async () => {
+  const { resizedBounds, SMALLEST } = await import('../src/shared/lite-window.js');
+  const area = { x: 0, y: 0, width: 1440, height: 852 };
+  const b = { x: 1084, y: 336, width: 340, height: 500 };
+  const small = resizedBounds(b, 0.1, area);
+  assert.equal(small.width, SMALLEST.width);
+  const big = resizedBounds(b, 10, area);
+  assert.ok(big.height <= area.height && big.x >= 0 && big.y >= 0 && big.x + big.width <= area.width);
+  const mid = resizedBounds(b, 0.5, area);
+  assert.ok(Math.abs(mid.x + mid.width / 2 - (b.x + b.width / 2)) <= 1, 'around its middle');
+  assert.ok(Math.abs(mid.height / mid.width - 500 / 340) < 0.02, 'same shape');
+  assert.match(read('../src/renderer/orb.js'), /alpha: transparent/);
+  assert.match(read('../src/renderer/app.js'), /transparent: S\.lite === true/);
+  assert.match(read('../src/main/main.js'), /h\('lite:resize'/);
+  assert.match(read('../src/main/main.js'), /h\('lite:move'/);
+  assert.match(read('../src/renderer/styles.css'), /body\.lite-compact #interact \{ background: transparent !important/);
+});
+
+test('Scorpion Voice installs its own voice, has no buttons on the orb, and no glass or shadow behind it', () => {
+  const app = read('../src/renderer/app.js');
+  assert.match(app, /S\.lite === true && S\.voice && !S\.voice\.installed && !V\.download && !V\.autoInstall/);
+  assert.match(app, /drag\.moved <= 4 && S\.voice\?\.installed\) \$\('#ix-talk'\)\.click\(\)/);
+  assert.match(read('../src/renderer/styles.css'), /body\.lite-compact \.ix-bottom \.ix-row \{ display: none !important; \}/);
+  const main = read('../src/main/main.js');
+  assert.match(main, /hasShadow: false/);
+  assert.match(main, /if \(LITE\) \{ win\.setBackgroundMaterial\?\.\('none'\); win\.setBackgroundColor\('#00000000'\); return; \}/);
+  assert.match(main, /if \(LITE \|\| pref === 'off'\) return 'off'/);
+  assert.match(read('../src/main/flavor.js'), /welcomeDone: true/);
+});
+
+test('Scorpion Voice never snaps or tiles apps, and has no taskbar', () => {
+  const main = read('../src/main/main.js');
+  assert.match(main, /process\.platform !== 'win32' \|\| LITE\) return null; \/\/ Scorpion Voice never puts apps into tiles/);
+  assert.match(main, /process\.platform === 'win32' && !LITE \? appFrame\.mouse\(cmd\)/);
+  assert.match(main, /if \(LITE \|\| pulling \|\| !fullMode \|\| appFrame\.hasPanel\(\)\) return;/);
+  assert.match(main, /else if \(!LITE && process\.platform === 'win32' && store\.getSettings\(\)\.taskbarAlwaysOn !== false\)/);
+  assert.match(read('../src/main/flavor.js'), /orbPet: false, taskbarAlwaysOn: false/);
+});
