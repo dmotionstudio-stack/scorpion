@@ -104,7 +104,12 @@ async function refresh() {
   document.documentElement.dataset.perf = S.perf || 'full';
   document.body.classList.toggle('lite', S.lite === true);
   // Scorpion Voice installs its own voice the first time it opens: there is no Install button to find.
-  if (S.lite === true && S.voice && !S.voice.installed && !V.download && !V.autoInstall) { V.autoInstall = true; installVoice(); } // Scorpion Voice: the heavy screens are not shown
+  if (S.lite === true && S.voice && !S.voice.installed && !V.download && !V.autoInstall) { V.autoInstall = true; installVoice(); }
+  // ...and the small model it thinks with (LFM3 1.7B, 1.1 GB), when the computer has none.
+  if (S.lite === true && S.voice && Array.isArray(S.models) && !S.models.some((m) => m.kind === 'chat') && !V.autoModel) {
+    V.autoModel = true; V.modelDl = true; renderInteract();
+    api.downloadModel('lfm3-1.7b').catch((err) => toast(`The model download failed: ${errText(err)}`, 8000)).finally(async () => { V.modelDl = false; try { await refresh(); } catch { /* next start */ } renderInteract(); });
+  } // Scorpion Voice: the heavy screens are not shown
   if (S.lite && !document.body.classList.contains('lite-compact') && !document.body.classList.contains('lite-expanded')) liteMode(false);
   renderAll();
 }
@@ -948,7 +953,10 @@ async function talkTurn() {
 function startTalk() {
   if (V.talk) return true;
   if (!voiceReady()) return false;
-  if (!S.settings.chatModel) {
+  if (S.lite === true && !S.settings.chatModel) {
+    // Scorpion Voice picks its model itself: nothing to choose, only to wait for while the first one downloads.
+    if (!(S.models || []).some((m) => m.kind === 'chat')) { toast('Still getting the model ready; I can talk as soon as it is done.'); return false; }
+  } else if (!S.settings.chatModel) {
     closeInteract();
     toast('Pick or download a chat model first.');
     setView('models');
@@ -1695,7 +1703,7 @@ function renderInteract() {
   if (!IX.open) return;
   const state = $('#interact').dataset.state || 'standby';
   const d = V.download;
-  $('#ix-state').textContent = d
+  $('#ix-state').textContent = V.modelDl && !d ? 'Getting the model ready…' : d
     ? ot('downloading', { n: Math.min(100, Math.round(((d.loaded || 0) / (d.total || 1)) * 100)) })
     : state === 'standby' && V.talk ? ot('ready') : state === 'standby' && orbSys?.wakeListening ? ot('sayName') : ot(STATE_LABEL[state] || 'standby');
   $('#ix-model').textContent = S.modelStatus?.loading ? `· loading ${S.modelStatus.name || ''}${typeof S.modelStatus.progress === 'number' && S.modelStatus.progress < 0.999 ? ` ${Math.round(S.modelStatus.progress * 100)}%` : '…'}` : S.engine?.chatModelName ? `· ${S.engine.chatModelName}` : '';
