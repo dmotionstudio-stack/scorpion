@@ -165,7 +165,7 @@ test('Scorpion Voice never snaps or tiles apps, and has no taskbar', () => {
   assert.match(main, /process\.platform === 'win32' && !LITE \? appFrame\.mouse\(cmd\)/);
   assert.match(main, /if \(LITE \|\| pulling \|\| !fullMode \|\| appFrame\.hasPanel\(\)\) return;/);
   assert.match(main, /else if \(!LITE && process\.platform === 'win32' && store\.getSettings\(\)\.taskbarAlwaysOn !== false\)/);
-  assert.match(read('../src/main/flavor.js'), /orbPet: false, taskbarAlwaysOn: false/);
+  assert.match(read('../src/main/flavor.js'), /orbPet: false, railAway: false, taskbarAlwaysOn: false/);
 });
 
 test('the lite Settings hide hands, typing, clock and mods, but keep model choice', () => {
@@ -220,4 +220,11 @@ test('the small orb shows a listening effect: rings ripple out and the orb breat
   assert.match(css, /@keyframes ixListen/);
   assert.match(css, /@keyframes ixBreathe/);
   assert.match(css, /prefers-reduced-motion: reduce\) \{ body\.lite-compact #interact\[data-state="listening"\]/);
+});
+
+test('Scorpion Voice never floats a Windows taskbar rail when it is minimized or hidden, and has no taskbar button', () => {
+  const main = read('../src/main/main.js');
+  assert.match(main, /const away = \(on\) => \{ if \(!LITE\) desktop\.setAway\(on && !leaving\); \};/);
+  assert.match(main, /alwaysOnTop: true, skipTaskbar: true, hasShadow: false/);
+  assert.match(read('../src/main/flavor.js'), /railAway: false/);
 });

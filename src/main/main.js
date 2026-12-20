@@ -293,7 +293,7 @@ function createWindow() {
       sandbox: true,
     },
     // Scorpion Voice (lite): a small orb in the corner of the screen, above other windows; Settings opens it up (lite:window).
-    ...(LITE ? { ...compactBounds(screen.getPrimaryDisplay().workArea, sizeFor(store.getSettings().orbSize)), minWidth: 0, minHeight: 0, frame: false, transparent: true, resizable: false, alwaysOnTop: true, hasShadow: false, backgroundColor: '#00000000', backgroundMaterial: 'none', vibrancy: undefined } : {}),
+    ...(LITE ? { ...compactBounds(screen.getPrimaryDisplay().workArea, sizeFor(store.getSettings().orbSize)), minWidth: 0, minHeight: 0, frame: false, transparent: true, resizable: false, alwaysOnTop: true, skipTaskbar: true, hasShadow: false, backgroundColor: '#00000000', backgroundMaterial: 'none', vibrancy: undefined } : {}),
   });
   // Scorpion is offline: never navigate the app window anywhere else; open
   // external links (e.g. in rendered Markdown) in the system browser.
@@ -339,7 +339,7 @@ function createWindow() {
   // come in front (keeping it on top regardless made the two fight: flicker).
   win.on('blur', () => { if (fullMode) win.setAlwaysOnTop(false); });
   // Minimized or in the tray: Scorpion's rail floats on the Windows desktop.
-  const away = (on) => desktop.setAway(on && !leaving);
+  const away = (on) => { if (!LITE) desktop.setAway(on && !leaving); }; // Scorpion Voice never floats a taskbar rail
   win.on('minimize', () => away(true));
   win.on('hide', () => away(true));
   win.on('restore', () => away(false));
