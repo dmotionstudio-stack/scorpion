@@ -1208,3 +1208,10 @@ body.lite .lite-only { display: flex; }
 #orb-color-custom { width: 30px; height: 24px; padding: 0; border: 0; background: none; cursor: pointer; }
 html:has(body.lite-compact), body.lite-compact { overflow: hidden !important; }
 body.lite-compact ::-webkit-scrollbar { display: none; }
+/* Scorpion Voice: while it listens, rings ripple out from the orb (so you can tell it hears you), in the orb's own colour. */
+body.lite-compact #interact[data-state="listening"] .ix-stage::before, body.lite-compact #interact[data-state="listening"] .ix-stage::after { content: ""; position: absolute; left: 50%; top: 50%; width: 78%; aspect-ratio: 1; translate: -50% -50%; border-radius: 50%; border: 3px solid color-mix(in srgb, var(--accent) 35%, #fff); box-shadow: 0 0 12px var(--accent), inset 0 0 12px var(--accent); pointer-events: none; opacity: 0; animation: ixListen 1.6s ease-out infinite; }
+body.lite-compact #interact[data-state="listening"] .ix-stage::after { animation-delay: 0.8s; }
+@keyframes ixListen { 0% { scale: 0.86; opacity: 1; } 100% { scale: 1.22; opacity: 0; } }
+body.lite-compact #interact[data-state="listening"] .ix-stage canvas { animation: ixBreathe 1.2s ease-in-out infinite alternate; }
+@keyframes ixBreathe { from { scale: 0.7; } to { scale: 0.8; } }
+@media (prefers-reduced-motion: reduce) { body.lite-compact #interact[data-state="listening"] .ix-stage::before, body.lite-compact #interact[data-state="listening"] .ix-stage::after { animation: none; opacity: 0.7; scale: 1.2; } }

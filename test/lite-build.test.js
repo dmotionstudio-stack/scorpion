@@ -213,3 +213,11 @@ test('the small orb has no scrollbars and no words under it, except while it is 
   assert.match(css, /body\.lite-compact\.lite-busy \.ix-status \{ display: flex !important;/);
   assert.match(read('../src/renderer/app.js'), /classList\.toggle\('lite-busy', Boolean\(d \|\| V\.langDownload \|\| V\.modelDl\)\)/);
 });
+
+test('the small orb shows a listening effect: rings ripple out and the orb breathes while it listens', () => {
+  const css = read('../src/renderer/styles.css');
+  assert.match(css, /body\.lite-compact #interact\[data-state="listening"\] \.ix-stage::before/);
+  assert.match(css, /@keyframes ixListen/);
+  assert.match(css, /@keyframes ixBreathe/);
+  assert.match(css, /prefers-reduced-motion: reduce\) \{ body\.lite-compact #interact\[data-state="listening"\]/);
+});
