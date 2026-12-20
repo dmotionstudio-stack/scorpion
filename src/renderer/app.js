@@ -1730,6 +1730,7 @@ function renderInteract() {
   talk.textContent = V.talk ? `■ ${ot('stop')}` : S.voice?.installed ? `● ${ot('talk')}` : d ? ot('installing') : ot('install');
   applyOrbText();
   talk.disabled = Boolean(d);
+  document.body.classList.toggle('lite-busy', Boolean(d || V.langDownload || V.modelDl)); // Scorpion Voice shows words under the orb only while it is downloading
   musicPlayer?.duck(state === 'listening' || state === 'speaking'); // the music goes quiet while Scorpion listens or speaks
   renderOrbControls();
   if (FX.on && FX.speaker && !V.download && !V.langDownload) $('#ix-model').textContent = '· with ' + FX.speaker.name + ($('#ix-model').textContent ? ' ' + $('#ix-model').textContent : '');

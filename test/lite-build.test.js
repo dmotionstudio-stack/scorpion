@@ -205,3 +205,11 @@ test('Scorpion Voice has an orb colour and an orb size in Settings, kept between
   assert.match(read('../src/main/main.js'), /store\.updateSettings\(\{ orbSize: nb\.width \}\)/);
   assert.match(read('../src/main/store.js'), /orbColor: ''/);
 });
+
+test('the small orb has no scrollbars and no words under it, except while it is downloading', () => {
+  const css = read('../src/renderer/styles.css');
+  assert.match(css, /html:has\(body\.lite-compact\), body\.lite-compact \{ overflow: hidden !important; \}/);
+  assert.match(css, /body\.lite-compact \.ix-status \{ display: none !important; \}/);
+  assert.match(css, /body\.lite-compact\.lite-busy \.ix-status \{ display: flex !important;/);
+  assert.match(read('../src/renderer/app.js'), /classList\.toggle\('lite-busy', Boolean\(d \|\| V\.langDownload \|\| V\.modelDl\)\)/);
+});

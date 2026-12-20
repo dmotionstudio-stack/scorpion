@@ -1186,7 +1186,8 @@ body.lite-compact .ix-stage { cursor: default; }
 body.lite-compact .app { visibility: hidden !important; }
 /* Scorpion Voice: no buttons or boxes on the orb. What it is doing is one line of words under it; a click on the orb talks. */
 body.lite-compact .ix-bottom .ix-row { display: none !important; }
-body.lite-compact .ix-status { display: flex !important; top: auto; bottom: 14px; left: 0; right: 0; justify-content: center; background: none !important; border: 0 !important; box-shadow: none !important; pointer-events: none; text-shadow: 0 0 8px rgba(0, 0, 0, 0.9); }
+body.lite-compact .ix-status { display: none !important; }
+body.lite-compact.lite-busy .ix-status { display: flex !important; top: auto; bottom: 14px; left: 0; right: 0; justify-content: center; background: none !important; border: 0 !important; box-shadow: none !important; pointer-events: none; text-shadow: 0 0 8px rgba(0, 0, 0, 0.9); }
 body.lite-compact .ix-status .ix-dot { display: none; }
 body.lite-compact .ix-captions { bottom: 44px; }
 body.lite-compact .ix-stage { cursor: pointer; }
@@ -1205,3 +1206,5 @@ body.lite .lite-only { display: flex; }
 #orb-colors button { width: 22px; height: 22px; border-radius: 50%; border: 2px solid transparent; padding: 0; cursor: pointer; }
 #orb-colors button[aria-checked="true"] { border-color: #fff; box-shadow: 0 0 0 2px rgba(0,0,0,.5); }
 #orb-color-custom { width: 30px; height: 24px; padding: 0; border: 0; background: none; cursor: pointer; }
+html:has(body.lite-compact), body.lite-compact { overflow: hidden !important; }
+body.lite-compact ::-webkit-scrollbar { display: none; }
