@@ -17,7 +17,7 @@ export const GENERAL_SECTIONS = [['look', 'Look'], ['desktop', 'Desktop'], ['orb
 
 // Scorpion Voice (the lite build) only talks and runs commands: its Settings are the orb, the voice, privacy, the system and the
 // model, with no agents, skills, schedules, memory, documents, people, connections, desktop, look or chat pages.
-export const LITE_VIEWS = new Set(['settings']); // the model is chosen by Scorpion Voice itself (a fast one for talking), so no Models page
+export const LITE_VIEWS = new Set(['settings', 'models']); // Scorpion Voice picks a fast model itself (Automatic), and the Models page lets you choose another
 export const LITE_SECTIONS = new Set(['voice', 'system']);
 export const groupsFor = (lite) => (lite
   ? SETTINGS_GROUPS.map((g) => ({ ...g, views: g.views.filter(([v]) => LITE_VIEWS.has(v)) })).filter((g) => g.views.length)

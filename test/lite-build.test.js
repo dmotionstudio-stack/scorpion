@@ -108,11 +108,11 @@ test('Scorpion Voice only talks and runs commands: no library, music, building, 
   assert.match(main, /if \(!LITE\) setTimeout\(\(\) => \{ if \(library\.libraryStatus/);
 });
 
-test('the lite Settings are only a Voice tab and a System tab, and the model is chosen automatically', async () => {
+test('the lite Settings are a Voice tab, a System tab and the Models page (Automatic by default)', async () => {
   const { groupsFor, sectionsFor, SETTINGS_GROUPS, GENERAL_SECTIONS } = await import('../src/renderer/settings-nav.js');
   assert.deepEqual(groupsFor(false), SETTINGS_GROUPS);
   assert.deepEqual(sectionsFor(false), GENERAL_SECTIONS);
-  assert.deepEqual(groupsFor(true).map((g) => [g.id, g.views.map(([v]) => v)]), [['general', ['settings']]]);
+  assert.deepEqual(groupsFor(true).map((g) => [g.id, g.views.map(([v]) => v)]), [['general', ['settings']], ['models', ['models']]]);
   assert.deepEqual(sectionsFor(true), [['voice', 'Voice'], ['system', 'System']]);
   assert.match(read('../src/renderer/styles.css'), /body\.lite \.sidebar, body\.lite \.sidebar-toggle \{ display: none !important; \}/);
 });
@@ -168,13 +168,13 @@ test('Scorpion Voice never snaps or tiles apps, and has no taskbar', () => {
   assert.match(read('../src/main/flavor.js'), /orbPet: false, taskbarAlwaysOn: false/);
 });
 
-test('the lite Settings hide the model picker, hands, typing, clock and mods', () => {
-  assert.match(read('../src/renderer/styles.css'), /body\.lite \.row:has\(#voice-model\), body\.lite #voice-model-note, body\.lite \.dictation-help, body\.lite #clock-field, body\.lite #mods-field/);
+test('the lite Settings hide hands, typing, clock and mods, but keep model choice', () => {
+  assert.match(read('../src/renderer/styles.css'), /body\.lite \.dictation-help, body\.lite #clock-field, body\.lite #mods-field/);
   assert.match(read('../src/main/flavor.js'), /modelAuto: true, voiceModel: 'auto'/);
 });
 
-test('the lite Settings have no Home, Back or section tabs', () => {
-  assert.match(read('../src/renderer/styles.css'), /body\.lite #settings-home, body\.lite #back-to-chat, body\.lite #settings-groups \{ display: none !important; \}/);
+test('the lite Settings have no Home or Back button', () => {
+  assert.match(read('../src/renderer/styles.css'), /body\.lite #settings-home, body\.lite #back-to-chat \{ display: none !important; \}/);
 });
 
 test('the small orb is small and round: a fade mask keeps it inside its window, with no bloom haze', () => {
