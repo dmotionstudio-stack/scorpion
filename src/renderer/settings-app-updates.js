@@ -11,6 +11,7 @@ export function initAppUpdates({ $, api, S, toast, errText }) {
   function render() {
     if (!U?.supported) return;
     $('#app-upd-field').hidden = false;
+    if ($('#app-upd-name')) $('#app-upd-name').textContent = U.name || 'Scorpion';
     $('#app-upd-status').textContent = U.line || '';
     $('#app-upd-status').classList.toggle('error-text', Boolean(U.error));
     $('#app-upd-progress').hidden = !U.downloading;
@@ -28,8 +29,8 @@ export function initAppUpdates({ $, api, S, toast, errText }) {
     $('#app-upd-last').textContent = U.lastCheck ? `Last looked ${new Date(U.lastCheck).toLocaleDateString([], { month: 'short', day: 'numeric' })}` : '';
     $('#app-upd-notify').checked = S.settings.appUpdateNotify !== false;
     $('#app-upd-note').textContent = U.installs
-      ? 'New versions download in the background and install when Scorpion restarts. Your chats, models and settings stay as they are.'
-      : 'Scorpion tells you when a new version is out and opens its download.';
+      ? `New versions download in the background and install when ${U.name || 'Scorpion'} restarts. Your chats, models and settings stay as they are.`
+      : `${U.name || 'Scorpion'} tells you when a new version is out and opens its download.`;
   }
 
   const act = async (action) => {

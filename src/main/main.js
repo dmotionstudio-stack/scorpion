@@ -3355,8 +3355,9 @@ app.whenReady().then(async () => {
   if (process.platform === 'linux') {
     updates = createUpdates({ sys: winctl, send, getSettings: store.getSettings, updateSettings: store.updateSettings, onInstallAsked: () => showView('settings', { section: 'system' }) });
     updates.start();
-  } else if (!LITE) { // a lite copy has no updater yet: it is a download from the lite page
+  } else { // Scorpion Voice (lite) updates from its own releases (app-updates.js voice)
     appUpdates = createAppUpdates({
+      voice: LITE,
       version: app.getVersion(),
       packaged: app.isPackaged,
       portable: Boolean(portableDir) && !process.env.SCORPION_DATA_DIR,
@@ -3376,7 +3377,7 @@ app.whenReady().then(async () => {
         n.show();
       },
       fetchJson: async (url) => {
-        const res = await net.fetch(url, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': `Scorpion/${app.getVersion()}` } });
+        const res = await net.fetch(url, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': `${LITE ? 'ScorpionVoice' : 'Scorpion'}/${app.getVersion()}` } });
         if (!res.ok) throw new Error(`GitHub answered ${res.status}`);
         return res.json();
       },

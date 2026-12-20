@@ -51,28 +51,38 @@ export function pickDownload(release, { platform, arch }) {
   return release?.html_url || null;
 }
 
+// Scorpion Voice (the lite build) has its own releases (tags scorpion-voice-v<version>, never GitHub's "latest" one, which is
+// Scorpion's): the newest of them, from the list of releases. { version, tag, release } or null.
+export const VOICE_TAG_PREFIX = 'scorpion-voice-v';
+export function pickVoiceRelease(list) {
+  const found = (Array.isArray(list) ? list : []).find((r) => r && !r.draft && !r.prerelease && new RegExp(`^${VOICE_TAG_PREFIX}[\\d.]+$`).test(String(r.tag_name || '')));
+  return found ? { version: String(found.tag_name).slice(VOICE_TAG_PREFIX.length), tag: found.tag_name, release: found } : null;
+}
+
 // One line for the state, as Settings shows it.
 export function appUpdateLine(u = {}) {
   if (!u.supported) return '';
+  const name = u.name || 'Scorpion';
   if (u.error) return u.error;
-  if (u.ready) return `Scorpion ${u.available?.version} is ready. It installs when Scorpion restarts.`;
-  if (u.downloading) return `Downloading Scorpion ${u.available?.version}… ${u.progress ?? 0}%`;
+  if (u.ready) return `${name} ${u.available?.version} is ready. It installs when ${name} restarts.`;
+  if (u.downloading) return `Downloading ${name} ${u.available?.version}… ${u.progress ?? 0}%`;
   if (u.checking) return 'Looking for a new version…';
-  if (u.available) return `Scorpion ${u.available.version} is out (you have ${u.current}).`;
-  if (u.lastCheck) return `Scorpion ${u.current} is the newest.`;
-  return `Scorpion ${u.current}`;
+  if (u.available) return `${name} ${u.available.version} is out (you have ${u.current}).`;
+  if (u.lastCheck) return `${name} ${u.current} is the newest.`;
+  return `${name} ${u.current}`;
 }
 
 // deps: { version, platform, arch, packaged, portable, getSettings, send(channel, payload),
 //         openExternal(url), notify({ title, body, onClick }), fetchJson(url),
 //         saveSettings(patch) (keeps when it last looked),
 //         macSigned() (macOS: resolves true when this copy carries a Developer ID signature) }
-export function createAppUpdates({ version, platform = process.platform, arch = process.arch, packaged, portable, getSettings, saveSettings = () => {}, send, openExternal, notify, fetchJson, macSigned = async () => false }) {
+export function createAppUpdates({ voice = false, version, platform = process.platform, arch = process.arch, packaged, portable, getSettings, saveSettings = () => {}, send, openExternal, notify, fetchJson, macSigned = async () => false }) {
   const supported = packaged && (platform === 'win32' || platform === 'darwin') && !process.env.SCORPION_NO_UPDATES;
   // Windows (installed) and a Developer-ID-signed Mac copy: Scorpion installs its updates itself.
   let installs = supported && platform === 'win32' && !portable;
   let macKnown = false;
-  const U = { supported, installs, current: version, checking: false, downloading: false, progress: null, ready: false, available: null, lastCheck: null, error: null };
+  const brand = voice ? 'Scorpion Voice' : 'Scorpion';
+  const U = { name: brand, supported, installs, current: version, checking: false, downloading: false, progress: null, ready: false, available: null, lastCheck: null, error: null };
   const view = () => ({ ...U, line: appUpdateLine(U) });
   const changed = () => send('app:updates', view());
   let updater = null;
@@ -90,7 +100,7 @@ export function createAppUpdates({ version, platform = process.platform, arch = 
       U.downloading = false; U.progress = null; U.ready = true;
       U.available = { version: info.version, url: null };
       changed();
-      announce(`Scorpion ${info.version} is ready`, 'Restart Scorpion to finish installing it. Click to restart now.', restart);
+      announce(`${brand} ${info.version} is ready`, `Restart ${brand} to finish installing it. Click to restart now.`, restart);
     });
     updater.on('error', (err) => { U.downloading = false; U.checking = false; U.error = friendly(err); changed(); });
     return updater;
@@ -111,15 +121,22 @@ export function createAppUpdates({ version, platform = process.platform, arch = 
         installs = await Promise.resolve().then(macSigned).then(Boolean, () => false);
         U.installs = installs;
       }
-      if (installs) {
+      // Scorpion Voice: the newest of its own releases (a Windows copy then updates from that release's files).
+      const voiceRel = voice ? pickVoiceRelease(await fetchJson(`https://api.github.com/repos/${REPO.owner}/${REPO.repo}/releases?per_page=30`)) : null;
+      if (voice && (!voiceRel || !isNewer(voiceRel.version, version))) {
+        U.lastCheck = Date.now();
+        saveSettings({ appUpdateChecked: U.lastCheck });
+        U.available = null;
+      } else if (installs) {
         const up = await nsis();
+        if (voice) up.setFeedURL({ provider: 'generic', url: `https://github.com/${REPO.owner}/${REPO.repo}/releases/download/${voiceRel.tag}` });
         const result = await up.checkForUpdates();
         const info = result?.updateInfo;
         U.lastCheck = Date.now();
         saveSettings({ appUpdateChecked: U.lastCheck });
         if (info && isNewer(info.version, version)) {
           U.available = { version: info.version, url: null };
-          if (quiet && !U.ready) announce(`Scorpion ${info.version} is available`, 'It is downloading in the background. You will be told when to restart.');
+          if (quiet && !U.ready) announce(`${brand} ${info.version} is available`, 'It is downloading in the background. You will be told when to restart.');
           if (!U.ready) {
             U.downloading = true; U.progress = 0;
             // Downloads in the background; 'update-downloaded' says when it's in.
@@ -127,13 +144,13 @@ export function createAppUpdates({ version, platform = process.platform, arch = 
           }
         } else U.available = null;
       } else {
-        const release = await fetchJson(`https://api.github.com/repos/${REPO.owner}/${REPO.repo}/releases/latest`);
+        const release = voice ? voiceRel.release : await fetchJson(`https://api.github.com/repos/${REPO.owner}/${REPO.repo}/releases/latest`);
         U.lastCheck = Date.now();
         saveSettings({ appUpdateChecked: U.lastCheck });
-        const latest = String(release?.tag_name || '').replace(/^v/i, '');
+        const latest = voice ? voiceRel.version : String(release?.tag_name || '').replace(/^v/i, '');
         if (latest && isNewer(latest, version)) {
           U.available = { version: latest, url: pickDownload(release, { platform, arch }) };
-          if (quiet) announce(`Scorpion ${latest} is out`, 'Click to download it.', download);
+          if (quiet) announce(`${brand} ${latest} is out`, 'Click to download it.', download);
         } else U.available = null;
       }
     } catch (err) {

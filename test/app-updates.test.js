@@ -95,3 +95,68 @@ test('macOS: a copy signed with a Developer ID updates itself; an unsigned one, 
   const portable = mac({ portable: true, macSigned: async () => true });
   assert.equal((await portable.u.check({ quiet: true })).installs, false);
 });
+
+// ---- Scorpion Voice: its own releases (tag scorpion-voice-v<version>), never GitHub's "latest" one ----
+import { pickVoiceRelease } from '../src/main/app-updates.js';
+
+const VOICE_LIST = [
+  { tag_name: 'v0.1.120', assets: [] }, // Scorpion's own, newer: not Voice's
+  { tag_name: 'scorpion-voice-v0.1.112', draft: true, assets: [] },
+  { tag_name: 'scorpion-voice-v0.1.111', html_url: 'https://github.com/o/r/releases/tag/scorpion-voice-v0.1.111', assets: [
+    { name: 'Scorpion-Voice-Setup-0.1.111.exe', browser_download_url: 'https://x/voice.exe' },
+    { name: 'Scorpion-Voice-0.1.111-arm64.dmg', browser_download_url: 'https://x/voice-arm.dmg' },
+    { name: 'Scorpion-Voice-0.1.111-x64.dmg', browser_download_url: 'https://x/voice-x64.dmg' },
+  ] },
+  { tag_name: 'scorpion-voice-v0.1.110', assets: [] },
+];
+
+test('Scorpion Voice: the newest published Voice release, not Scorpion\'s, not a draft', () => {
+  const r = pickVoiceRelease(VOICE_LIST);
+  assert.equal(r.version, '0.1.111');
+  assert.equal(r.tag, 'scorpion-voice-v0.1.111');
+  assert.equal(pickVoiceRelease([{ tag_name: 'v0.1.120' }]), null);
+  assert.equal(pickVoiceRelease([]), null);
+  assert.equal(pickVoiceRelease(undefined), null);
+  assert.equal(pickVoiceRelease([{ tag_name: 'scorpion-voice-vnext' }]), null);
+});
+
+test('Scorpion Voice on a Mac: a newer Voice release is announced as Scorpion Voice, with the right disk image', async () => {
+  const asked = [];
+  const sent = [];
+  const notices = [];
+  const opened = [];
+  const u = createAppUpdates({
+    voice: true, version: '0.1.110', platform: 'darwin', arch: 'x64', packaged: true, portable: false,
+    getSettings: () => ({}), send: (c, p) => sent.push(p), openExternal: (url) => opened.push(url),
+    notify: (n) => notices.push(n), fetchJson: async (url) => { asked.push(url); return VOICE_LIST; },
+  });
+  const v = await u.check({ quiet: true });
+  assert.match(asked[0], /\/releases\?per_page=30$/, 'the list, never /releases/latest (that is Scorpion\'s)');
+  assert.equal(v.name, 'Scorpion Voice');
+  assert.deepEqual(v.available, { version: '0.1.111', url: 'https://x/voice-x64.dmg' });
+  assert.equal(notices[0].title, 'Scorpion Voice 0.1.111 is out');
+  assert.equal(v.line, 'Scorpion Voice 0.1.111 is out (you have 0.1.110).');
+  u.download();
+  assert.deepEqual(opened, ['https://x/voice-x64.dmg']);
+});
+
+test('Scorpion Voice: up to date, or only Scorpion has a newer version', async () => {
+  const mk = (list, version = '0.1.111') => createAppUpdates({
+    voice: true, version, platform: 'darwin', arch: 'arm64', packaged: true, portable: false,
+    getSettings: () => ({}), send() {}, openExternal() {}, notify() {}, fetchJson: async () => list,
+  });
+  const same = await mk(VOICE_LIST).check();
+  assert.equal(same.available, null);
+  assert.equal(same.line, 'Scorpion Voice 0.1.111 is the newest.');
+  assert.equal((await mk([{ tag_name: 'v0.1.200', assets: [] }], '0.1.110').check()).available, null, 'Scorpion\'s newer release is not an update for Voice');
+});
+
+test('Scorpion Voice on Windows updates from its own release, and the app runs the updater for the lite build too', async () => {
+  const fs = await import('node:fs');
+  const src = fs.readFileSync(new URL('../src/main/app-updates.js', import.meta.url), 'utf8');
+  assert.match(src, /up\.setFeedURL\(\{ provider: 'generic', url: `https:\/\/github\.com\/\$\{REPO\.owner\}\/\$\{REPO\.repo\}\/releases\/download\/\$\{voiceRel\.tag\}` \}\)/);
+  const main = fs.readFileSync(new URL('../src/main/main.js', import.meta.url), 'utf8');
+  assert.match(main, /\} else \{ \/\/ Scorpion Voice \(lite\) updates from its own releases/);
+  assert.match(main, /voice: LITE,/);
+  assert.doesNotMatch(main, /else if \(!LITE\) \{ \/\/ a lite copy has no updater yet/);
+});

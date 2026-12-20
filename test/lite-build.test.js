@@ -46,7 +46,7 @@ test('a lite copy starts as the voice assistant, with the camera features off', 
   const main = read('../src/main/main.js');
   assert.match(main, /if \(LITE && !store\.getSettings\(\)\.liteInit\) store\.updateSettings\(LITE_DEFAULTS\)/);
   assert.match(main, /if \(LITE && !asDesktop\) showView\('orb'/);
-  assert.match(main, /else if \(!LITE\) \{/);
+  assert.match(main, /voice: LITE,/); // the updater runs for the lite build too, from its own releases
   assert.match(read('../src/renderer/app.js'), /classList\.toggle\('lite', S\.lite === true\)/);
   assert.match(read('../src/renderer/styles.css'), /body\.lite #open-library/);
 });
@@ -238,7 +238,8 @@ test('Scorpion Voice has its own GitHub release workflow that can never touch Sc
   assert.equal(scorpionTag, 'v*');
   assert.equal(tag.startsWith('v'), false);
   assert.match(wf, /--latest=false/, 'Scorpion\'s updater reads the latest release');
-  assert.doesNotMatch(wf, /latest\.yml|latest-mac\.yml|\.blockmap/, 'no update files');
+  assert.match(wf, /release-lite\/latest\.yml/, 'the Windows copies update from this release\'s latest.yml');
+  assert.doesNotMatch(wf, /latest-mac\.yml/, 'an unsigned Mac copy cannot replace itself: no Mac update file');
   assert.match(wf, /scorpion-voice-v\$\{version\}/);
   assert.match(wf, /Scorpion-Voice-Setup-\$\{version\}\.exe/);
   assert.match(wf, /-arm64\.dmg/);

@@ -4,7 +4,9 @@
 #   - Or run it from the Actions tab: it builds the installers and keeps them as downloads of the run; tick "publish"
 #     to also publish them as the release scorpion-voice-v<version>.
 # The tag does not start with "v", so Scorpion's Release workflow (tags v*) never runs for it. The release is made
-# "not latest" and holds no update files: Scorpion's own updater, which reads the latest release, never sees it.
+# "not latest": Scorpion's own updater follows the latest release, so it never sees this one. Scorpion Voice updates itself from
+# its own release: a Windows copy reads latest.yml and the installer's blockmap from the release it finds (app-updates.js voice);
+# a Mac copy (not signed, so it cannot replace itself) is told a new version is out and opens its download.
 name: Voice release
 
 on:
@@ -56,6 +58,8 @@ jobs:
           name: scorpion-voice-${{ matrix.name }}
           path: |
             release-lite/*.exe
+            release-lite/*.exe.blockmap
+            release-lite/latest.yml
             release-lite/*.dmg
             release-lite/*.zip
           if-no-files-found: error
@@ -84,6 +88,9 @@ jobs:
           for want in "Scorpion-Voice-Setup-${version}.exe" "Scorpion-Voice-${version}-arm64.dmg" "Scorpion-Voice-${version}-x64.dmg"; do
             [ -f "dist/$want" ] || { echo "$want is missing"; exit 1; }
           done
+          # The Windows copies update from latest.yml: it must name this version's installer, which must be here.
+          grep -q "^version: ${version}$" dist/latest.yml || { echo "latest.yml isn't version ${version}"; exit 1; }
+          grep -q "^path: Scorpion-Voice-Setup-${version}.exe$" dist/latest.yml || { echo "latest.yml doesn't name the installer"; exit 1; }
           (cd dist && sha256sum *.exe *.dmg *.zip > SHA256SUMS)
           cat > notes.md <<EOF
           # Scorpion Voice ${version}
@@ -100,11 +107,11 @@ jobs:
           It downloads its voice (about 490 MB) and, when this computer has no model yet, one small model (about 1.1 GB), then works offline. Nothing is sent anywhere.
 
           ## Not signed yet
-          Windows may show "Windows protected your PC" (More info, then Run anyway). On a Mac, open it from the right-click menu the first time. There is no automatic update yet: download the newer release to update.
+          Windows may show "Windows protected your PC" (More info, then Run anyway). On a Mac, open it from the right-click menu the first time. Scorpion Voice looks for a new version once a day: Windows downloads it by itself and installs it when you restart; on a Mac it tells you and opens the download.
           EOF
           if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" dist/*.exe dist/*.dmg dist/*.zip dist/SHA256SUMS --clobber
+            gh release upload "$tag" dist/*.exe dist/*.exe.blockmap dist/latest.yml dist/*.dmg dist/*.zip dist/SHA256SUMS --clobber
             gh release edit "$tag" --title "Scorpion Voice ${version}" --notes-file notes.md --latest=false
           else
-            gh release create "$tag" dist/*.exe dist/*.dmg dist/*.zip dist/SHA256SUMS --target "$GITHUB_SHA" --title "Scorpion Voice ${version}" --notes-file notes.md --latest=false
+            gh release create "$tag" dist/*.exe dist/*.exe.blockmap dist/latest.yml dist/*.dmg dist/*.zip dist/SHA256SUMS --target "$GITHUB_SHA" --title "Scorpion Voice ${version}" --notes-file notes.md --latest=false
           fi

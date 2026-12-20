@@ -339,7 +339,7 @@
           <div class="field sys-card" data-sec="system" id="app-upd-field" hidden>
             <label>Updates</label>
             <div class="sys-block">
-              <div class="sys-line"><b>Scorpion</b><span class="muted small" id="app-upd-status"></span></div>
+              <div class="sys-line"><b id="app-upd-name">Scorpion</b><span class="muted small" id="app-upd-status"></span></div>
               <div class="sys-progress" id="app-upd-progress" hidden><div id="app-upd-bar"></div></div>
               <div class="row">
                 <button class="btn small" type="button" id="app-upd-check">Check now</button>
@@ -349,7 +349,7 @@
               <label class="toggle"><input type="checkbox" id="app-upd-auto"><span>Look for new versions by itself</span></label>
               <div class="row" id="app-upd-every-row"><span class="muted small">Every</span><input type="number" id="app-upd-n" min="1" max="99" step="1" aria-label="How many" style="width:64px"><select id="app-upd-unit" aria-label="Days, weeks or months"><option value="days">days</option><option value="weeks">weeks</option><option value="months">months</option></select><span class="muted small" id="app-upd-last"></span></div>
               <label class="toggle"><input type="checkbox" id="app-upd-notify"><span>Show a notification when a new version is available or needs a restart</span></label>
-              <p class="muted small"><span id="app-upd-note"></span> New versions come from Scorpion's releases on GitHub; the check only asks for the newest version number.</p>
+              <p class="muted small"><span id="app-upd-note"></span> New versions come from the releases on GitHub; the check only asks for the newest version number.</p>
             </div>
           </div>
           <div class="field" data-sec="look">
