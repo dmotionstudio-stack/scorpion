@@ -187,7 +187,7 @@ test('the small orb is small and round: a fade mask keeps it inside its window, 
 test('clicking the small orb to talk never closes it: no model to pick, the first one downloads by itself', () => {
   const app = read('../src/renderer/app.js');
   assert.match(app, /if \(S\.lite === true && !S\.settings\.chatModel\) \{[\s\S]*?Still getting the model ready[\s\S]*?\} else if \(!S\.settings\.chatModel\) \{\s*closeInteract\(\);/);
-  assert.match(app, /api\.downloadModel\('lfm3-1\.7b'\)/);
+  assert.match(app, /api\.downloadModel\('qwen3\.5-4b'\)/); // Scorpion Voice's own model for talking
   assert.match(app, /Getting the model ready…/);
 });
 

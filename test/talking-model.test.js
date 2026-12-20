@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { pickTalkingModel, TALK_MAX_BYTES, TALK_RECOMMENDED, CATALOG } from '../src/main/models.js';
+import { pickTalkingModel, TALK_MAX_BYTES, TALK_RECOMMENDED, VOICE_TALK_RECOMMENDED, CATALOG } from '../src/main/models.js';
 
 const root = path.resolve(import.meta.dirname, '..');
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8').split(String.fromCharCode(13, 10)).join(String.fromCharCode(10));
@@ -48,5 +48,15 @@ test('voice and Interact use it on Automatic, answer without thinking first, and
   const app = read('src/renderer/app.js');
   assert.match(app, /Automatic: a small, quick model just for talking/);
   assert.match(app, /id="get-talk-model"/);
-  assert.match(app, /api\.downloadModel\('lfm3-1\.7b'\)/);
+  assert.match(app, /api\.downloadModel\(lite \? 'qwen3\.5-4b' : 'lfm3-1\.7b'\)/);
+});
+
+test('Scorpion Voice talks with Qwen3.5 4B first, LFM3 second; Scorpion keeps LFM3 first', () => {
+  const lfm = m('LFM3-1.7B-Q4_K_M', 1.1);
+  const q4 = m('Qwen3.5-4B-Q4_K_M', 2.6);
+  assert.equal(pickTalkingModel([lfm, q4], { lite: true }).name, 'Qwen3.5-4B-Q4_K_M');
+  assert.equal(pickTalkingModel([lfm, q4], { lite: false }).name, 'LFM3-1.7B-Q4_K_M');
+  // a computer too slow for the 4B falls back to LFM3
+  assert.equal(pickTalkingModel([lfm, q4], { lite: true, fit: (b) => (b > 2 * GB ? 'slow' : 'fast') }).name, 'LFM3-1.7B-Q4_K_M');
+  assert.ok(CATALOG.find((x) => x.id === VOICE_TALK_RECOMMENDED));
 });

@@ -107,10 +107,10 @@ async function refresh() {
   renderOrbLook();
   // Scorpion Voice installs its own voice the first time it opens: there is no Install button to find.
   if (S.lite === true && S.voice && !S.voice.installed && !V.download && !V.autoInstall) { V.autoInstall = true; installVoice(); }
-  // ...and the small model it thinks with (LFM3 1.7B, 1.1 GB), when the computer has none.
+  // ...and the small model it thinks with (Qwen3.5 4B, 2.7 GB), when the computer has none.
   if (S.lite === true && S.voice && Array.isArray(S.models) && !S.models.some((m) => m.kind === 'chat') && !V.autoModel) {
     V.autoModel = true; V.modelDl = true; renderInteract();
-    api.downloadModel('lfm3-1.7b').catch((err) => toast(`The model download failed: ${errText(err)}`, 8000)).finally(async () => { V.modelDl = false; try { await refresh(); } catch { /* next start */ } renderInteract(); api.warmOrb?.().catch(() => {}); /* the first question is answered at once, not after reading its prompt */ });
+    api.downloadModel('qwen3.5-4b').catch((err) => toast(`The model download failed: ${errText(err)}`, 8000)).finally(async () => { V.modelDl = false; try { await refresh(); } catch { /* next start */ } renderInteract(); api.warmOrb?.().catch(() => {}); /* the first question is answered at once, not after reading its prompt */ });
   } // Scorpion Voice: the heavy screens are not shown
   if (S.lite && !document.body.classList.contains('lite-compact') && !document.body.classList.contains('lite-expanded')) liteMode(false);
   renderAll();
@@ -2399,7 +2399,8 @@ function renderSettings() {
   const chatOne = chatModels.find((m) => m.path === S.settings.chatModel);
   const talkOne = chatModels.filter((m) => m.path !== S.settings.chatModel && m.bytes && m.bytes <= GB3 && ['fast', 'ok'].includes(m.fit))
     .sort((x, y) => (x.fit === 'fast' ? 0 : 1) - (y.fit === 'fast' ? 0 : 1) || x.bytes - y.bytes)[0];
-  const getting = S.downloads?.['lfm3-1.7b'];
+  const talkId = S.lite === true ? 'qwen3.5-4b' : 'lfm3-1.7b';
+  const getting = S.downloads?.[talkId];
   $('#voice-model-note').innerHTML = vm !== 'auto' ? 'Voice and Interact replies come from this model; typed chats keep the chat model.'
     : chatOne && chatOne.bytes <= GB3 ? `Your chat model, ${esc(chatOne.name)}, is small enough to talk quickly: voice and Interact use it.`
       : talkOne ? `Voice and Interact use ${esc(talkOne.name)}, a small model just for talking, so spoken replies start quickly. Typed chats keep ${esc(chatOne?.name || 'your chat model')}.`
@@ -3108,8 +3109,9 @@ function wire() {
   $('#voice-model-note').addEventListener('click', async (e) => {
     if (e.target.id !== 'get-talk-model') return;
     e.target.disabled = true; e.target.textContent = 'Downloading…';
-    toast('Downloading LFM3 1.7B (1.1 GB), the model for talking. It is used as soon as it is ready.', 8000);
-    try { await api.downloadModel('lfm3-1.7b'); toast('The model for talking is ready: voice and Interact use it now.'); } catch (err) { toast(`Download failed: ${errText(err)}`, 8000); }
+    const lite = S.lite === true;
+    toast(lite ? 'Downloading Qwen3.5 4B (2.7 GB), the model for talking. It is used as soon as it is ready.' : 'Downloading LFM3 1.7B (1.1 GB), the model for talking. It is used as soon as it is ready.', 8000);
+    try { await api.downloadModel(lite ? 'qwen3.5-4b' : 'lfm3-1.7b'); toast('The model for talking is ready: voice and Interact use it now.'); } catch (err) { toast(`Download failed: ${errText(err)}`, 8000); }
     renderSettings?.();
   });
   // Custom instructions are kept as you type (a moment after you pause, and when you click away).

@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createModelDownloader } from 'node-llama-cpp';
 import { paths } from './store.js';
+import { LITE } from './flavor.js';
 import { downloadFile } from './fetcher.js';
 
 // `skill` is what scripts/model-check.mjs measured with Scorpion's real agent:
@@ -162,8 +163,14 @@ export function speedInfo(model) {
 export const TALK_MAX_BYTES = 3 * 1024 ** 3;
 export const TALK_RECOMMENDED = 'lfm3-1.7b';
 const TALK_ORDER = ['lfm3-1.7b', 'qwen3.5-4b', 'qwen3-1.7b'];
-export function pickTalkingModel(local, { exclude = null, fit = () => 'fast' } = {}) {
-  const rank = (m) => { const i = TALK_ORDER.findIndex((id) => { const c = CATALOG.find((x) => x.id === id); return c && m.name.toLowerCase() === stemOf(c); }); return i === -1 ? TALK_ORDER.length : i; };
+// Scorpion Voice: Qwen3.5 4B first. In the Voice test (nine spoken commands, the orb's own prompt and tools) it did all nine; LFM3 1.7B did eight and
+// Qwen3 1.7B stayed silent on eight. It is 2.7 GB against 1.1 GB, and about as quick to answer; LFM3 stays the second choice, and the one a computer
+// that is too slow for the 4B falls back to.
+export const VOICE_TALK_RECOMMENDED = 'qwen3.5-4b';
+const VOICE_TALK_ORDER = ['qwen3.5-4b', 'lfm3-1.7b', 'qwen3-1.7b'];
+export function pickTalkingModel(local, { exclude = null, fit = () => 'fast', lite = LITE } = {}) {
+  const order = lite ? VOICE_TALK_ORDER : TALK_ORDER;
+  const rank = (m) => { const i = order.findIndex((id) => { const c = CATALOG.find((x) => x.id === id); return c && m.name.toLowerCase() === stemOf(c); }); return i === -1 ? order.length : i; };
   const ok = local.filter((m) => m.kind === 'chat' && m.path !== exclude && m.bytes && m.bytes <= TALK_MAX_BYTES && ['fast', 'ok'].includes(fit(m.bytes)));
   ok.sort((a, b) => (fit(a.bytes) === 'fast' ? 0 : 1) - (fit(b.bytes) === 'fast' ? 0 : 1) || rank(a) - rank(b) || a.bytes - b.bytes);
   return ok[0] || null;
