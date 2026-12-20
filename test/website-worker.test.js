@@ -140,3 +140,58 @@ test('only the free installers are free: no OS image, no Linux, nothing unknown'
     }
   });
 });
+
+// ---- Scorpion Voice: its own release, a separate download ----
+const VOICE_RELEASES = [
+  { tag_name: 'v0.1.110', draft: false, published_at: '2026-12-20T10:00:00Z', html_url: 'https://github.com/o/r/releases/tag/v0.1.110', assets: [{ name: 'Scorpion-Setup-0.1.110.exe', size: 700e6, browser_download_url: 'https://github.com/o/r/releases/download/v0.1.110/Scorpion-Setup-0.1.110.exe' }] },
+  { tag_name: 'scorpion-voice-v0.1.110', draft: false, published_at: '2026-12-20T09:00:00Z', html_url: 'https://github.com/o/r/releases/tag/scorpion-voice-v0.1.110', assets: [
+    { name: 'Scorpion-Voice-Setup-0.1.110.exe', size: 147e6, browser_download_url: 'https://github.com/o/r/releases/download/scorpion-voice-v0.1.110/Scorpion-Voice-Setup-0.1.110.exe' },
+    { name: 'Scorpion-Voice-0.1.110-arm64.dmg', size: 176e6, browser_download_url: 'https://github.com/o/r/releases/download/scorpion-voice-v0.1.110/Scorpion-Voice-0.1.110-arm64.dmg' },
+    { name: 'Scorpion-Voice-0.1.110-x64.dmg', size: 191e6, browser_download_url: 'https://github.com/o/r/releases/download/scorpion-voice-v0.1.110/Scorpion-Voice-0.1.110-x64.dmg' },
+    { name: 'Scorpion-Voice-0.1.110-x64.zip', size: 191e6, browser_download_url: 'https://github.com/o/r/releases/download/scorpion-voice-v0.1.110/Scorpion-Voice-0.1.110-x64.zip' },
+    { name: 'SHA256SUMS', size: 400, browser_download_url: 'https://github.com/o/r/releases/download/scorpion-voice-v0.1.110/SHA256SUMS' },
+  ] },
+];
+
+test('the Download page lists the newest Scorpion Voice release: only its installers, with our own addresses', async () => {
+  await withGitHub(async () => {
+    const res = await worker.fetch(new Request('https://site.test/api/voice'), {});
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.equal(data.version, '0.1.110');
+    assert.deepEqual(data.files.map((f) => f.key), ['voice-win', 'voice-mac-arm', 'voice-mac-intel']);
+    assert.equal(data.files[0].href, '/dl/voice-win');
+    assert.ok(!JSON.stringify(data).includes('github.com/o/r/releases/download'), 'the page gets our address, not the file host');
+  }, VOICE_RELEASES);
+  await withGitHub(async () => {
+    assert.equal((await worker.fetch(new Request('https://site.test/api/voice'), {})).status, 404, 'no Voice release yet');
+  }, [VOICE_RELEASES[0]]);
+  await withGitHub(async () => {
+    assert.equal((await worker.fetch(new Request('https://site.test/api/voice'), {})).status, 502, 'GitHub down: the page shows its fallback');
+  }, {}, 500);
+  await withGitHub(async () => {
+    assert.equal((await worker.fetch(new Request('https://site.test/api/voice'), {})).status, 404, 'a draft is not offered');
+  }, [{ ...VOICE_RELEASES[1], draft: true }]);
+});
+
+test('a Scorpion Voice installer comes from its GitHub release; unknown ones do not exist', async () => {
+  await withGitHub(async () => {
+    const mac = await worker.fetch(new Request('https://site.test/dl/voice-mac-intel'), {});
+    assert.equal(mac.status, 302);
+    assert.equal(mac.headers.get('Location'), 'https://github.com/o/r/releases/download/scorpion-voice-v0.1.110/Scorpion-Voice-0.1.110-x64.dmg');
+    assert.equal((await worker.fetch(new Request('https://site.test/dl/voice-win'), {})).headers.get('Location'), 'https://github.com/o/r/releases/download/scorpion-voice-v0.1.110/Scorpion-Voice-Setup-0.1.110.exe');
+    for (const key of ['voice-linux', 'voice-', 'voice-os']) assert.equal((await worker.fetch(new Request(`https://site.test/dl/${key}`), {})).status, 404, key);
+  }, VOICE_RELEASES);
+});
+
+test('the Download page has a Scorpion Voice section, and Scorpion\'s own latest release is not read for it', async () => {
+  const fs = await import('node:fs');
+  const page = fs.readFileSync(new URL('../website/download.html', import.meta.url), 'utf8');
+  assert.match(page, /id="voice"/);
+  assert.match(page, /data-voice/);
+  assert.match(page, /assets\/voice\.js/);
+  const script = fs.readFileSync(new URL('../website/assets/voice.js', import.meta.url), 'utf8');
+  assert.match(script, /fetch\('\/api\/voice'\)/);
+  const lib = fs.readFileSync(new URL('../website/lib/latest.js', import.meta.url), 'utf8');
+  assert.match(lib, /releases\?per_page=30/, 'Voice finds its release in the list, never in /releases/latest');
+});

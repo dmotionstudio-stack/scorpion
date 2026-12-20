@@ -40,3 +40,39 @@ export function freeFiles(release) {
   }
   return files;
 }
+
+// ---- Scorpion Voice: its own release (tag scorpion-voice-v<version>), apart from Scorpion's, so it is never "the latest release". ----
+export const VOICE_TAG = /^scorpion-voice-v[\d.]+$/;
+export const VOICE_FILES = [
+  { key: 'voice-win', short: 'Windows', label: 'Windows 10 or 11 (64-bit)', match: /^Scorpion-Voice-Setup-[\d.]+\.exe$/ },
+  { key: 'voice-mac-arm', short: 'Mac (Apple Silicon)', label: 'Mac with Apple Silicon (M1 to M4)', match: /^Scorpion-Voice-[\d.]+-arm64\.dmg$/ },
+  { key: 'voice-mac-intel', short: 'Mac (Intel)', label: 'Mac with an Intel processor', match: /^Scorpion-Voice-[\d.]+-x64\.dmg$/ },
+];
+
+// The newest Scorpion Voice release (null when there is none yet).
+export async function latestVoiceRelease(env = {}) {
+  const repo = env.GITHUB_REPO || DEFAULT_REPO;
+  const headers = { Accept: 'application/vnd.github+json', 'User-Agent': 'scorpion-website' };
+  if (env.GITHUB_TOKEN) headers.Authorization = `Bearer ${env.GITHUB_TOKEN}`;
+  const res = await fetch(`https://api.github.com/repos/${repo}/releases?per_page=30`, { headers, cf: { cacheTtl: 600, cacheEverything: true } });
+  if (!res.ok) throw new Error(`GitHub returned ${res.status}`);
+  const list = await res.json();
+  const data = (Array.isArray(list) ? list : []).find((r) => !r.draft && VOICE_TAG.test(String(r.tag_name || '')));
+  if (!data) return null;
+  return {
+    version: String(data.tag_name).replace(/^scorpion-voice-v/, ''),
+    published: data.published_at || null,
+    page: data.html_url || `https://github.com/${repo}/releases`,
+    assets: (data.assets || []).map((a) => ({ name: a.name, size: a.size, url: a.browser_download_url })),
+  };
+}
+
+// The installers of a Scorpion Voice release: { key, label, short, name, size, url }.
+export function voiceFiles(release) {
+  const files = [];
+  for (const { key, label, short, match } of VOICE_FILES) {
+    const asset = release.assets.find((a) => match.test(a.name));
+    if (asset) files.push({ key, label, short, name: asset.name, size: asset.size, url: asset.url });
+  }
+  return files;
+}

@@ -23,6 +23,7 @@ import * as latest from './api/latest.js';
 import * as library from './api/library.js';
 import * as order from './api/order.js';
 import * as stripeWebhook from './api/stripe-webhook.js';
+import * as voice from './api/voice.js';
 import { countDownload, isOurFile } from './lib/downloads.js';
 
 const routes = {
@@ -32,6 +33,7 @@ const routes = {
   '/api/download': download,
   '/api/downloads-count': downloadsCount, // how many times Scorpion has been downloaded, for the home page
   '/api/latest': latest, // the newest release and its free installers, for the Download page
+  '/api/voice': voice, // the newest Scorpion Voice release (a separate download), for the Download page
   '/api/order': order,
   '/api/auth-request': authRequest,
   '/api/auth-verify': authVerify,
