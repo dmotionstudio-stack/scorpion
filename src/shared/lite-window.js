@@ -1,7 +1,7 @@
 // Scorpion Voice (the lite build) is a small orb in the corner of the screen, not a full window. These are its places: the small orb at
 // the bottom right of the free part of the screen, and the bigger window for Settings, in the middle of it. Pure functions (the screen's
 // work area in, the window's bounds out), so they are tested on their own.
-export const COMPACT = { width: 340, height: 500, margin: 16 };
+export const COMPACT = { width: 220, height: 250, margin: 16 };
 export const EXPANDED = { width: 1000, height: 720 };
 
 const fit = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -24,7 +24,7 @@ export function keepInside(b, area) {
 
 // The wheel on the small orb: the window grows or shrinks by a factor around its middle (same shape), from a little ball to most of the
 // screen height, and stays inside the work area.
-export const SMALLEST = { width: 120, height: 176 };
+export const SMALLEST = { width: 90, height: 102 };
 export function resizedBounds(b, factor, area) {
   const ratio = COMPACT.height / COMPACT.width;
   const maxW = Math.min(area.width, Math.floor(area.height / ratio));

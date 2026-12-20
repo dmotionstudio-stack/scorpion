@@ -1190,3 +1190,12 @@ body.lite-compact .ix-status { display: flex !important; top: auto; bottom: 14px
 body.lite-compact .ix-status .ix-dot { display: none; }
 body.lite-compact .ix-captions { bottom: 44px; }
 body.lite-compact .ix-stage { cursor: pointer; }
+/* Scorpion Voice's Settings: the Voice tab without hands or typing, and System without the clock or mods. */
+body.lite .row:has(#voice-model), body.lite #voice-model-note, body.lite .dictation-help, body.lite #clock-field, body.lite #mods-field, body.lite .field:has(#parallel-chats) { display: none !important; }
+body.lite #settings-home, body.lite #back-to-chat, body.lite #settings-groups { display: none !important; }
+/* The corner buttons float over the orb: no bar, no box. */
+body.lite-compact .lite-bar, body.lite-compact:hover .lite-bar { background: transparent !important; border-radius: 0; height: 26px; padding: 0 4px; -webkit-app-region: no-drag; pointer-events: none; }
+body.lite-compact .lite-title { display: none; }
+body.lite-compact .lite-bar button { pointer-events: auto; background: rgba(0, 0, 0, 0.35); border-radius: 50%; width: 22px; height: 22px; padding: 0; font-size: 13px; }
+body.lite-compact .ix-captions { font-size: 11px; left: 6px; right: 6px; bottom: 30px; }
+body.lite-compact .ix-status { font-size: 10px; bottom: 8px; }

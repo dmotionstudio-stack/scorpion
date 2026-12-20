@@ -73,13 +73,13 @@ export function createOrb(container, { accent, quality = 'high', transparent = f
 
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
-  const bloom = new UnrealBloomPass(new THREE.Vector2(container.clientWidth, container.clientHeight), 1.6, 0.4, 0.2);
+  const bloom = new UnrealBloomPass(new THREE.Vector2(container.clientWidth, container.clientHeight), transparent ? 0.9 : 1.6, 0.4, 0.2);
   composer.addPass(bloom);
   const chromatic = new ShaderPass({
-    uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uIntensity: { value: 0.003 }, uTint: { value: pal.tint }, uAlpha: { value: transparent ? 1 : 0 } },
+    uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uIntensity: { value: 0.003 }, uTint: { value: pal.tint }, uAlpha: { value: transparent ? 1 : 0 }, uAspect: { value: container.clientWidth / Math.max(1, container.clientHeight) } },
     vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: `
-      uniform sampler2D tDiffuse; uniform float uTime; uniform float uIntensity; uniform vec3 uTint; uniform float uAlpha; varying vec2 vUv;
+      uniform sampler2D tDiffuse; uniform float uTime; uniform float uIntensity; uniform vec3 uTint; uniform float uAlpha; uniform float uAspect; varying vec2 vUv;
       void main() {
         vec2 dir = vUv - vec2(0.5);
         float offset = uIntensity * length(dir);
@@ -89,7 +89,7 @@ export function createOrb(container, { accent, quality = 'high', transparent = f
         vec4 cb = texture2D(tDiffuse, vUv - dir * offset * 0.5);
         gl_FragColor = vec4(cr.r, cg.g * 1.05, cb.b * 0.6, 1.0) * flicker;
         gl_FragColor.rgb = mix(gl_FragColor.rgb, gl_FragColor.rgb * uTint, 0.45);
-        if (uAlpha > 0.5) { float m = max(gl_FragColor.r, max(gl_FragColor.g, gl_FragColor.b)); float k = smoothstep(0.045, 0.14, m); gl_FragColor.a = min(m * 2.2, 1.0) * k; gl_FragColor.rgb = min(gl_FragColor.rgb * 2.2, vec3(gl_FragColor.a)) * k; }
+        if (uAlpha > 0.5) { float m = max(gl_FragColor.r, max(gl_FragColor.g, gl_FragColor.b)); float k = smoothstep(0.045, 0.14, m); float rr = 0.5 * min(uAspect, 1.0); k *= 1.0 - smoothstep(rr * 0.72, rr * 0.98, length((vUv - 0.5) * vec2(uAspect, 1.0))); gl_FragColor.a = min(m * 1.5, 1.0) * k; gl_FragColor.rgb = min(gl_FragColor.rgb * 1.5, vec3(gl_FragColor.a)) * k; }
       }`,
   });
   composer.addPass(chromatic);
@@ -652,6 +652,7 @@ export function createOrb(container, { accent, quality = 'high', transparent = f
     camera.updateProjectionMatrix();
     renderer.setSize(w, h);
     composer.setSize(w, h);
+    chromatic.uniforms.uAspect.value = w / h;
   }
   const ro = new ResizeObserver(resize);
   ro.observe(container);

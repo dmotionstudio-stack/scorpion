@@ -64,12 +64,12 @@ test('the lite workflow builds Windows and both Macs and publishes nothing', () 
 test('the small orb sits at the bottom right of the free screen, Settings opens it in the middle, and it never leaves the screen', async () => {
   const { compactBounds, expandedBounds, keepInside, COMPACT } = await import('../src/shared/lite-window.js');
   const area = { x: 0, y: 0, width: 1440, height: 852 }; // the screen without the taskbar
-  assert.deepEqual(compactBounds(area), { x: 1440 - 340 - 16, y: 852 - 500 - 16, width: 340, height: 500 });
-  assert.deepEqual(compactBounds({ x: 100, y: 50, width: 300, height: 400 }), { x: 100 + 300 - 300 - 16, y: 50 + 400 - 400 - 16, width: 300, height: 400 });
+  assert.deepEqual(compactBounds(area), { x: 1440 - 220 - 16, y: 852 - 250 - 16, width: 220, height: 250 });
+  assert.deepEqual(compactBounds({ x: 100, y: 50, width: 300, height: 200 }), { x: 100 + 300 - 220 - 16, y: 50 + 200 - 200 - 16, width: 220, height: 200 });
   assert.deepEqual(expandedBounds(area), { x: 220, y: 66, width: 1000, height: 720 });
-  assert.deepEqual(keepInside({ x: 1400, y: 800, width: 340, height: 500 }, area), { x: 1100, y: 352, width: 340, height: 500 });
-  assert.deepEqual(keepInside({ x: -50, y: -20, width: 340, height: 500 }, area), { x: 0, y: 0, width: 340, height: 500 });
-  assert.equal(COMPACT.width, 340);
+  assert.deepEqual(keepInside({ x: 1400, y: 800, width: 220, height: 250 }, area), { x: 1220, y: 602, width: 220, height: 250 });
+  assert.deepEqual(keepInside({ x: -50, y: -20, width: 220, height: 250 }, area), { x: 0, y: 0, width: 220, height: 250 });
+  assert.equal(COMPACT.width, 220);
 });
 
 test('Scorpion Voice is a small see-through always-on-top window with a bar to drag it, ⚙ for Settings and × to hide it', async () => {
@@ -108,12 +108,12 @@ test('Scorpion Voice only talks and runs commands: no library, music, building, 
   assert.match(main, /if \(!LITE\) setTimeout\(\(\) => \{ if \(library\.libraryStatus/);
 });
 
-test('the lite Settings are the orb, voice, privacy, system and the model, and nothing else', async () => {
+test('the lite Settings are only a Voice tab and a System tab, and the model is chosen automatically', async () => {
   const { groupsFor, sectionsFor, SETTINGS_GROUPS, GENERAL_SECTIONS } = await import('../src/renderer/settings-nav.js');
   assert.deepEqual(groupsFor(false), SETTINGS_GROUPS);
   assert.deepEqual(sectionsFor(false), GENERAL_SECTIONS);
-  assert.deepEqual(groupsFor(true).map((g) => [g.id, g.views.map(([v]) => v)]), [['general', ['settings']], ['models', ['models']]]);
-  assert.deepEqual(sectionsFor(true).map(([id]) => id), ['orb', 'privacy', 'voice', 'system']);
+  assert.deepEqual(groupsFor(true).map((g) => [g.id, g.views.map(([v]) => v)]), [['general', ['settings']]]);
+  assert.deepEqual(sectionsFor(true), [['voice', 'Voice'], ['system', 'System']]);
   assert.match(read('../src/renderer/styles.css'), /body\.lite \.sidebar, body\.lite \.sidebar-toggle \{ display: none !important; \}/);
 });
 
@@ -132,14 +132,14 @@ test('Scorpion Voice is only the orb: no typing box, tiles, taskbar or app short
 test('the small orb floats: transparent, moved by the orb, resized by the wheel, inside the screen', async () => {
   const { resizedBounds, SMALLEST } = await import('../src/shared/lite-window.js');
   const area = { x: 0, y: 0, width: 1440, height: 852 };
-  const b = { x: 1084, y: 336, width: 340, height: 500 };
+  const b = { x: 1204, y: 586, width: 220, height: 250 };
   const small = resizedBounds(b, 0.1, area);
   assert.equal(small.width, SMALLEST.width);
   const big = resizedBounds(b, 10, area);
   assert.ok(big.height <= area.height && big.x >= 0 && big.y >= 0 && big.x + big.width <= area.width);
   const mid = resizedBounds(b, 0.5, area);
   assert.ok(Math.abs(mid.x + mid.width / 2 - (b.x + b.width / 2)) <= 1, 'around its middle');
-  assert.ok(Math.abs(mid.height / mid.width - 500 / 340) < 0.02, 'same shape');
+  assert.ok(Math.abs(mid.height / mid.width - 250 / 220) < 0.02, 'same shape');
   assert.match(read('../src/renderer/orb.js'), /alpha: transparent/);
   assert.match(read('../src/renderer/app.js'), /transparent: S\.lite === true/);
   assert.match(read('../src/main/main.js'), /h\('lite:resize'/);
@@ -166,4 +166,20 @@ test('Scorpion Voice never snaps or tiles apps, and has no taskbar', () => {
   assert.match(main, /if \(LITE \|\| pulling \|\| !fullMode \|\| appFrame\.hasPanel\(\)\) return;/);
   assert.match(main, /else if \(!LITE && process\.platform === 'win32' && store\.getSettings\(\)\.taskbarAlwaysOn !== false\)/);
   assert.match(read('../src/main/flavor.js'), /orbPet: false, taskbarAlwaysOn: false/);
+});
+
+test('the lite Settings hide the model picker, hands, typing, clock and mods', () => {
+  assert.match(read('../src/renderer/styles.css'), /body\.lite \.row:has\(#voice-model\), body\.lite #voice-model-note, body\.lite \.dictation-help, body\.lite #clock-field, body\.lite #mods-field/);
+  assert.match(read('../src/main/flavor.js'), /modelAuto: true, voiceModel: 'auto'/);
+});
+
+test('the lite Settings have no Home, Back or section tabs', () => {
+  assert.match(read('../src/renderer/styles.css'), /body\.lite #settings-home, body\.lite #back-to-chat, body\.lite #settings-groups \{ display: none !important; \}/);
+});
+
+test('the small orb is small and round: a fade mask keeps it inside its window, with no bloom haze', () => {
+  const orb = read('../src/renderer/orb.js');
+  assert.match(orb, /uAspect/);
+  assert.match(orb, /k \*= 1\.0 - smoothstep\(rr \* 0\.72, rr \* 0\.98/);
+  assert.match(orb, /transparent \? 0\.9 : 1\.6/);
 });
