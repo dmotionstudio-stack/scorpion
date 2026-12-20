@@ -259,3 +259,9 @@ test('Scorpion Voice answers quickly: a 1 s pause ends your turn (kept if you ch
   assert.match(app, /if \(S\.settings\.chatModel \|\| S\.lite === true\) api\.warmOrb/);
   assert.match(app, /renderInteract\(\); api\.warmOrb\?\.\(\)\.catch/, 'the model that just downloaded is warmed up');
 });
+
+test('the small orb shows no subtitles, and has a soft dark glow so it never fades into a light desktop', () => {
+  const css = read('../src/renderer/styles.css');
+  assert.match(css, /body\.lite-compact \.ix-captions \{ display: none !important; \}/);
+  assert.match(css, /body\.lite-compact \.ix-stage \{ background: radial-gradient\(circle closest-side[^;]*rgba\(12, 9, 5, 0\) 100%\); \}/);
+});

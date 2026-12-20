@@ -1215,3 +1215,7 @@ body.lite-compact #interact[data-state="listening"] .ix-stage::after { animation
 body.lite-compact #interact[data-state="listening"] .ix-stage canvas { animation: ixBreathe 1.2s ease-in-out infinite alternate; }
 @keyframes ixBreathe { from { scale: 0.7; } to { scale: 0.8; } }
 @media (prefers-reduced-motion: reduce) { body.lite-compact #interact[data-state="listening"] .ix-stage::before, body.lite-compact #interact[data-state="listening"] .ix-stage::after { animation: none; opacity: 0.7; scale: 1.2; } }
+/* Scorpion Voice: no subtitles on the screen (it answers aloud), and a soft dark glow behind the small orb: the orb is made of light, so
+   without it the orb fades into a light desktop (a Mac's usual one) and looks like a plain white circle. It fades out before the edge: no box. */
+body.lite-compact .ix-captions { display: none !important; }
+body.lite-compact .ix-stage { background: radial-gradient(circle closest-side at 50% 50%, rgba(12, 9, 5, 0.7) 0%, rgba(12, 9, 5, 0.62) 72%, rgba(12, 9, 5, 0.42) 90%, rgba(12, 9, 5, 0) 100%); }
