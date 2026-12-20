@@ -1199,3 +1199,9 @@ body.lite-compact .lite-title { display: none; }
 body.lite-compact .lite-bar button { pointer-events: auto; background: rgba(0, 0, 0, 0.35); border-radius: 50%; width: 22px; height: 22px; padding: 0; font-size: 13px; }
 body.lite-compact .ix-captions { font-size: 11px; left: 6px; right: 6px; bottom: 30px; }
 body.lite-compact .ix-status { font-size: 10px; bottom: 8px; }
+.lite-only { display: none; }
+body.lite .lite-only { display: flex; }
+#orb-colors { display: inline-flex; gap: 8px; align-items: center; }
+#orb-colors button { width: 22px; height: 22px; border-radius: 50%; border: 2px solid transparent; padding: 0; cursor: pointer; }
+#orb-colors button[aria-checked="true"] { border-color: #fff; box-shadow: 0 0 0 2px rgba(0,0,0,.5); }
+#orb-color-custom { width: 30px; height: 24px; padding: 0; border: 0; background: none; cursor: pointer; }

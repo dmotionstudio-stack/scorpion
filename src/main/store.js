@@ -80,6 +80,8 @@ const DEFAULT_SETTINGS = {
   trackingShown: true, // hand gestures and face tracking show their camera view and status on the screen; off: they work, nothing of them shows
   blockNoise: true, // listening focuses on a human voice and ignores background noise (voice-focus.js)
   orbStyle: 'hologram', // the humanoid's look: 'hologram', 'glass' or 'wireframe'
+  orbColor: '', // Scorpion Voice: the orb's colour as #rrggbb (empty: the theme's own gold)
+  orbSize: 220, // Scorpion Voice: the small orb's width in pixels (the wheel over it, or Settings → Voice)
   orbGlow: 'normal', // how strongly it glows: 'soft', 'normal' or 'bright'
   orbSounds: true, // soft sounds on the orb: a cue when it starts listening, a chime when it finishes thinking
   orbLines: 'subtle', // the humanoid's background lines: 'full', 'subtle' or 'off'

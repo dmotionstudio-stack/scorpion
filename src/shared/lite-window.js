@@ -24,6 +24,11 @@ export function keepInside(b, area) {
 
 // The wheel on the small orb: the window grows or shrinks by a factor around its middle (same shape), from a little ball to most of the
 // screen height, and stays inside the work area.
+// The size the person chose (the wheel, or Settings → Voice): a width, with the same shape.
+export function sizeFor(width) {
+  const w = Math.round(fit(Number(width) || COMPACT.width, 90, 520));
+  return { width: w, height: Math.round(w * COMPACT.height / COMPACT.width), margin: COMPACT.margin };
+}
 export const SMALLEST = { width: 90, height: 102 };
 export function resizedBounds(b, factor, area) {
   const ratio = COMPACT.height / COMPACT.width;

@@ -103,6 +103,8 @@ async function refresh() {
   Object.assign(S, await api.state());
   document.documentElement.dataset.perf = S.perf || 'full';
   document.body.classList.toggle('lite', S.lite === true);
+  applyOrbColor();
+  renderOrbLook();
   // Scorpion Voice installs its own voice the first time it opens: there is no Install button to find.
   if (S.lite === true && S.voice && !S.voice.installed && !V.download && !V.autoInstall) { V.autoInstall = true; installVoice(); }
   // ...and the small model it thinks with (LFM3 1.7B, 1.1 GB), when the computer has none.
@@ -1327,6 +1329,21 @@ const IX = { open: false, orb: null, loading: null, timer: 0, reply: '' };
 // The accent as a plain #rrggbb (themes may define it as a colour mix), read
 // inside Interact so its own accent wins. Canvas normalizes any CSS colour.
 const accentProbe = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true });
+// Scorpion Voice: the orb's colour (and the accent of its Settings) from the choice in Settings → Voice; empty keeps the theme's gold.
+const ORB_COLORS = ['#f0a830', '#4aa8ff', '#3ddc97', '#b07cff', '#ff5d73', '#30d5e6', '#f2f2f2'];
+function renderOrbLook() {
+  const box = document.getElementById('orb-colors');
+  if (!box || S.lite !== true) return;
+  const now = (S.settings?.orbColor || ORB_COLORS[0]).toLowerCase();
+  box.innerHTML = ORB_COLORS.map((c) => `<button type="button" role="radio" aria-checked="${c === now}" data-color="${c}" style="background:${c}" title="${c}"></button>`).join('');
+  const custom = document.getElementById('orb-color-custom'); if (custom) custom.value = /^#[0-9a-f]{6}$/i.test(now) ? now : ORB_COLORS[0];
+  const size = document.getElementById('orb-size'); if (size) { size.value = S.settings?.orbSize || 220; document.getElementById('orb-size-val').textContent = `${size.value} px`; }
+}
+function applyOrbColor() {
+  const c = S.lite === true && /^#[0-9a-f]{6}$/i.test(S.settings?.orbColor || '') ? S.settings.orbColor : '';
+  if (c) document.documentElement.style.setProperty('--accent', c); else document.documentElement.style.removeProperty('--accent');
+  IX.orb?.setAccent?.(accentColor());
+}
 const accentColor = () => {
   const probe = document.createElement('i');
   probe.style.cssText = 'display:none;color:var(--accent)';
@@ -2832,6 +2849,9 @@ function wire() {
     // A click on the orb (not a drag) is how you talk to it by hand: it listens, or stops.
     st.addEventListener('pointerup', () => { if (drag && drag.moved <= 4 && S.voice?.installed) $('#ix-talk').click(); });
     const end = () => { drag = null; }; st.addEventListener('pointerup', end); st.addEventListener('pointercancel', end); }
+  $('#orb-colors').onclick = async (e) => { const b = e.target.closest('button[data-color]'); if (!b) return; S.settings = await api.updateSettings({ orbColor: b.dataset.color }); applyOrbColor(); renderOrbLook(); };
+  $('#orb-color-custom').oninput = async (e) => { S.settings = await api.updateSettings({ orbColor: e.target.value }); applyOrbColor(); renderOrbLook(); };
+  $('#orb-size').onchange = async (e) => { S.settings = await api.updateSettings({ orbSize: Number(e.target.value) }); renderOrbLook(); };
   $('#lite-hide').onclick = () => api.liteHide();
   }
   api.onDictationToggle?.(toggleDictation);

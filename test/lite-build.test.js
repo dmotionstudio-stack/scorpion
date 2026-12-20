@@ -78,7 +78,7 @@ test('Scorpion Voice is a small see-through always-on-top window with a bar to d
   assert.deepEqual(LITE_PLACES, PLACE_IDS, 'every place of the orb is switched off in the small orb');
   assert.ok(LITE_DEFAULTS.orbBubbles.places.every((p) => p.on === false) && LITE_DEFAULTS.orbBubbles.windows === false);
   const main = read('../src/main/main.js');
-  assert.match(main, /\.\.\.\(LITE \? \{ \.\.\.compactBounds\(screen\.getPrimaryDisplay\(\)\.workArea\)/);
+  assert.match(main, /\.\.\.\(LITE \? \{ \.\.\.compactBounds\(screen\.getPrimaryDisplay\(\)\.workArea, sizeFor\(store\.getSettings\(\)\.orbSize\)\)/);
   assert.match(main, /frame: false, transparent: true, resizable: false, alwaysOnTop: true/);
   assert.match(main, /h\('lite:window'/);
   assert.match(main, /h\('lite:hide'/);
@@ -181,7 +181,7 @@ test('the small orb is small and round: a fade mask keeps it inside its window, 
   const orb = read('../src/renderer/orb.js');
   assert.match(orb, /uAspect/);
   assert.match(orb, /k \*= 1\.0 - smoothstep\(rr \* 0\.72, rr \* 0\.98/);
-  assert.match(orb, /transparent \? 0\.9 : 1\.6/);
+  assert.match(orb, /transparent \? 0\.6 : 1\.6/);
 });
 
 test('clicking the small orb to talk never closes it: no model to pick, the first one downloads by itself', () => {
@@ -189,4 +189,19 @@ test('clicking the small orb to talk never closes it: no model to pick, the firs
   assert.match(app, /if \(S\.lite === true && !S\.settings\.chatModel\) \{[\s\S]*?Still getting the model ready[\s\S]*?\} else if \(!S\.settings\.chatModel\) \{\s*closeInteract\(\);/);
   assert.match(app, /api\.downloadModel\('lfm3-1\.7b'\)/);
   assert.match(app, /Getting the model ready…/);
+});
+
+test('Scorpion Voice has an orb colour and an orb size in Settings, kept between starts', async () => {
+  const { sizeFor } = await import('../src/shared/lite-window.js');
+  assert.deepEqual(sizeFor(300), { width: 300, height: Math.round(300 * 250 / 220), margin: 16 });
+  assert.equal(sizeFor(5).width, 90);
+  assert.equal(sizeFor(9999).width, 520);
+  assert.equal(sizeFor(undefined).width, 220);
+  const app = read('../src/renderer/app.js');
+  assert.match(app, /document\.documentElement\.style\.setProperty\('--accent', c\)/);
+  assert.match(app, /updateSettings\(\{ orbColor: b\.dataset\.color \}\)/);
+  assert.match(app, /updateSettings\(\{ orbSize: Number\(e\.target\.value\) \}\)/);
+  assert.match(read('../src/renderer/index.html'), /id="orb-colors"/);
+  assert.match(read('../src/main/main.js'), /store\.updateSettings\(\{ orbSize: nb\.width \}\)/);
+  assert.match(read('../src/main/store.js'), /orbColor: ''/);
 });

@@ -73,7 +73,7 @@ export function createOrb(container, { accent, quality = 'high', transparent = f
 
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
-  const bloom = new UnrealBloomPass(new THREE.Vector2(container.clientWidth, container.clientHeight), transparent ? 0.9 : 1.6, 0.4, 0.2);
+  const bloom = new UnrealBloomPass(new THREE.Vector2(container.clientWidth, container.clientHeight), transparent ? 0.6 : 1.6, 0.4, 0.2);
   composer.addPass(bloom);
   const chromatic = new ShaderPass({
     uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uIntensity: { value: 0.003 }, uTint: { value: pal.tint }, uAlpha: { value: transparent ? 1 : 0 }, uAspect: { value: container.clientWidth / Math.max(1, container.clientHeight) } },

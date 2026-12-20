@@ -70,7 +70,7 @@ import { TOOLS, fileSystemRoots } from './tools.js';
 import { applyEvent } from '../shared/events.js';
 import { findIntent, MAIN_CONTROLS } from '../shared/intents.js';
 import { LITE, LITE_DEFAULTS } from './flavor.js';
-import { compactBounds, expandedBounds, resizedBounds, keepInside } from '../shared/lite-window.js';
+import { compactBounds, expandedBounds, resizedBounds, keepInside, sizeFor } from '../shared/lite-window.js';
 import { buildFunctions, buildSystemPrompt, withDocumentContext, withConversationRecall, isFactualQuestion, thinkingFor, createLoopGuard } from './agent.js';
 import { currentPlan, nextRound, roundMark, endNote } from './plan-runner.js';
 import { raceAbort } from './abort-race.js';
@@ -293,7 +293,7 @@ function createWindow() {
       sandbox: true,
     },
     // Scorpion Voice (lite): a small orb in the corner of the screen, above other windows; Settings opens it up (lite:window).
-    ...(LITE ? { ...compactBounds(screen.getPrimaryDisplay().workArea), minWidth: 0, minHeight: 0, frame: false, transparent: true, resizable: false, alwaysOnTop: true, hasShadow: false, backgroundColor: '#00000000', backgroundMaterial: 'none', vibrancy: undefined } : {}),
+    ...(LITE ? { ...compactBounds(screen.getPrimaryDisplay().workArea, sizeFor(store.getSettings().orbSize)), minWidth: 0, minHeight: 0, frame: false, transparent: true, resizable: false, alwaysOnTop: true, hasShadow: false, backgroundColor: '#00000000', backgroundMaterial: 'none', vibrancy: undefined } : {}),
   });
   // Scorpion is offline: never navigate the app window anywhere else; open
   // external links (e.g. in rendered Markdown) in the system browser.
@@ -2661,7 +2661,7 @@ function registerIpc() {
     if (!LITE || !win || win.isDestroyed()) return false;
     const area = screen.getDisplayMatching(win.getBounds()).workArea;
     if (mode === 'expanded') { win.setResizable(true); win.setMinimumSize(480, 360); win.setBounds(expandedBounds(area)); win.setAlwaysOnTop(false); }
-    else { win.setMinimumSize(0, 0); win.setBounds(compactBounds(area)); win.setResizable(false); win.setAlwaysOnTop(true); }
+    else { win.setMinimumSize(0, 0); win.setBounds(compactBounds(area, sizeFor(store.getSettings().orbSize))); win.setResizable(false); win.setAlwaysOnTop(true); }
     win.show(); win.focus();
     return true;
   });
@@ -2671,6 +2671,7 @@ function registerIpc() {
     const b = win.getBounds(); const area = screen.getDisplayMatching(b).workArea;
     const nb = resizedBounds(b, Number(factor) || 1, area);
     win.setResizable(true); win.setMinimumSize(0, 0); win.setBounds(nb); win.setResizable(false);
+    store.updateSettings({ orbSize: nb.width }); // kept for the next start
     return true;
   });
   // Dragging the small orb by the orb itself: moved by the mouse's change, kept on the screen.
