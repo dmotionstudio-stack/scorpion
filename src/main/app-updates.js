@@ -145,7 +145,8 @@ export function createAppUpdates({ voice = false, log = () => {}, version, platf
         U.available = null;
       } else if (installs) {
         const up = await nsis();
-        if (voice) up.setFeedURL({ provider: 'generic', url: `https://github.com/${REPO.owner}/${REPO.repo}/releases/download/${voiceRel.tag}` });
+        // One range at a time: GitHub's download servers answer a request for several ranges at once with 501, and the update then fell back to the whole file.
+        if (voice) up.setFeedURL({ provider: 'generic', url: `https://github.com/${REPO.owner}/${REPO.repo}/releases/download/${voiceRel.tag}`, useMultipleRangeRequest: false });
         const result = await up.checkForUpdates();
         const info = result?.updateInfo;
         U.lastCheck = Date.now();

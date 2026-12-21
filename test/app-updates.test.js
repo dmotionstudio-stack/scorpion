@@ -154,7 +154,7 @@ test('Scorpion Voice: up to date, or only Scorpion has a newer version', async (
 test('Scorpion Voice on Windows updates from its own release, and the app runs the updater for the lite build too', async () => {
   const fs = await import('node:fs');
   const src = fs.readFileSync(new URL('../src/main/app-updates.js', import.meta.url), 'utf8');
-  assert.match(src, /up\.setFeedURL\(\{ provider: 'generic', url: `https:\/\/github\.com\/\$\{REPO\.owner\}\/\$\{REPO\.repo\}\/releases\/download\/\$\{voiceRel\.tag\}` \}\)/);
+  assert.match(src, /up\.setFeedURL\(\{ provider: 'generic', url: `https:\/\/github\.com\/\$\{REPO\.owner\}\/\$\{REPO\.repo\}\/releases\/download\/\$\{voiceRel\.tag\}`, useMultipleRangeRequest: false \}\)/);
   const main = fs.readFileSync(new URL('../src/main/main.js', import.meta.url), 'utf8');
   assert.match(main, /\} else \{ \/\/ Scorpion Voice \(lite\) updates from its own releases/);
   assert.match(main, /voice: LITE,/);
