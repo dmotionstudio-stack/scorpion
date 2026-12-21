@@ -49,6 +49,7 @@ contextBridge.exposeInMainWorld('scorpion', {
   shellVolume: invoke('shell:volume'),
   shellVoiceControl: invoke('shell:voicecontrol'),
   liteWindow: invoke('lite:window'),
+  liteReady: invoke('lite:ready'),
   liteResize: invoke('lite:resize'),
   liteMove: invoke('lite:move'),
   liteHide: invoke('lite:hide'),

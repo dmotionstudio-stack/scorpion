@@ -48,7 +48,7 @@ test('voice and Interact use it on Automatic, answer without thinking first, and
   const app = read('src/renderer/app.js');
   assert.match(app, /Automatic: a small, quick model just for talking/);
   assert.match(app, /id="get-talk-model"/);
-  assert.match(app, /api\.downloadModel\(lite \? 'qwen3\.5-4b' : 'lfm3-1\.7b'\)/);
+  assert.match(app, /api\.downloadModel\(talkId\)/);
 });
 
 test('Scorpion Voice talks with Qwen3.5 4B first, LFM3 second; Scorpion keeps LFM3 first', () => {

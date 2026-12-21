@@ -90,6 +90,10 @@ function toast(text, ms = 4000) {
   toast.timer = setTimeout(() => t.classList.add('hidden'), ms);
 }
 
+// The model Scorpion Voice talks with: Qwen3.5 4B (2.7 GB) where a graphics engine (Metal, Vulkan, CUDA) runs it; on a computer with only its
+// processor (an Intel Mac, an old PC) it writes about 7 tokens a second, so those start with LFM3 1.7B (1.1 GB).
+const voiceTalkModelId = (hw) => (['metal', 'vulkan', 'cuda'].includes(hw?.gpu) ? 'qwen3.5-4b' : 'lfm3-1.7b');
+
 // Scorpion Voice: the small orb (compact) or the opened-up window for Settings.
 function liteMode(expanded) {
   document.body.classList.toggle('lite-compact', !expanded);
@@ -110,10 +114,12 @@ async function refresh() {
   // ...and the small model it thinks with (Qwen3.5 4B, 2.7 GB), when the computer has none.
   if (S.lite === true && S.voice && Array.isArray(S.models) && !S.models.some((m) => m.kind === 'chat') && !V.autoModel) {
     V.autoModel = true; V.modelDl = true; renderInteract();
-    api.downloadModel('qwen3.5-4b').catch((err) => toast(`The model download failed: ${errText(err)}`, 8000)).finally(async () => { V.modelDl = false; try { await refresh(); } catch { /* next start */ } renderInteract(); api.warmOrb?.().catch(() => {}); /* the first question is answered at once, not after reading its prompt */ });
+    api.downloadModel(voiceTalkModelId(S.hardware)).catch((err) => toast(`The model download failed: ${errText(err)}`, 8000)).finally(async () => { V.modelDl = false; try { await refresh(); } catch { /* next start */ } renderInteract(); api.warmOrb?.().catch(() => {}); /* the first question is answered at once, not after reading its prompt */ });
   } // Scorpion Voice: the heavy screens are not shown
   if (S.lite && !document.body.classList.contains('lite-compact') && !document.body.classList.contains('lite-expanded')) liteMode(false);
   renderAll();
+  // Scorpion Voice: now it is the orb, the window may show (main.js keeps it hidden until then).
+  if (S.lite && !V.liteReadySent) { V.liteReadySent = true; requestAnimationFrame(() => requestAnimationFrame(() => { Promise.resolve(api.liteReady?.()).catch(() => {}); })); }
 }
 
 // ---------- sidebar ----------
@@ -2399,12 +2405,17 @@ function renderSettings() {
   const chatOne = chatModels.find((m) => m.path === S.settings.chatModel);
   const talkOne = chatModels.filter((m) => m.path !== S.settings.chatModel && m.bytes && m.bytes <= GB3 && ['fast', 'ok'].includes(m.fit))
     .sort((x, y) => (x.fit === 'fast' ? 0 : 1) - (y.fit === 'fast' ? 0 : 1) || x.bytes - y.bytes)[0];
-  const talkId = S.lite === true ? 'qwen3.5-4b' : 'lfm3-1.7b';
+  const talkId = S.lite === true ? voiceTalkModelId(S.hardware) : 'lfm3-1.7b';
   const getting = S.downloads?.[talkId];
   $('#voice-model-note').innerHTML = vm !== 'auto' ? 'Voice and Interact replies come from this model; typed chats keep the chat model.'
     : chatOne && chatOne.bytes <= GB3 ? `Your chat model, ${esc(chatOne.name)}, is small enough to talk quickly: voice and Interact use it.`
       : talkOne ? `Voice and Interact use ${esc(talkOne.name)}, a small model just for talking, so spoken replies start quickly. Typed chats keep ${esc(chatOne?.name || 'your chat model')}.`
-        : `Spoken replies come from your chat model, which is big. A small model just for talking answers much sooner: <button type="button" class="btn small" id="get-talk-model"${getting ? ' disabled' : ''}>${getting ? 'Downloading…' : 'Get LFM3 1.7B (1.1 GB)'}</button>`;
+        : `Spoken replies come from your chat model, which is big. A small model just for talking answers much sooner: <button type="button" class="btn small" id="get-talk-model"${getting ? ' disabled' : ''}>${getting ? 'Downloading…' : (talkId === 'qwen3.5-4b' ? 'Get Qwen3.5 4B (2.7 GB)' : 'Get LFM3 1.7B (1.1 GB)')}</button>`;
+  // Scorpion Voice: what the model runs on, so a slow computer can be told from a fast one.
+  if (S.lite === true) {
+    const on = { metal: "the Mac's graphics (Metal)", vulkan: 'the graphics card (Vulkan)', cuda: 'the graphics card (CUDA)', cpu: 'the processor only: slower, and the small model fits it best' }[S.hardware?.gpu];
+    if (on) $('#voice-model-note').insertAdjacentHTML('beforeend', ` <span class="muted">The model runs on ${on}.</span>`);
+  }
   $('#ctx-size').value = String(S.settings.contextSize);
   $('#parallel-chats').value = String(S.settings.parallelChats ?? 2);
   $('#idle-unload').value = String(S.settings.idleUnloadMinutes ?? 0);
@@ -3110,8 +3121,9 @@ function wire() {
     if (e.target.id !== 'get-talk-model') return;
     e.target.disabled = true; e.target.textContent = 'Downloading…';
     const lite = S.lite === true;
-    toast(lite ? 'Downloading Qwen3.5 4B (2.7 GB), the model for talking. It is used as soon as it is ready.' : 'Downloading LFM3 1.7B (1.1 GB), the model for talking. It is used as soon as it is ready.', 8000);
-    try { await api.downloadModel(lite ? 'qwen3.5-4b' : 'lfm3-1.7b'); toast('The model for talking is ready: voice and Interact use it now.'); } catch (err) { toast(`Download failed: ${errText(err)}`, 8000); }
+    const talkId = lite ? voiceTalkModelId(S.hardware) : 'lfm3-1.7b';
+    toast(talkId === 'qwen3.5-4b' ? 'Downloading Qwen3.5 4B (2.7 GB), the model for talking. It is used as soon as it is ready.' : 'Downloading LFM3 1.7B (1.1 GB), the model for talking. It is used as soon as it is ready.', 8000);
+    try { await api.downloadModel(talkId); toast('The model for talking is ready: voice and Interact use it now.'); } catch (err) { toast(`Download failed: ${errText(err)}`, 8000); }
     renderSettings?.();
   });
   // Custom instructions are kept as you type (a moment after you pause, and when you click away).

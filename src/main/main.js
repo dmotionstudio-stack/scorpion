@@ -270,6 +270,9 @@ function applyGlass() {
 const THEME_BG = { classic: '#0e0d0b', hellfire: '#0f0807', bloodmoon: '#0d0709', smoke: '#101214', molten: '#100c08', bone: '#f3eee3' };
 const themeBg = () => THEME_BG[store.getSettings().theme] || THEME_BG.classic;
 
+// Scorpion Voice: the window stays hidden until the page has turned itself into the small orb (lite:ready), so the whole Scorpion screen never
+// shows for a moment at launch (it did on a Mac); a few seconds is the most it waits.
+let liteShow = () => {};
 function createWindow() {
   const native = glassMode() === 'native';
   navReady = false;
@@ -345,7 +348,12 @@ function createWindow() {
   win.on('restore', () => away(false));
   win.on('show', () => away(false));
   win.loadURL('scorpion://app/index.html');
-  if (!startHidden || process.env.SCORPION_SCREENSHOT) win.once('ready-to-show', () => win.show());
+  if (LITE && !startHidden && !process.env.SCORPION_SCREENSHOT) {
+    let shown = false;
+    const w = win;
+    liteShow = () => { if (shown || w.isDestroyed()) return; shown = true; w.show(); };
+    w.once('ready-to-show', () => setTimeout(liteShow, 4000));
+  } else if (!startHidden || process.env.SCORPION_SCREENSHOT) win.once('ready-to-show', () => win.show());
   else away(true);
 
   // With scheduled agents on, closing the window keeps Scorpion running in the tray.
@@ -2657,6 +2665,7 @@ function registerIpc() {
   // The keyboard's volume keys (each step is 2%).
   // Quick spoken controls (orb-commands.js parseQuickControl): a level (volume, brightness) or a window action, done at once.
   // Scorpion Voice: the window is the small orb, or opened up for Settings; hiding it keeps Scorpion in the tray.
+  h('lite:ready', () => { liteShow(); return true; });
   h('lite:window', (mode) => {
     if (!LITE || !win || win.isDestroyed()) return false;
     const area = screen.getDisplayMatching(win.getBounds()).workArea;

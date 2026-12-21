@@ -187,7 +187,7 @@ test('the small orb is small and round: a fade mask keeps it inside its window, 
 test('clicking the small orb to talk never closes it: no model to pick, the first one downloads by itself', () => {
   const app = read('../src/renderer/app.js');
   assert.match(app, /if \(S\.lite === true && !S\.settings\.chatModel\) \{[\s\S]*?Still getting the model ready[\s\S]*?\} else if \(!S\.settings\.chatModel\) \{\s*closeInteract\(\);/);
-  assert.match(app, /api\.downloadModel\('qwen3\.5-4b'\)/); // Scorpion Voice's own model for talking
+  assert.match(app, /api\.downloadModel\(voiceTalkModelId\(S\.hardware\)\)/); // Scorpion Voice's own model for talking, by what runs it
   assert.match(app, /Getting the model ready…/);
 });
 
@@ -264,4 +264,18 @@ test('the small orb shows no subtitles, and has a soft dark glow so it never fad
   const css = read('../src/renderer/styles.css');
   assert.match(css, /body\.lite-compact \.ix-captions \{ display: none !important; \}/);
   assert.match(css, /body\.lite-compact \.ix-stage \{ background: radial-gradient\(circle closest-side[^;]*rgba\(12, 9, 5, 0\) 100%\); \}/);
+});
+
+test('Scorpion Voice stays hidden until it is the orb, so the whole Scorpion screen never shows at launch', () => {
+  const main = read('../src/main/main.js');
+  assert.match(main, /h\('lite:ready', \(\) => \{ liteShow\(\); return true; \}\)/);
+  assert.match(main, /if \(LITE && !startHidden && !process\.env\.SCORPION_SCREENSHOT\) \{[\s\S]*?w\.once\('ready-to-show', \(\) => setTimeout\(liteShow, 4000\)\)/);
+  assert.match(read('../src/preload.cjs'), /liteReady: invoke\('lite:ready'\)/);
+  assert.match(read('../src/renderer/app.js'), /api\.liteReady\?\.\(\)/);
+});
+
+test('Scorpion Voice starts with the 4B model where a graphics engine runs it, and with LFM3 on a processor-only computer', () => {
+  const app = read('../src/renderer/app.js');
+  assert.match(app, /const voiceTalkModelId = \(hw\) => \(\['metal', 'vulkan', 'cuda'\]\.includes\(hw\?\.gpu\) \? 'qwen3\.5-4b' : 'lfm3-1\.7b'\)/);
+  assert.match(app, /The model runs on \$\{on\}/);
 });
