@@ -1,8 +1,7 @@
 // Writes electron-builder.lite.json: the build settings of Scorpion Voice (the lite build), made from the normal ones in package.json.
 //   node scripts/make-lite-config.mjs && npx electron-builder --win --config electron-builder.lite.json --publish never
 // It is the same app with: its own name and app id (so it installs beside Scorpion and keeps its own data), no camera/hand library
-// (@mediapipe), no spreadsheet library (exceljs), no Vulkan graphics build of the engine on Windows (the CPU one runs the small
-// models it starts with), and "scorpionFlavor": "lite" in its package.json (src/main/flavor.js turns the voice assistant on).
+// (@mediapipe), no spreadsheet library (exceljs), and "scorpionFlavor": "lite" in its package.json (src/main/flavor.js turns the voice assistant on).
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,7 +9,9 @@ import { fileURLToPath } from 'node:url';
 export const LITE_NAME = 'Scorpion Voice';
 // Everything that is not the app: electron-builder packs the whole project folder unless told not to.
 export const LITE_EXCLUDES = ['!release/**', '!release-lite/**', '!docs/**', '!test/**', '!website/**', '!os/**', '!spaces/**', '!scripts/**', '!marketing/**', '!graphify-out/**', '!README.md', '!testers-*.csv', '!electron-builder.lite.json', '!node_modules/@mediapipe/**', '!node_modules/exceljs/**', '!src/vendor/mediapipe/**'];
-const WIN_ONLY_EXCLUDES = ['!node_modules/@node-llama-cpp/win-x64-vulkan/**'];
+// The Vulkan graphics-card build of the engine stays in: Qwen3.5 4B, the model Voice talks with, generates about 4 times faster and reads
+// its prompt about 10 times faster on a graphics card than on the processor alone (7 against 32 tokens a second on a laptop RTX 3050 Ti).
+const WIN_ONLY_EXCLUDES = [];
 
 export function liteConfig(pkg) {
   const base = JSON.parse(JSON.stringify(pkg.build));

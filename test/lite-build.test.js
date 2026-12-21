@@ -32,7 +32,7 @@ test('the lite build settings: own name and id, no camera or spreadsheet librari
   assert.equal(c.linux, undefined);
   for (const x of LITE_EXCLUDES) assert.ok(c.files.includes(x), x);
   assert.ok(c.files.includes('src/**/*'), 'the app itself is still packed');
-  assert.ok(c.win.files.includes('!node_modules/@node-llama-cpp/win-x64-vulkan/**'));
+  assert.ok(!c.win.files.some((x) => /vulkan/.test(x)), 'the graphics-card engine stays in: Voice talks with a 4B model, about 4 times faster on a graphics card');
   for (const x of LITE_EXCLUDES) { assert.ok(c.win.files.includes(x), 'win ' + x); assert.ok(c.mac.files.includes(x), 'mac ' + x); }
   assert.match(c.win.artifactName, /Scorpion-Voice-Setup/);
   assert.match(c.mac.artifactName, /Scorpion-Voice/);
