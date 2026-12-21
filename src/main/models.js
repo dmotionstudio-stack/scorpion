@@ -169,17 +169,16 @@ const TALK_ORDER = ['lfm3-1.7b', 'qwen3.5-4b', 'qwen3-1.7b'];
 export const VOICE_TALK_RECOMMENDED = 'qwen3.5-4b';
 const VOICE_TALK_ORDER = ['qwen3.5-4b', 'lfm3-1.7b', 'qwen3-1.7b'];
 
-// Scorpion Voice's own lineup: the models it offers and picks from, with what each was measured to do (nine spoken commands with Voice's own prompt
-// and tools, then the same commands in seven languages; the numbers are from a laptop with a 4 GB RTX 3050 Ti). Scorpion keeps its own, bigger catalog.
-// `manual`: Voice never picks it by itself. `languages`: the voice languages it handles (null: all of them).
+// Scorpion Voice's own lineup: the models it offers and picks from, with what each was measured to do. The test: nine spoken commands with Voice's
+// own prompt and tools (thinking off, as the orb runs), then the same two commands in seven languages with the voice language set; the numbers are from
+// a laptop with a 4 GB RTX 3050 Ti. Scorpion keeps its own, bigger catalog. Gemma 4 E4B is not here: it speaks its reasoning aloud ("The user wants to
+// open Notepad…") and takes about 12 seconds a command. `languages`: the voice languages the model handles (null: all of them).
 const LFM3_LANGUAGES = new Set(['en', 'fr', 'es', 'de', 'it', 'pt', 'ar', 'zh', 'ja', 'ko', 'hi', 'ru', 'vi', 'th', 'id', 'pl']);
 export const VOICE_LINEUP = [
   { id: 'lfm3-1.7b', label: 'Fastest', languages: LFM3_LANGUAGES,
-    blurb: 'For slower computers and the quickest answers: about 2 to 3 seconds a command, in 16 languages (not Haitian Creole). It got 8 of 9 spoken commands right, and in Spanish, German and Arabic a few French words slip into its replies.' },
+    blurb: 'For slower computers and the quickest answers: about 1 to 2 seconds a command, and all nine English test commands right. In 16 languages it runs the right tool, but in Arabic and Japanese it may answer in English, it sometimes names the wrong app in its reply, and it does not know Haitian Creole.' },
   { id: 'qwen3.5-4b', label: 'Balanced (recommended)', languages: null,
-    blurb: 'The most accurate: 9 of 9 spoken commands, with clean replies in every language tested, Haitian Creole included. It needs a graphics engine (Metal, Vulkan or CUDA); on a processor alone it is slow.' },
-  { id: 'gemma4-e4b', label: 'Best answers', languages: null, manual: true,
-    blurb: 'Also 9 of 9 and well written, but it thinks first: about 12 seconds a command on a 4 GB graphics card. Choose it only on a computer with a strong graphics card (6 GB or more), or a Mac with 16 GB or more.' },
+    blurb: 'The most accurate: all nine English test commands right in about 2 seconds, and clean replies in every language tried, Haitian Creole included (one Creole command did not run). About 3 seconds a command in other languages. It needs a graphics engine (Metal, Vulkan or CUDA); on a processor alone it is slow.' },
 ];
 const voiceIdOf = (m) => VOICE_LINEUP.find((v) => { const c = CATALOG.find((x) => x.id === v.id); return c && m.name.toLowerCase() === stemOf(c); })?.id || null;
 // Does this installed model handle the voice language? (Models outside the lineup are not judged.)

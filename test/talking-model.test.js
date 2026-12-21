@@ -63,10 +63,9 @@ test('Scorpion Voice talks with Qwen3.5 4B first, LFM3 second; Scorpion keeps LF
 
 import { VOICE_LINEUP, voiceHandles } from '../src/main/models.js';
 
-test("Scorpion Voice's own lineup: every model is in the catalog, and Gemma is only ever chosen by hand", () => {
+test("Scorpion Voice's own lineup: every model is in the catalog, and Gemma (it speaks its reasoning aloud) is not in it", () => {
   for (const v of VOICE_LINEUP) { assert.ok(CATALOG.find((c) => c.id === v.id), v.id); assert.ok(v.label && v.blurb, v.id); }
-  assert.deepEqual(VOICE_LINEUP.map((v) => v.id), ['lfm3-1.7b', 'qwen3.5-4b', 'gemma4-e4b']);
-  assert.equal(VOICE_LINEUP.find((v) => v.id === 'gemma4-e4b').manual, true);
+  assert.deepEqual(VOICE_LINEUP.map((v) => v.id), ['lfm3-1.7b', 'qwen3.5-4b']);
   const gemma = m('gemma4-e4b', 5.1);
   assert.equal(pickTalkingModel([gemma], { lite: true }), null, 'over the 3 GB limit for a talking model');
 });

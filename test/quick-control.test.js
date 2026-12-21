@@ -21,7 +21,7 @@ test('a window is minimized, maximized, restored or brought up by name', () => {
 });
 
 test('anything that is not clearly a control goes to the model', () => {
-  for (const s of ['minimize it', 'minimize everything', 'set the volume to loud', 'volume up', 'what is the volume of a sphere in liters', 'tell me about brightness in photography today', '', 'close chrome']) {
+  for (const s of ['minimize it', 'minimize everything', 'set the volume to loud', 'volume up', 'what is the volume of a sphere in liters', 'tell me about brightness in photography today', '']) {
     assert.equal(parseQuickControl(s), null, s);
   }
   assert.equal(parseQuickControl('set the volume to 40', { lang: 'fr' }), null);
@@ -36,4 +36,21 @@ test('the quick controls are wired through main and preload, and the assistant s
   assert.match(app, /updateSettings\(\{ assistantMode: on, wakeWord: on, voiceSpeak: on \}\)/);
   assert.match(app, /setLoginStart\('orb'\)/);
   assert.match(read('../src/main/store.js'), /assistantMode: false/);
+});
+
+test('an app is closed by voice at once, without the model: "close Chrome", "quit the calculator"', () => {
+  assert.deepEqual(parseQuickControl('close Chrome'), { say: 'Closing chrome.', window: 'chrome', action: 'close' });
+  assert.equal(parseQuickControl('quit the calculator please').action, 'close');
+  assert.equal(parseQuickControl('Hey Scorpion, close my notepad window').window, 'notepad');
+  assert.equal(parseQuickControl('exit spotify').window, 'spotify');
+  // not Scorpion itself, not a place or a thing: those go to the model
+  for (const s of ['close it', 'close everything', 'close scorpion', 'close the orb', 'exit full screen', 'close settings', 'close this tab', 'close the door']) assert.equal(parseQuickControl(s), null, s);
+  assert.equal(parseQuickControl('close Chrome', { lang: 'fr' }), null);
+  const main = fs.readFileSync(new URL('../src/main/main.js', import.meta.url), 'utf8');
+  assert.match(main, /action === 'close'\) \{ const r = await winctl\.closeApp\(/);
+  // closing can lose work: the orb asks aloud first, and only a plain yes closes; no voice, no shortcut (the model's approval card asks)
+  const orb = fs.readFileSync(new URL('../src/renderer/orb-system.js', import.meta.url), 'utf8');
+  assert.match(orb, /qc\.action === 'close' && !S\.voice\?\.installed\) return false;/);
+  assert.match(orb, /confirmAloud\(`Should I close \$\{qc\.window\}\? Say yes to confirm, or no\.`/);
+  assert.match(orb, /parseConfirm\(heard\) === true\) run\(\)/);
 });

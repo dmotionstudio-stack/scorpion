@@ -194,7 +194,7 @@ const levelOf = (s) => {
   if (/^\d{1,3}$/.test(w)) return Math.min(100, Number(w));
   return Object.hasOwn(LEVEL_WORDS, w) ? LEVEL_WORDS[w] : null;
 };
-const WINDOW_VERBS = { minimize: 'minimize', minimise: 'minimize', maximize: 'maximize', maximise: 'maximize', restore: 'restore', 'bring up': 'focus', 'bring back': 'restore' };
+const WINDOW_VERBS = { minimize: 'minimize', minimise: 'minimize', maximize: 'maximize', maximise: 'maximize', restore: 'restore', 'bring up': 'focus', 'bring back': 'restore', close: 'close', quit: 'close', exit: 'close' };
 export function parseQuickControl(text, { lang = 'en' } = {}) {
   if (String(lang || 'en').toLowerCase().split('-')[0] !== 'en') return null;
   const t = clean(text).replace(/^(?:hey |ok |okay )?(?:scorpion )?(?:please |can you |could you |would you )?/, '').replace(/ please$/, '').trim();
@@ -203,10 +203,11 @@ export function parseQuickControl(text, { lang = 'en' } = {}) {
   if (vol) { const n = levelOf(vol[1]); if (n !== null) return { say: `Volume ${n} percent.`, control: 'set_volume', amount: n }; }
   const bright = /^(?:set |turn |put |change )?(?:the |my )?(?:screen |display )?brightness(?: up| down)?(?: to| at| on)? ([a-z0-9 ]+?)(?: percent| %)?$/.exec(t);
   if (bright) { const n = levelOf(bright[1]); if (n !== null) return { say: `Brightness ${Math.max(5, n)} percent.`, control: 'brightness', amount: Math.max(5, n) }; }
-  const win = /^(minimi[sz]e|maximi[sz]e|restore|bring up|bring back)(?: the| my)? ([a-z0-9][a-z0-9 .+-]{0,30}?)(?: window| app)?$/.exec(t);
-  if (win && !/^(?:it|that|this|everything|all|all windows|windows)$/.test(win[2])) {
+  // "close Chrome", "quit the calculator": asks the app to close, as its X does (it may ask to save). Never Scorpion itself, full screen, or a place.
+  const win = /^(minimi[sz]e|maximi[sz]e|restore|bring up|bring back|close|quit|exit)(?: the| my)? ([a-z0-9][a-z0-9 .+-]{0,30}?)(?: window| app| program)?$/.exec(t);
+  if (win && !/^(?:it|that|this|everything|all|all windows|windows)$/.test(win[2]) && !(['close', 'quit', 'exit'].includes(win[1]) && /scorpion|orb|full ?screen|settings|menu|tab|door|file|document/.test(win[2]))) {
     const action = WINDOW_VERBS[win[1]] || 'focus';
-    return { say: `${action === 'focus' ? 'Bringing up' : action === 'restore' ? 'Restoring' : action === 'minimize' ? 'Minimizing' : 'Maximizing'} ${win[2]}.`, window: win[2], action };
+    return { say: `${action === 'focus' ? 'Bringing up' : action === 'restore' ? 'Restoring' : action === 'minimize' ? 'Minimizing' : action === 'close' ? 'Closing' : 'Maximizing'} ${win[2]}.`, window: win[2], action };
   }
   return null;
 }

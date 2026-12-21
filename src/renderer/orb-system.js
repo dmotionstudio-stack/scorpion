@@ -433,6 +433,13 @@ export function initOrbSystem(ctx) {
     }
     // A level or a window, at once: "set the volume to 40", "minimize Chrome". A window that is not open says so; nothing goes to the model.
     const qc = parseQuickControl(text, { lang });
+    // Closing an app can lose unsaved work, so it asks first and only a plain yes closes it (without a voice to ask with, the model's own approval card does it).
+    if (qc && qc.action === 'close' && !S.voice?.installed) return false;
+    if (qc && qc.action === 'close') {
+      $('#ix-you').textContent = text;
+      confirmAloud(`Should I close ${qc.window}? Say yes to confirm, or no.`, () => api.shellVoiceControl(qc).then(() => say(qc.say)).catch(() => say(`I couldn't find ${qc.window} open.`)));
+      return true;
+    }
     if (qc) {
       $('#ix-you').textContent = text;
       api.shellVoiceControl(qc).then(() => say(qc.say)).catch((err) => say(qc.window ? `I couldn't find ${qc.window} open.` : errText(err)));
@@ -718,6 +725,20 @@ export function initOrbSystem(ctx) {
         O.asking = false;
         if (yes !== null) answer(yes);
         else if (strict) { speaker.say("I wasn't sure, so I cancelled it."); answer(false); }
+      });
+    };
+    setTimeout(wait, 200);
+  }
+
+  // A one-off spoken question for an instant command ("close Chrome"): only a plain yes runs it; no, silence or a muddle leaves things as they are.
+  function confirmAloud(question, run) {
+    O.asking = true;
+    speaker.say(question);
+    const wait = () => {
+      if (speaker.busy || V.transcribing || V.starting || O.wakeListening || V.onText) { setTimeout(wait, 150); return; }
+      listen((heard) => {
+        O.asking = false;
+        if (parseConfirm(heard) === true) run(); else say("Okay, I left it open.");
       });
     };
     setTimeout(wait, 200);

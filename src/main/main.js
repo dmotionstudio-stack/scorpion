@@ -2703,6 +2703,8 @@ function registerIpc() {
   h('lite:hide', () => { if (!LITE || !win || win.isDestroyed()) return false; win.hide(); ensureTray(); return true; });
   h('shell:voicecontrol', async ({ control, amount, window: target, action } = {}) => {
     if (control === 'set_volume' || control === 'brightness') { const r = await winctl.systemControl(control, Number(amount)); if (control === 'set_volume') showOsd('volume'); return r; }
+    // "close Chrome": asks the app's window to close, as its X does (it may ask to save), without the model.
+    if (target && action === 'close') { const r = await winctl.closeApp(String(target).slice(0, 60)); if (!r?.asked) throw new Error(`no window to close: ${target}`); return `closed: ${r.title}`; }
     if (target && ['minimize', 'maximize', 'restore', 'focus'].includes(action)) { const done = await winctl.windowAction(String(target).slice(0, 60), action); return `${action}: ${done.title}`; }
     throw new Error('Unknown quick control');
   });
