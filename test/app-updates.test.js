@@ -160,3 +160,21 @@ test('Scorpion Voice on Windows updates from its own release, and the app runs t
   assert.match(main, /voice: LITE,/);
   assert.doesNotMatch(main, /else if \(!LITE\) \{ \/\/ a lite copy has no updater yet/);
 });
+
+// ---- the update downloads only what changed, and Settings says so ----
+import { parseUpdaterLog } from '../src/main/app-updates.js';
+
+test('the updater log: a differential download is read, and so is a fall back to the whole file', () => {
+  assert.deepEqual(parseUpdaterLog('Full: 158.76 MB, To download: 8.13 MB (5%)'), { full: '158.76 MB', download: '8.13 MB', percent: 5 });
+  assert.deepEqual(parseUpdaterLog('Cannot download differentially, fallback to full download: Error: x'), { whole: true });
+  assert.equal(parseUpdaterLog('Checking for update'), null);
+  assert.equal(parseUpdaterLog(undefined), null);
+});
+
+test('Settings says how much the update downloads', () => {
+  const base = { supported: true, name: 'Scorpion Voice', current: '0.1.113', available: { version: '0.1.114' } };
+  assert.equal(appUpdateLine({ ...base, downloading: true, progress: 40, delta: { full: '158 MB', download: '8 MB', percent: 5 } }),
+    'Downloading Scorpion Voice 0.1.114… 40% (only the changes: 8 MB of 158 MB)');
+  assert.equal(appUpdateLine({ ...base, ready: true, delta: { whole: true } }), 'Scorpion Voice 0.1.114 is ready (the whole file). It installs when Scorpion Voice restarts.');
+  assert.equal(appUpdateLine({ ...base, downloading: true, progress: 3 }), 'Downloading Scorpion Voice 0.1.114… 3%');
+});

@@ -59,13 +59,23 @@ export function pickVoiceRelease(list) {
   return found ? { version: String(found.tag_name).slice(VOICE_TAG_PREFIX.length), tag: found.tag_name, release: found } : null;
 }
 
+// What electron-updater says while it downloads: with the installer's block map it fetches only the parts that changed ("Full: 160 MB, To
+// download: 8 MB (5%)"), and when that cannot be done it says it falls back to the whole file. { full, download, percent } | { full: true } | null.
+export function parseUpdaterLog(message) {
+  const m = /Full: ([\d.,]+ ?\w+), To download: ([\d.,]+ ?\w+) \((\d+)%\)/.exec(String(message || ''));
+  if (m) return { full: m[1], download: m[2], percent: Number(m[3]) };
+  if (/fallback to full download/i.test(String(message || ''))) return { whole: true };
+  return null;
+}
+const deltaNote = (d) => (d?.download ? ` (only the changes: ${d.download} of ${d.full})` : d?.whole ? ' (the whole file)' : '');
+
 // One line for the state, as Settings shows it.
 export function appUpdateLine(u = {}) {
   if (!u.supported) return '';
   const name = u.name || 'Scorpion';
   if (u.error) return u.error;
-  if (u.ready) return `${name} ${u.available?.version} is ready. It installs when ${name} restarts.`;
-  if (u.downloading) return `Downloading ${name} ${u.available?.version}… ${u.progress ?? 0}%`;
+  if (u.ready) return `${name} ${u.available?.version} is ready${deltaNote(u.delta)}. It installs when ${name} restarts.`;
+  if (u.downloading) return `Downloading ${name} ${u.available?.version}… ${u.progress ?? 0}%${deltaNote(u.delta)}`;
   if (u.checking) return 'Looking for a new version…';
   if (u.available) return `${name} ${u.available.version} is out (you have ${u.current}).`;
   if (u.lastCheck) return `${name} ${u.current} is the newest.`;
@@ -76,13 +86,13 @@ export function appUpdateLine(u = {}) {
 //         openExternal(url), notify({ title, body, onClick }), fetchJson(url),
 //         saveSettings(patch) (keeps when it last looked),
 //         macSigned() (macOS: resolves true when this copy carries a Developer ID signature) }
-export function createAppUpdates({ voice = false, version, platform = process.platform, arch = process.arch, packaged, portable, getSettings, saveSettings = () => {}, send, openExternal, notify, fetchJson, macSigned = async () => false }) {
+export function createAppUpdates({ voice = false, log = () => {}, version, platform = process.platform, arch = process.arch, packaged, portable, getSettings, saveSettings = () => {}, send, openExternal, notify, fetchJson, macSigned = async () => false }) {
   const supported = packaged && (platform === 'win32' || platform === 'darwin') && !process.env.SCORPION_NO_UPDATES;
   // Windows (installed) and a Developer-ID-signed Mac copy: Scorpion installs its updates itself.
   let installs = supported && platform === 'win32' && !portable;
   let macKnown = false;
   const brand = voice ? 'Scorpion Voice' : 'Scorpion';
-  const U = { name: brand, supported, installs, current: version, checking: false, downloading: false, progress: null, ready: false, available: null, lastCheck: null, error: null };
+  const U = { name: brand, supported, installs, current: version, checking: false, downloading: false, progress: null, delta: null, ready: false, available: null, lastCheck: null, error: null };
   const view = () => ({ ...U, line: appUpdateLine(U) });
   const changed = () => send('app:updates', view());
   let updater = null;
@@ -95,6 +105,12 @@ export function createAppUpdates({ voice = false, version, platform = process.pl
     updater = mod.autoUpdater || mod.default.autoUpdater;
     updater.autoDownload = false; // Scorpion starts the download (check below)
     updater.autoInstallOnAppQuit = true;
+    // Its own log (one line per step) goes to the app's updater.log, and what it says about the size of the download shows in Settings.
+    updater.logger = {
+      info: (m) => { log('info', m); const d = parseUpdaterLog(m); if (d) { U.delta = d; changed(); } },
+      warn: (m) => log('warn', m),
+      error: (m) => { log('error', m); const d = parseUpdaterLog(m); if (d) { U.delta = d; changed(); } },
+    };
     updater.on('download-progress', (p) => { U.progress = Math.round(p.percent || 0); changed(); });
     updater.on('update-downloaded', (info) => {
       U.downloading = false; U.progress = null; U.ready = true;
@@ -138,7 +154,7 @@ export function createAppUpdates({ voice = false, version, platform = process.pl
           U.available = { version: info.version, url: null };
           if (quiet && !U.ready) announce(`${brand} ${info.version} is available`, 'It is downloading in the background. You will be told when to restart.');
           if (!U.ready) {
-            U.downloading = true; U.progress = 0;
+            U.downloading = true; U.progress = 0; U.delta = null;
             // Downloads in the background; 'update-downloaded' says when it's in.
             up.downloadUpdate().catch((err) => { U.downloading = false; U.error = friendly(err); changed(); });
           }

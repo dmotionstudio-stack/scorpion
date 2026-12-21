@@ -3358,6 +3358,14 @@ app.whenReady().then(async () => {
   } else { // Scorpion Voice (lite) updates from its own releases (app-updates.js voice)
     appUpdates = createAppUpdates({
       voice: LITE,
+      // What the updater does, a line each (which version, how much it downloads: only the changes or the whole file); the file stays small.
+      log: (level, message) => {
+        try {
+          const f = path.join(app.getPath('userData'), 'updater.log');
+          if (fs.existsSync(f) && fs.statSync(f).size > 200 * 1024) fs.renameSync(f, `${f}.old`);
+          fs.appendFileSync(f, `${new Date().toISOString()} ${level} ${String(message).split('\n')[0].slice(0, 300)}\n`);
+        } catch { /* a log that cannot be written is not worth stopping an update for */ }
+      },
       version: app.getVersion(),
       packaged: app.isPackaged,
       portable: Boolean(portableDir) && !process.env.SCORPION_DATA_DIR,
