@@ -168,10 +168,31 @@ const TALK_ORDER = ['lfm3-1.7b', 'qwen3.5-4b', 'qwen3-1.7b'];
 // that is too slow for the 4B falls back to.
 export const VOICE_TALK_RECOMMENDED = 'qwen3.5-4b';
 const VOICE_TALK_ORDER = ['qwen3.5-4b', 'lfm3-1.7b', 'qwen3-1.7b'];
-export function pickTalkingModel(local, { exclude = null, fit = () => 'fast', lite = LITE } = {}) {
+
+// Scorpion Voice's own lineup: the models it offers and picks from, with what each was measured to do (nine spoken commands with Voice's own prompt
+// and tools, then the same commands in seven languages; the numbers are from a laptop with a 4 GB RTX 3050 Ti). Scorpion keeps its own, bigger catalog.
+// `manual`: Voice never picks it by itself. `languages`: the voice languages it handles (null: all of them).
+const LFM3_LANGUAGES = new Set(['en', 'fr', 'es', 'de', 'it', 'pt', 'ar', 'zh', 'ja', 'ko', 'hi', 'ru', 'vi', 'th', 'id', 'pl']);
+export const VOICE_LINEUP = [
+  { id: 'lfm3-1.7b', label: 'Fastest', languages: LFM3_LANGUAGES,
+    blurb: 'For slower computers and the quickest answers: about 2 to 3 seconds a command, in 16 languages (not Haitian Creole). It got 8 of 9 spoken commands right, and in Spanish, German and Arabic a few French words slip into its replies.' },
+  { id: 'qwen3.5-4b', label: 'Balanced (recommended)', languages: null,
+    blurb: 'The most accurate: 9 of 9 spoken commands, with clean replies in every language tested, Haitian Creole included. It needs a graphics engine (Metal, Vulkan or CUDA); on a processor alone it is slow.' },
+  { id: 'gemma4-e4b', label: 'Best answers', languages: null, manual: true,
+    blurb: 'Also 9 of 9 and well written, but it thinks first: about 12 seconds a command on a 4 GB graphics card. Choose it only on a computer with a strong graphics card (6 GB or more), or a Mac with 16 GB or more.' },
+];
+const voiceIdOf = (m) => VOICE_LINEUP.find((v) => { const c = CATALOG.find((x) => x.id === v.id); return c && m.name.toLowerCase() === stemOf(c); })?.id || null;
+// Does this installed model handle the voice language? (Models outside the lineup are not judged.)
+export function voiceHandles(m, language) {
+  const v = VOICE_LINEUP.find((x) => x.id === voiceIdOf(m));
+  return !v || !v.languages || !language || v.languages.has(language);
+}
+export function pickTalkingModel(local, { exclude = null, fit = () => 'fast', lite = LITE, language = null } = {}) {
   const order = lite ? VOICE_TALK_ORDER : TALK_ORDER;
   const rank = (m) => { const i = order.findIndex((id) => { const c = CATALOG.find((x) => x.id === id); return c && m.name.toLowerCase() === stemOf(c); }); return i === -1 ? order.length : i; };
-  const ok = local.filter((m) => m.kind === 'chat' && m.path !== exclude && m.bytes && m.bytes <= TALK_MAX_BYTES && ['fast', 'ok'].includes(fit(m.bytes)));
+  let ok = local.filter((m) => m.kind === 'chat' && m.path !== exclude && m.bytes && m.bytes <= TALK_MAX_BYTES && ['fast', 'ok'].includes(fit(m.bytes)));
+  // Scorpion Voice: a model that cannot speak the voice language (LFM3 and Haitian Creole) is only the last resort.
+  if (lite && language) { const can = ok.filter((m) => voiceHandles(m, language)); if (can.length) ok = can; }
   ok.sort((a, b) => (fit(a.bytes) === 'fast' ? 0 : 1) - (fit(b.bytes) === 'fast' ? 0 : 1) || rank(a) - rank(b) || a.bytes - b.bytes);
   return ok[0] || null;
 }

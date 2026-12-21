@@ -92,7 +92,8 @@ function toast(text, ms = 4000) {
 
 // The model Scorpion Voice talks with: Qwen3.5 4B (2.7 GB) where a graphics engine (Metal, Vulkan, CUDA) runs it; on a computer with only its
 // processor (an Intel Mac, an old PC) it writes about 7 tokens a second, so those start with LFM3 1.7B (1.1 GB).
-const voiceTalkModelId = (hw) => (['metal', 'vulkan', 'cuda'].includes(hw?.gpu) ? 'qwen3.5-4b' : 'lfm3-1.7b');
+// (Haitian Creole is only handled by Qwen3.5 4B: LFM3 does not know it.)
+const voiceTalkModelId = (hw, language) => (['metal', 'vulkan', 'cuda'].includes(hw?.gpu) || language === 'ht' ? 'qwen3.5-4b' : 'lfm3-1.7b');
 
 // Scorpion Voice: the small orb (compact) or the opened-up window for Settings.
 function liteMode(expanded) {
@@ -114,7 +115,7 @@ async function refresh() {
   // ...and the small model it thinks with (Qwen3.5 4B, 2.7 GB), when the computer has none.
   if (S.lite === true && S.voice && Array.isArray(S.models) && !S.models.some((m) => m.kind === 'chat') && !V.autoModel) {
     V.autoModel = true; V.modelDl = true; renderInteract();
-    api.downloadModel(voiceTalkModelId(S.hardware)).catch((err) => toast(`The model download failed: ${errText(err)}`, 8000)).finally(async () => { V.modelDl = false; try { await refresh(); } catch { /* next start */ } renderInteract(); api.warmOrb?.().catch(() => {}); /* the first question is answered at once, not after reading its prompt */ });
+    api.downloadModel(voiceTalkModelId(S.hardware, S.settings.voiceLanguage)).catch((err) => toast(`The model download failed: ${errText(err)}`, 8000)).finally(async () => { V.modelDl = false; try { await refresh(); } catch { /* next start */ } renderInteract(); api.warmOrb?.().catch(() => {}); /* the first question is answered at once, not after reading its prompt */ });
   } // Scorpion Voice: the heavy screens are not shown
   if (S.lite && !document.body.classList.contains('lite-compact') && !document.body.classList.contains('lite-expanded')) liteMode(false);
   renderAll();
@@ -626,7 +627,7 @@ function renderModels() {
     const pct = d?.totalSize ? Math.round((d.downloadedSize / d.totalSize) * 100) : 0;
     const local = installed(c);
     return `<div class="card${local ? ' selected' : ''}"><div class="title">${esc(c.name)}</div>
-      <div><span class="tag">${c.kind === 'embedding' ? 'documents' : 'chat'}</span><span class="tag">${esc(c.size)}</span>${fitTag(c.fit)}${skillTag(c.skill)}</div>
+      <div>${c.voiceLabel ? `<span class="tag">${esc(c.voiceLabel)}</span>` : ''}<span class="tag">${c.kind === 'embedding' ? 'documents' : 'chat'}</span><span class="tag">${esc(c.size)}</span>${fitTag(c.fit)}${skillTag(c.skill)}</div>
       <div class="muted small">${esc(c.note)}</div>
       ${d ? `<div class="progress"><div style="width:${pct}%"></div></div><div class="row"><span class="small muted">${pct}% of ${d.totalSize ? gb(d.totalSize) : '…'}</span><button class="btn small" data-cancel="${c.id}">Cancel</button></div>`
         : local ? `<div class="row"><span class="small installed">✓ Installed</span><button class="btn small" data-uninstall="${c.id}" data-size="${local.bytes}">Uninstall</button><button class="btn small" data-reinstall="${c.id}" title="Delete and download a fresh copy">Reinstall</button></div>`
@@ -2405,7 +2406,7 @@ function renderSettings() {
   const chatOne = chatModels.find((m) => m.path === S.settings.chatModel);
   const talkOne = chatModels.filter((m) => m.path !== S.settings.chatModel && m.bytes && m.bytes <= GB3 && ['fast', 'ok'].includes(m.fit))
     .sort((x, y) => (x.fit === 'fast' ? 0 : 1) - (y.fit === 'fast' ? 0 : 1) || x.bytes - y.bytes)[0];
-  const talkId = S.lite === true ? voiceTalkModelId(S.hardware) : 'lfm3-1.7b';
+  const talkId = S.lite === true ? voiceTalkModelId(S.hardware, S.settings.voiceLanguage) : 'lfm3-1.7b';
   const getting = S.downloads?.[talkId];
   $('#voice-model-note').innerHTML = vm !== 'auto' ? 'Voice and Interact replies come from this model; typed chats keep the chat model.'
     : chatOne && chatOne.bytes <= GB3 ? `Your chat model, ${esc(chatOne.name)}, is small enough to talk quickly: voice and Interact use it.`
@@ -3121,7 +3122,7 @@ function wire() {
     if (e.target.id !== 'get-talk-model') return;
     e.target.disabled = true; e.target.textContent = 'Downloading…';
     const lite = S.lite === true;
-    const talkId = lite ? voiceTalkModelId(S.hardware) : 'lfm3-1.7b';
+    const talkId = lite ? voiceTalkModelId(S.hardware, S.settings.voiceLanguage) : 'lfm3-1.7b';
     toast(talkId === 'qwen3.5-4b' ? 'Downloading Qwen3.5 4B (2.7 GB), the model for talking. It is used as soon as it is ready.' : 'Downloading LFM3 1.7B (1.1 GB), the model for talking. It is used as soon as it is ready.', 8000);
     try { await api.downloadModel(talkId); toast('The model for talking is ready: voice and Interact use it now.'); } catch (err) { toast(`Download failed: ${errText(err)}`, 8000); }
     renderSettings?.();

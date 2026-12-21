@@ -187,7 +187,7 @@ test('the small orb is small and round: a fade mask keeps it inside its window, 
 test('clicking the small orb to talk never closes it: no model to pick, the first one downloads by itself', () => {
   const app = read('../src/renderer/app.js');
   assert.match(app, /if \(S\.lite === true && !S\.settings\.chatModel\) \{[\s\S]*?Still getting the model ready[\s\S]*?\} else if \(!S\.settings\.chatModel\) \{\s*closeInteract\(\);/);
-  assert.match(app, /api\.downloadModel\(voiceTalkModelId\(S\.hardware\)\)/); // Scorpion Voice's own model for talking, by what runs it
+  assert.match(app, /api\.downloadModel\(voiceTalkModelId\(S\.hardware, S\.settings\.voiceLanguage\)\)/); // Scorpion Voice's own model for talking, by what runs it
   assert.match(app, /Getting the model ready…/);
 });
 
@@ -276,6 +276,14 @@ test('Scorpion Voice stays hidden until it is the orb, so the whole Scorpion scr
 
 test('Scorpion Voice starts with the 4B model where a graphics engine runs it, and with LFM3 on a processor-only computer', () => {
   const app = read('../src/renderer/app.js');
-  assert.match(app, /const voiceTalkModelId = \(hw\) => \(\['metal', 'vulkan', 'cuda'\]\.includes\(hw\?\.gpu\) \? 'qwen3\.5-4b' : 'lfm3-1\.7b'\)/);
+  assert.match(app, /const voiceTalkModelId = \(hw, language\) => \(\['metal', 'vulkan', 'cuda'\]\.includes\(hw\?\.gpu\) \|\| language === 'ht' \? 'qwen3\.5-4b' : 'lfm3-1\.7b'\)/);
   assert.match(app, /The model runs on \$\{on\}/);
+});
+
+test("Scorpion Voice has its own model lineup: its Models page, its automatic pick and the language", () => {
+  const main = read('../src/main/main.js');
+  assert.match(main, /const pick = LITE \? await voiceLineupPick\(\) : \(await speedTable\(\)\)\.pick;/);
+  assert.match(main, /catalog: models\.CATALOG\.filter\(\(c\) => !LITE \|\| models\.VOICE_LINEUP\.some/);
+  assert.match(main, /LITE && patch\.voiceLanguage && patch\.voiceLanguage !== before\.voiceLanguage/);
+  assert.match(read('../src/renderer/app.js'), /language === 'ht' \? 'qwen3\.5-4b' : 'lfm3-1\.7b'/);
 });

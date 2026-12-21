@@ -60,3 +60,26 @@ test('Scorpion Voice talks with Qwen3.5 4B first, LFM3 second; Scorpion keeps LF
   assert.equal(pickTalkingModel([lfm, q4], { lite: true, fit: (b) => (b > 2 * GB ? 'slow' : 'fast') }).name, 'LFM3-1.7B-Q4_K_M');
   assert.ok(CATALOG.find((x) => x.id === VOICE_TALK_RECOMMENDED));
 });
+
+import { VOICE_LINEUP, voiceHandles } from '../src/main/models.js';
+
+test("Scorpion Voice's own lineup: every model is in the catalog, and Gemma is only ever chosen by hand", () => {
+  for (const v of VOICE_LINEUP) { assert.ok(CATALOG.find((c) => c.id === v.id), v.id); assert.ok(v.label && v.blurb, v.id); }
+  assert.deepEqual(VOICE_LINEUP.map((v) => v.id), ['lfm3-1.7b', 'qwen3.5-4b', 'gemma4-e4b']);
+  assert.equal(VOICE_LINEUP.find((v) => v.id === 'gemma4-e4b').manual, true);
+  const gemma = m('gemma4-e4b', 5.1);
+  assert.equal(pickTalkingModel([gemma], { lite: true }), null, 'over the 3 GB limit for a talking model');
+});
+
+test('Scorpion Voice and languages: LFM3 does not know Haitian Creole, so Qwen3.5 4B is chosen even on a slower computer', () => {
+  const lfm = m('LFM3-1.7B-Q4_K_M', 1.1);
+  const q4 = m('Qwen3.5-4B-Q4_K_M', 2.6);
+  assert.equal(voiceHandles(lfm, 'ht'), false);
+  for (const l of ['en', 'fr', 'es', 'de', 'ar', 'zh', 'ja']) assert.equal(voiceHandles(lfm, l), true, l);
+  assert.equal(voiceHandles(q4, 'ht'), true);
+  const slower = (b) => (b > 2 * GB ? 'ok' : 'fast'); // the 4B is only "ok" here, LFM3 is "fast"
+  assert.equal(pickTalkingModel([lfm, q4], { lite: true, language: 'en', fit: slower }).name, 'LFM3-1.7B-Q4_K_M');
+  assert.equal(pickTalkingModel([lfm, q4], { lite: true, language: 'ht', fit: slower }).name, 'Qwen3.5-4B-Q4_K_M');
+  assert.equal(pickTalkingModel([lfm], { lite: true, language: 'ht' }).name, 'LFM3-1.7B-Q4_K_M', 'the only model there is: still better than none');
+  assert.equal(pickTalkingModel([lfm, q4], { lite: false, language: 'ht', fit: slower }).name, 'LFM3-1.7B-Q4_K_M', "Scorpion's own order is unchanged");
+});

@@ -638,7 +638,8 @@ async function state() {
     hardware: hw,
     speed: await speedTable().then((t) => ({ pick: t.pick?.path ?? null, rows: t.rows.map((r) => ({ path: r.path, tps: r.tps, level: r.level?.id ?? null, label: r.level?.label ?? '' })) })).catch(() => ({ pick: null, rows: [] })),
     models: models.listLocalModels(modelEnv()).map((m) => ({ ...m, fit: fit(m.kind, m.bytes), skill: models.CATALOG.find((c) => models.findInstalled(c, [m]))?.skill })),
-    catalog: models.CATALOG.map((c) => ({ ...c, fit: fit(c.kind, parseSize(c.size)) })),
+    // Scorpion Voice shows its own lineup (models.js VOICE_LINEUP), not Scorpion's whole catalog.
+    catalog: models.CATALOG.filter((c) => !LITE || models.VOICE_LINEUP.some((v) => v.id === c.id)).map((c) => ({ ...c, fit: fit(c.kind, parseSize(c.size)), ...(LITE ? { note: models.VOICE_LINEUP.find((v) => v.id === c.id).blurb, voiceLabel: models.VOICE_LINEUP.find((v) => v.id === c.id).label } : {}) })),
     threads: store.listThreads().filter((t) => !t.orb), // the orb's own conversation is not one of the chats
     documents: rag.listDocuments(),
     memories: memory.listMemories(),
@@ -754,10 +755,16 @@ const isSlowHere = async (file) => {
   try { const r = (await speedTable()).rows.find((x) => x.path === file); return Boolean(r) && r.tps != null && r.tps < 12; } catch { return false; }
 };
 const thinkingLevel = async (setting, { mode, spoken, text = '' }, file) => thinkingFor(setting, { mode, spoken, text, slow: file ? await isSlowHere(file) : false });
+async function voiceLineupPick() {
+  const hw = await engine.hardwareInfo().catch(() => null);
+  const local = models.listLocalModels(modelEnv()).filter((m) => m.kind === 'chat');
+  return models.pickTalkingModel(local, { lite: true, language: store.getSettings().voiceLanguage, fit: (b) => engine.modelFit(b, hw) });
+}
 // Scorpion picks the model for this computer's speed, until one is chosen by hand.
 async function autoPickModel() {
   if (store.getSettings().modelAuto === false) return false;
-  const { pick } = await speedTable();
+  // Scorpion Voice picks from its own lineup, by this computer's speed and the voice language (models.js VOICE_LINEUP).
+  const pick = LITE ? await voiceLineupPick() : (await speedTable()).pick;
   if (!pick || pick.path === store.getSettings().chatModel) return false;
   store.updateSettings({ chatModel: pick.path });
   return true;
@@ -2417,6 +2424,8 @@ function registerIpc() {
     if (patch.chatModel && patch.chatModel !== before.chatModel && !('modelAuto' in patch)) patch = { ...patch, modelAuto: false };
     if (patch.modelAuto === true && before.modelAuto === false) await autoPickModel().catch(() => {});
     const next = store.updateSettings(patch);
+    // Scorpion Voice: a new voice language may need another model (Haitian Creole needs Qwen3.5 4B).
+    if (LITE && patch.voiceLanguage && patch.voiceLanguage !== before.voiceLanguage && next.modelAuto !== false && !running.size && await autoPickModel().catch(() => false)) loadChat().catch(() => {});
     if (patch.modelAuto === true && next.chatModel && next.chatModel !== before.chatModel) loadChat().catch(() => {});
     if ((patch.glass !== undefined && patch.glass !== before.glass) || (patch.theme && patch.theme !== before.theme)) applyGlass();
     if (patch.chatModel && patch.chatModel !== before.chatModel) loadChat().catch(() => {});
