@@ -323,3 +323,12 @@ test('the welcome does not take its own voice for an answer', async () => {
   assert.equal(isEcho('yes please', 'Shall we start?'), false);
   assert.equal(spokenChoice('Shall we begin?'), null); // Voice's own question holds no answer word
 });
+
+test('the small orb keeps its shape at every size: drawn at one height and scaled down, with rings in proportion', () => {
+  const orb = read('../src/renderer/orb.js');
+  assert.match(orb, /const SHAPE_HEIGHT = \d+;/);
+  assert.match(orb, /small = need > MAX_RATIO;\s+if \(small\) setRatio\(need\);/);
+  assert.match(orb, /if \(small\) return; \/\/ few pixels already/, 'a busy graphics chip does not change the shape');
+  const css = read('../src/renderer/styles.css').split('\n').filter((l) => /^body\.lite-compact.*(listening|thinking|acting)"\] \.ix-stage::(before|after)/.test(l)).join('\n');
+  assert.doesNotMatch(css, /border: \dpx|100% - \dpx/, 'ring widths follow the orb');
+});

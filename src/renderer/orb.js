@@ -76,17 +76,24 @@ export function createOrb(container, { accent, quality = 'high', transparent = f
   const bloom = new UnrealBloomPass(new THREE.Vector2(container.clientWidth, container.clientHeight), transparent ? 0.6 : 1.6, 0.4, 0.2);
   composer.addPass(bloom);
   const chromatic = new ShaderPass({
-    uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uIntensity: { value: 0.003 }, uTint: { value: pal.tint }, uAlpha: { value: transparent ? 1 : 0 }, uAspect: { value: container.clientWidth / Math.max(1, container.clientHeight) } },
+    uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uIntensity: { value: 0.003 }, uSoft: { value: new THREE.Vector2(0, 0) }, uTint: { value: pal.tint }, uAlpha: { value: transparent ? 1 : 0 }, uAspect: { value: container.clientWidth / Math.max(1, container.clientHeight) } },
     vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: `
-      uniform sampler2D tDiffuse; uniform float uTime; uniform float uIntensity; uniform vec3 uTint; uniform float uAlpha; uniform float uAspect; varying vec2 vUv;
+      uniform sampler2D tDiffuse; uniform float uTime; uniform float uIntensity; uniform vec3 uTint; uniform float uAlpha; uniform float uAspect; uniform vec2 uSoft; varying vec2 vUv;
+      // uSoft: averages the pixels that end up in one screen pixel when the small orb is scaled down, so its wires stay whole lines.
+      vec4 tap(vec2 p) {
+        if (uSoft.x <= 0.0) return texture2D(tDiffuse, p);
+        vec4 sum = vec4(0.0);
+        for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) sum += texture2D(tDiffuse, p + vec2(float(i), float(j)) * uSoft);
+        return sum / 9.0;
+      }
       void main() {
         vec2 dir = vUv - vec2(0.5);
         float offset = uIntensity * length(dir);
         float flicker = 1.0 + 0.02 * sin(uTime * 30.0) * sin(uTime * 7.3);
-        vec4 cr = texture2D(tDiffuse, vUv + dir * offset);
-        vec4 cg = texture2D(tDiffuse, vUv);
-        vec4 cb = texture2D(tDiffuse, vUv - dir * offset * 0.5);
+        vec4 cr = tap(vUv + dir * offset);
+        vec4 cg = tap(vUv);
+        vec4 cb = tap(vUv - dir * offset * 0.5);
         gl_FragColor = vec4(cr.r, cg.g * 1.05, cb.b * 0.6, 1.0) * flicker;
         gl_FragColor.rgb = mix(gl_FragColor.rgb, gl_FragColor.rgb * uTint, 0.45);
         if (uAlpha > 0.5) { float m = max(gl_FragColor.r, max(gl_FragColor.g, gl_FragColor.b)); float k = smoothstep(0.045, 0.14, m); float rr = 0.5 * min(uAspect, 1.0); k *= 1.0 - smoothstep(rr * 0.72, rr * 0.98, length((vUv - 0.5) * vec2(uAspect, 1.0))); gl_FragColor.a = min(m * 1.5, 1.0) * k; gl_FragColor.rgb = min(gl_FragColor.rgb * 1.5, vec3(gl_FragColor.a)) * k; }
@@ -503,11 +510,17 @@ export function createOrb(container, { accent, quality = 'high', transparent = f
   let MAX_RATIO = FULL_RATIO; // lower while something else needs the chip (setMaxDetail)
   const MIN_RATIO = Math.min(FULL_RATIO, 0.75);
   const fit = { since: 0, frames: 0, good: 0, ceiling: Infinity, ceilingAt: 0, startedAt: 0 };
+  // Scorpion Voice's small orb: a wire is at least one drawn pixel thick, so in a tiny view the wires and their glow run together into a plain
+  // ball. Below this height the orb is drawn at this size all the same, and the finished picture is scaled down: the same shape at every size.
+  const SHAPE_HEIGHT = 560;
+  const shapeRatio = () => (transparent && container.clientHeight ? SHAPE_HEIGHT / container.clientHeight : 0);
+  let small = false;
   function setRatio(r) {
     renderer.setPixelRatio(r);
     composer.setPixelRatio(r);
   }
   function adapt(ms) {
+    if (small) return; // few pixels already, and fewer would change its shape
     if (!fit.startedAt) fit.startedAt = ms;
     if (ms - fit.startedAt < 3000) return;
     if (!fit.since) { fit.since = ms; fit.frames = 0; return; }
@@ -650,9 +663,16 @@ export function createOrb(container, { accent, quality = 'high', transparent = f
     if (!w || !h) return;
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
+    const need = shapeRatio();
+    const wasSmall = small;
+    small = need > MAX_RATIO;
+    if (small) setRatio(need);
+    else if (wasSmall) { setRatio(MAX_RATIO); Object.assign(fit, { since: 0, good: 0, ceiling: Infinity, startedAt: 0 }); }
     renderer.setSize(w, h);
     composer.setSize(w, h);
     chromatic.uniforms.uAspect.value = w / h;
+    const shown = window.devicePixelRatio || 1; // the screen's own pixels: a third of one, in shares of the view
+    chromatic.uniforms.uSoft.value.set(small && need > shown * 1.5 ? 1 / (3 * w * shown) : 0, small && need > shown * 1.5 ? 1 / (3 * h * shown) : 0);
   }
   const ro = new ResizeObserver(resize);
   ro.observe(container);
@@ -717,6 +737,7 @@ export function createOrb(container, { accent, quality = 'high', transparent = f
     // something else needs the graphics chip: the hand tracker.
     setMaxDetail(share = 1) {
       MAX_RATIO = Math.max(MIN_RATIO, FULL_RATIO * share);
+      if (small) return; // resize() picks it up when the orb is big again
       if (renderer.getPixelRatio() > MAX_RATIO) setRatio(MAX_RATIO);
       else if (share >= 1) Object.assign(fit, { good: 0, ceiling: Infinity }); // free to grow back
     },

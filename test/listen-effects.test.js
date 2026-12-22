@@ -60,6 +60,6 @@ test('the glow lets clicks through, takes no focus, and goes away by itself when
 test('the small orb shows thinking and working differently', () => {
   const css = read('../src/renderer/styles.css');
   assert.match(css, /\[data-state="thinking"\] \.ix-stage::before \{ background: conic-gradient/);
-  assert.match(css, /\[data-state="acting"\] \.ix-stage::before,.*border: 4px dashed/);
+  assert.match(css, /\[data-state="acting"\] \.ix-stage::before,.*border: min\(4px, 1\.82vw\) dashed/);
   assert.match(css, /orb-autostop\.lite-compact \.ix-stage::after \{ content: .*tap to wake/);
 });
