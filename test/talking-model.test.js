@@ -51,10 +51,11 @@ test('voice and Interact use it on Automatic, answer without thinking first, and
   assert.match(app, /api\.downloadModel\(talkId\)/);
 });
 
-test('Scorpion Voice talks with Qwen3.5 4B first, LFM3 second; Scorpion keeps LFM3 first', () => {
+test('Scorpion Voice talks with LFM3 1.7B first, on a fast computer too', () => {
   const lfm = m('LFM3-1.7B-Q4_K_M', 1.1);
   const q4 = m('Qwen3.5-4B-Q4_K_M', 2.6);
-  assert.equal(pickTalkingModel([lfm, q4], { lite: true }).name, 'Qwen3.5-4B-Q4_K_M');
+  assert.equal(pickTalkingModel([q4, lfm], { lite: true, language: 'en' }).name, 'LFM3-1.7B-Q4_K_M');
+  assert.equal(pickTalkingModel([q4], { lite: true, language: 'en' }).name, 'Qwen3.5-4B-Q4_K_M', 'a copy that only has the 4B keeps it');
   assert.equal(pickTalkingModel([lfm, q4], { lite: false }).name, 'LFM3-1.7B-Q4_K_M');
   // a computer too slow for the 4B falls back to LFM3
   assert.equal(pickTalkingModel([lfm, q4], { lite: true, fit: (b) => (b > 2 * GB ? 'slow' : 'fast') }).name, 'LFM3-1.7B-Q4_K_M');
@@ -62,6 +63,7 @@ test('Scorpion Voice talks with Qwen3.5 4B first, LFM3 second; Scorpion keeps LF
 });
 
 import { VOICE_LINEUP, voiceHandles } from '../src/main/models.js';
+import { voiceTalkModelId } from '../src/shared/voice-model.js';
 
 test("Scorpion Voice's own lineup: every model is in the catalog, and Gemma (it speaks its reasoning aloud) is not in it", () => {
   for (const v of VOICE_LINEUP) { assert.ok(CATALOG.find((c) => c.id === v.id), v.id); assert.ok(v.label && v.blurb, v.id); }
@@ -74,7 +76,10 @@ test('Scorpion Voice and languages: LFM3 does not know Haitian Creole, so Qwen3.
   const lfm = m('LFM3-1.7B-Q4_K_M', 1.1);
   const q4 = m('Qwen3.5-4B-Q4_K_M', 2.6);
   assert.equal(voiceHandles(lfm, 'ht'), false);
-  for (const l of ['en', 'fr', 'es', 'de', 'ar', 'zh', 'ja']) assert.equal(voiceHandles(lfm, l), true, l);
+  for (const l of ['en', 'fr', 'es', 'de', 'zh']) assert.equal(voiceHandles(lfm, l), true, l);
+  for (const l of ['ar', 'ja']) { assert.equal(voiceHandles(lfm, l), false, l); assert.equal(pickTalkingModel([lfm, q4], { lite: true, language: l }).name, 'Qwen3.5-4B-Q4_K_M', l); }
+  const gpu = { gpu: 'metal' }, cpu = { gpu: false };
+  assert.deepEqual([['en', gpu], ['en', cpu], [undefined, gpu], ['ja', gpu], ['ja', cpu], ['ht', cpu]].map(([l, hw]) => voiceTalkModelId(hw, l)), ['lfm3-1.7b', 'lfm3-1.7b', 'lfm3-1.7b', 'qwen3.5-4b', 'lfm3-1.7b', 'qwen3.5-4b'], 'what a new copy downloads');
   assert.equal(voiceHandles(q4, 'ht'), true);
   const slower = (b) => (b > 2 * GB ? 'ok' : 'fast'); // the 4B is only "ok" here, LFM3 is "fast"
   assert.equal(pickTalkingModel([lfm, q4], { lite: true, language: 'en', fit: slower }).name, 'LFM3-1.7B-Q4_K_M');

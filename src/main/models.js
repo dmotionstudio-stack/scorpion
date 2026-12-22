@@ -7,6 +7,7 @@ import path from 'node:path';
 import { createModelDownloader } from 'node-llama-cpp';
 import { paths } from './store.js';
 import { LITE } from './flavor.js';
+import { LFM3_LANGUAGES } from '../shared/voice-model.js';
 import { downloadFile } from './fetcher.js';
 
 // `skill` is what scripts/model-check.mjs measured with Scorpion's real agent:
@@ -163,22 +164,19 @@ export function speedInfo(model) {
 export const TALK_MAX_BYTES = 3 * 1024 ** 3;
 export const TALK_RECOMMENDED = 'lfm3-1.7b';
 const TALK_ORDER = ['lfm3-1.7b', 'qwen3.5-4b', 'qwen3-1.7b'];
-// Scorpion Voice: Qwen3.5 4B first. In the Voice test (nine spoken commands, the orb's own prompt and tools) it did all nine; LFM3 1.7B did eight and
-// Qwen3 1.7B stayed silent on eight. It is 2.7 GB against 1.1 GB, and about as quick to answer; LFM3 stays the second choice, and the one a computer
-// that is too slow for the 4B falls back to.
-export const VOICE_TALK_RECOMMENDED = 'qwen3.5-4b';
-const VOICE_TALK_ORDER = ['qwen3.5-4b', 'lfm3-1.7b', 'qwen3-1.7b'];
+// Scorpion Voice: LFM3 1.7B first too, for the languages it answers well in; Qwen3.5 4B for the others (shared/voice-model.js says why).
+export const VOICE_TALK_RECOMMENDED = 'lfm3-1.7b';
+const VOICE_TALK_ORDER = ['lfm3-1.7b', 'qwen3.5-4b', 'qwen3-1.7b'];
 
 // Scorpion Voice's own lineup: the models it offers and picks from, with what each was measured to do. The test: nine spoken commands with Voice's
 // own prompt and tools (thinking off, as the orb runs), then the same two commands in seven languages with the voice language set; the numbers are from
 // a laptop with a 4 GB RTX 3050 Ti. Scorpion keeps its own, bigger catalog. Gemma 4 E4B is not here: it speaks its reasoning aloud ("The user wants to
-// open Notepad…") and takes about 12 seconds a command. `languages`: the voice languages the model handles (null: all of them).
-const LFM3_LANGUAGES = new Set(['en', 'fr', 'es', 'de', 'it', 'pt', 'ar', 'zh', 'ja', 'ko', 'hi', 'ru', 'vi', 'th', 'id', 'pl']);
+// open Notepad…") and takes about 12 seconds a command. `languages`: the voice languages the model answers well in (null: all of them).
 export const VOICE_LINEUP = [
-  { id: 'lfm3-1.7b', label: 'Fastest', languages: LFM3_LANGUAGES,
-    blurb: 'For slower computers and the quickest answers: about 1 to 2 seconds a command, and all nine English test commands right. In 16 languages it runs the right tool, but in Arabic and Japanese it may answer in English, it sometimes names the wrong app in its reply, and it does not know Haitian Creole.' },
-  { id: 'qwen3.5-4b', label: 'Balanced (recommended)', languages: null,
-    blurb: 'The most accurate: all nine English test commands right in about 2 seconds, and clean replies in every language tried, Haitian Creole included (one Creole command did not run). About 3 seconds a command in other languages. It needs a graphics engine (Metal, Vulkan or CUDA); on a processor alone it is slow.' },
+  { id: 'lfm3-1.7b', label: 'Fastest (recommended)', languages: LFM3_LANGUAGES,
+    blurb: 'The quickest: all twelve English test tasks right, about 1 second each, and small enough (1.1 GB) to stay fast while other apps use the graphics card. Scorpion Voice picks it by itself for the languages it answers well in. In Arabic and Japanese it may answer in English, it does not know Haitian Creole, and it sometimes does a step more than you asked.' },
+  { id: 'qwen3.5-4b', label: 'Most languages', languages: null,
+    blurb: 'As accurate in English, and clean replies in every language tried, Haitian Creole included (one Creole command did not run). About 2 to 3 seconds a command when it has the graphics card to itself; when it does not fit beside other apps, or on a processor alone, about 9 seconds. Scorpion Voice picks it for Haitian Creole, Arabic, Japanese and the languages LFM3 does not know.' },
 ];
 const voiceIdOf = (m) => VOICE_LINEUP.find((v) => { const c = CATALOG.find((x) => x.id === v.id); return c && m.name.toLowerCase() === stemOf(c); })?.id || null;
 // Does this installed model handle the voice language? (Models outside the lineup are not judged.)
@@ -190,7 +188,7 @@ export function pickTalkingModel(local, { exclude = null, fit = () => 'fast', li
   const order = lite ? VOICE_TALK_ORDER : TALK_ORDER;
   const rank = (m) => { const i = order.findIndex((id) => { const c = CATALOG.find((x) => x.id === id); return c && m.name.toLowerCase() === stemOf(c); }); return i === -1 ? order.length : i; };
   let ok = local.filter((m) => m.kind === 'chat' && m.path !== exclude && m.bytes && m.bytes <= TALK_MAX_BYTES && ['fast', 'ok'].includes(fit(m.bytes)));
-  // Scorpion Voice: a model that cannot speak the voice language (LFM3 and Haitian Creole) is only the last resort.
+  // Scorpion Voice: a model that does not answer well in the voice language (LFM3 and Haitian Creole) is only the last resort.
   if (lite && language) { const can = ok.filter((m) => voiceHandles(m, language)); if (can.length) ok = can; }
   ok.sort((a, b) => (fit(a.bytes) === 'fast' ? 0 : 1) - (fit(b.bytes) === 'fast' ? 0 : 1) || rank(a) - rank(b) || a.bytes - b.bytes);
   return ok[0] || null;

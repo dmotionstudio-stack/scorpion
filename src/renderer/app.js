@@ -28,6 +28,7 @@ import { initBuildDock } from './build-dock.js';
 import { initModelScan } from './model-scan-ui.js';
 import { commandOf, parseAgentCommand, suggestAgents } from './agent-commands.js';
 import { groupsFor, sectionsFor, groupOf } from './settings-nav.js';
+import { voiceTalkModelId } from '/shared/voice-model.js';
 import { autoStopDue, autoStopMinutes, isUse } from '/shared/auto-stop.js';
 
 // Every settings change that goes through here says "Saved" in the Settings header.
@@ -91,11 +92,6 @@ function toast(text, ms = 4000) {
   toast.timer = setTimeout(() => t.classList.add('hidden'), ms);
 }
 
-// The model Scorpion Voice talks with: Qwen3.5 4B (2.7 GB) where a graphics engine (Metal, Vulkan, CUDA) runs it; on a computer with only its
-// processor (an Intel Mac, an old PC) it writes about 7 tokens a second, so those start with LFM3 1.7B (1.1 GB).
-// (Haitian Creole is only handled by Qwen3.5 4B: LFM3 does not know it.)
-const voiceTalkModelId = (hw, language) => (['metal', 'vulkan', 'cuda'].includes(hw?.gpu) || language === 'ht' ? 'qwen3.5-4b' : 'lfm3-1.7b');
-
 // Scorpion Voice: the small orb (compact) or the opened-up window for Settings.
 function liteMode(expanded) {
   document.body.classList.toggle('lite-compact', !expanded);
@@ -114,7 +110,7 @@ async function refresh() {
   renderOrbLook();
   // Scorpion Voice installs its own voice the first time it opens: there is no Install button to find.
   if (S.lite === true && S.voice && !S.voice.installed && !V.download && !V.autoInstall) { V.autoInstall = true; installVoice(); }
-  // ...and the small model it thinks with (Qwen3.5 4B, 2.7 GB), when the computer has none.
+  // ...and the small model it thinks with (shared/voice-model.js), when the computer has none.
   if (S.lite === true && S.voice && Array.isArray(S.models) && !S.models.some((m) => m.kind === 'chat') && !V.autoModel) {
     V.autoModel = true; V.modelDl = true; renderInteract();
     api.downloadModel(voiceTalkModelId(S.hardware, S.settings.voiceLanguage)).catch((err) => toast(`The model download failed: ${errText(err)}`, 8000)).finally(async () => { V.modelDl = false; try { await refresh(); } catch { /* next start */ } renderInteract(); api.warmOrb?.().catch(() => {}); /* the first question is answered at once, not after reading its prompt */ });

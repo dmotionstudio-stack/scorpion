@@ -278,9 +278,9 @@ test('Scorpion Voice stays hidden until it is the orb, so the whole Scorpion scr
   assert.match(read('../src/renderer/app.js'), /api\.liteReady\?\.\(\)/);
 });
 
-test('Scorpion Voice starts with the 4B model where a graphics engine runs it, and with LFM3 on a processor-only computer', () => {
+test('Scorpion Voice starts with the model for its language (shared/voice-model.js)', () => {
   const app = read('../src/renderer/app.js');
-  assert.match(app, /const voiceTalkModelId = \(hw, language\) => \(\['metal', 'vulkan', 'cuda'\]\.includes\(hw\?\.gpu\) \|\| language === 'ht' \? 'qwen3\.5-4b' : 'lfm3-1\.7b'\)/);
+  assert.match(app, /import \{ voiceTalkModelId \} from '\/shared\/voice-model\.js'/);
   assert.match(app, /The model runs on \$\{on\}/);
 });
 
@@ -289,7 +289,6 @@ test("Scorpion Voice has its own model lineup: its Models page, its automatic pi
   assert.match(main, /const pick = LITE \? await voiceLineupPick\(\) : \(await speedTable\(\)\)\.pick;/);
   assert.match(main, /catalog: models\.CATALOG\.filter\(\(c\) => \(LITE \? models\.VOICE_LINEUP\.some/);
   assert.match(main, /LITE && patch\.voiceLanguage && patch\.voiceLanguage !== before\.voiceLanguage/);
-  assert.match(read('../src/renderer/app.js'), /language === 'ht' \? 'qwen3\.5-4b' : 'lfm3-1\.7b'/);
 });
 
 test('holding the orb for 3 seconds stops it listening (the conversation, the wake word, the clap); a tap still talks', () => {
