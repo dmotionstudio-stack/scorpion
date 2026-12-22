@@ -1686,7 +1686,7 @@ const orbSounds = createOrbSounds();
 // Two claps or a finger snap wake the orb (clap-detector.js). The microphone is open, with its filters off, only while the orb is.
 const soundWake = new SoundWake((how) => orbSys?.wakeBySound(how));
 async function syncSoundWake() {
-  const want = IX.open && S.settings.wakeSounds !== false && Boolean(S.voice?.installed);
+  const want = IX.open && !orbSys?.muted && S.settings.wakeSounds !== false && Boolean(S.voice?.installed);
   if (!want) { soundWake.stop(); return; }
   if (soundWake.active) return;
   try { if (await api.micAccess()) await soundWake.start(); } catch { /* no microphone: no waking by sound */ }
@@ -2858,11 +2858,14 @@ function wire() {
   $('#interact').addEventListener('wheel', (e) => { if (!document.body.classList.contains('lite-compact')) return; e.preventDefault(); e.stopPropagation(); api.liteResize(e.deltaY < 0 ? 1.08 : 0.92); }, { capture: true, passive: false });
   // ...and the orb itself is a handle: drag it anywhere on the desktop.
   { let drag = null; const st = $('#ix-stage');
-    st.addEventListener('pointerdown', (e) => { if (document.body.classList.contains('lite-compact') && e.button === 0) { drag = { x: e.screenX, y: e.screenY, moved: 0 }; st.setPointerCapture(e.pointerId); } });
-    st.addEventListener('pointermove', (e) => { if (!drag) return; const dx = e.screenX - drag.x, dy = e.screenY - drag.y; if (dx || dy) { drag.moved += Math.abs(dx) + Math.abs(dy); drag.x = e.screenX; drag.y = e.screenY; if (drag.moved > 4) api.liteMove({ dx, dy }); } });
+    // Hold the orb for 3 seconds (without moving it) and it stops listening, the conversation, the wake word and the clap; hold again to turn it back on.
+    const holdStart = (d) => { d.holdUi = setTimeout(() => st.classList.add('holding'), 500); d.hold = setTimeout(() => { st.classList.remove('holding'); d.held = true; orbSys?.toggleMute(); syncSoundWake(); }, 3000); };
+    const holdStop = (d) => { clearTimeout(d.hold); clearTimeout(d.holdUi); st.classList.remove('holding'); };
+    st.addEventListener('pointerdown', (e) => { if (document.body.classList.contains('lite-compact') && e.button === 0) { drag = { x: e.screenX, y: e.screenY, moved: 0 }; st.setPointerCapture(e.pointerId); holdStart(drag); } });
+    st.addEventListener('pointermove', (e) => { if (!drag) return; const dx = e.screenX - drag.x, dy = e.screenY - drag.y; if (dx || dy) { drag.moved += Math.abs(dx) + Math.abs(dy); drag.x = e.screenX; drag.y = e.screenY; if (drag.moved > 4) { holdStop(drag); api.liteMove({ dx, dy }); } } });
     // A click on the orb (not a drag) is how you talk to it by hand: it listens, or stops.
-    st.addEventListener('pointerup', () => { if (drag && drag.moved <= 4 && S.voice?.installed) $('#ix-talk').click(); });
-    const end = () => { drag = null; }; st.addEventListener('pointerup', end); st.addEventListener('pointercancel', end); }
+    st.addEventListener('pointerup', () => { if (drag) holdStop(drag); if (drag && drag.moved <= 4 && !drag.held && S.voice?.installed) $('#ix-talk').click(); });
+    const end = () => { if (drag) holdStop(drag); drag = null; }; st.addEventListener('pointerup', end); st.addEventListener('pointercancel', end); }
   $('#orb-colors').onclick = async (e) => { const b = e.target.closest('button[data-color]'); if (!b) return; S.settings = await api.updateSettings({ orbColor: b.dataset.color }); applyOrbColor(); renderOrbLook(); };
   $('#orb-color-custom').oninput = async (e) => { S.settings = await api.updateSettings({ orbColor: e.target.value }); applyOrbColor(); renderOrbLook(); };
   $('#orb-size').onchange = async (e) => { S.settings = await api.updateSettings({ orbSize: Number(e.target.value) }); renderOrbLook(); };

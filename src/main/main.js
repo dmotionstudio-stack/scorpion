@@ -639,7 +639,7 @@ async function state() {
     speed: await speedTable().then((t) => ({ pick: t.pick?.path ?? null, rows: t.rows.map((r) => ({ path: r.path, tps: r.tps, level: r.level?.id ?? null, label: r.level?.label ?? '' })) })).catch(() => ({ pick: null, rows: [] })),
     models: models.listLocalModels(modelEnv()).map((m) => ({ ...m, fit: fit(m.kind, m.bytes), skill: models.CATALOG.find((c) => models.findInstalled(c, [m]))?.skill })),
     // Scorpion Voice shows its own lineup (models.js VOICE_LINEUP), not Scorpion's whole catalog.
-    catalog: models.CATALOG.filter((c) => !LITE || models.VOICE_LINEUP.some((v) => v.id === c.id)).map((c) => ({ ...c, fit: fit(c.kind, parseSize(c.size)), ...(LITE ? { note: models.VOICE_LINEUP.find((v) => v.id === c.id).blurb, voiceLabel: models.VOICE_LINEUP.find((v) => v.id === c.id).label } : {}) })),
+    catalog: models.CATALOG.filter((c) => (LITE ? models.VOICE_LINEUP.some((v) => v.id === c.id) : !c.voiceOnly)).map((c) => ({ ...c, fit: fit(c.kind, parseSize(c.size)), ...(LITE ? { note: models.VOICE_LINEUP.find((v) => v.id === c.id).blurb, voiceLabel: models.VOICE_LINEUP.find((v) => v.id === c.id).label } : {}) })),
     threads: store.listThreads().filter((t) => !t.orb), // the orb's own conversation is not one of the chats
     documents: rag.listDocuments(),
     memories: memory.listMemories(),

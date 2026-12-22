@@ -800,7 +800,7 @@ export function initOrbSystem(ctx) {
   // While it's on, Scorpion listens for speech; each thing said is
   // transcribed on this computer and only acted on if it starts with
   // "Scorpion". Nothing is recorded or kept.
-  const wakeOn = () => Boolean(IX.open && (S.settings.wakeWord || voiceOnly()) && S.voice?.installed);
+  const wakeOn = () => Boolean(IX.open && !O.muted && (S.settings.wakeWord || voiceOnly()) && S.voice?.installed);
   function scheduleWake(ms = 400) {
     clearTimeout(O.wakeTimer);
     if (wakeOn()) O.wakeTimer = setTimeout(wakeTick, ms);
@@ -856,6 +856,18 @@ export function initOrbSystem(ctx) {
     V.wakeTurn = true; // the reply is spoken
     sendMessage(text, { spoken: true, orb: true });
     scheduleWake(800);
+  }
+  // Hold the orb for 3 seconds (app.js): it stops listening altogether (the conversation, the wake word and the clap) until held again.
+  // A tap still talks to it by hand. Not kept across a restart: it always starts listening.
+  function toggleMute() {
+    O.muted = !O.muted;
+    document.body.classList.toggle('orb-muted', O.muted);
+    if (O.muted) {
+      clearTimeout(O.wakeTimer);
+      if (V.talk) $('#ix-talk').click();
+      stopWakeListening();
+    } else scheduleWake(300);
+    return O.muted;
   }
   async function toggleWake(want) {
     const on = typeof want === 'boolean' ? want : !S.settings.wakeWord;
@@ -943,7 +955,7 @@ export function initOrbSystem(ctx) {
 
   return {
     onOpen, onClose, state, handleSpoken, instant, handleGesture, onApproval, clearApproval, returnToOrb, greeted, scheduleWake, stopWake: stopWakeListening, leave: leaveOrb,
-    toggleGuide, goHome, handleGlobals, togglePause, toggleWake, wakeBySound,
+    toggleGuide, goHome, handleGlobals, togglePause, toggleWake, wakeBySound, toggleMute, get muted() { return Boolean(O.muted); },
     // For the taskbar on the orb's screen: a place (Apps, Files) over the orb, a window into a tile of the orb, the stage.
     openFolder: (dir) => leaveOrb(() => (desktopUi ? desktopUi.showFiles(dir) : api.shellLinkOpen(dir))),
     place: (id) => { const p = PLACES.find((x) => x.id === id); if (p) activate(p); else leaveOrb(() => setView('home')); },

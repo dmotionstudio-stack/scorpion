@@ -65,7 +65,7 @@ import { VOICE_LINEUP, voiceHandles } from '../src/main/models.js';
 
 test("Scorpion Voice's own lineup: every model is in the catalog, and Gemma (it speaks its reasoning aloud) is not in it", () => {
   for (const v of VOICE_LINEUP) { assert.ok(CATALOG.find((c) => c.id === v.id), v.id); assert.ok(v.label && v.blurb, v.id); }
-  assert.deepEqual(VOICE_LINEUP.map((v) => v.id), ['lfm3-1.7b', 'qwen3.5-4b']);
+  assert.deepEqual(VOICE_LINEUP.map((v) => v.id), ['lfm3-1.7b', 'qwen3.5-4b', 'kakugo-3b-hat']);
   const gemma = m('gemma4-e4b', 5.1);
   assert.equal(pickTalkingModel([gemma], { lite: true }), null, 'over the 3 GB limit for a talking model');
 });
@@ -81,4 +81,14 @@ test('Scorpion Voice and languages: LFM3 does not know Haitian Creole, so Qwen3.
   assert.equal(pickTalkingModel([lfm, q4], { lite: true, language: 'ht', fit: slower }).name, 'Qwen3.5-4B-Q4_K_M');
   assert.equal(pickTalkingModel([lfm], { lite: true, language: 'ht' }).name, 'LFM3-1.7B-Q4_K_M', 'the only model there is: still better than none');
   assert.equal(pickTalkingModel([lfm, q4], { lite: false, language: 'ht', fit: slower }).name, 'LFM3-1.7B-Q4_K_M', "Scorpion's own order is unchanged");
+});
+
+test('Kakugo (Haitian Creole, chosen by hand) is Voice-only and is never picked while Qwen3.5 4B is there', () => {
+  const kak = m('kakugo-3B-hat-Q4_K_M', 2.1);
+  const q4 = m('Qwen3.5-4B-Q4_K_M', 2.6);
+  assert.equal(CATALOG.find((c) => c.id === 'kakugo-3b-hat').voiceOnly, true);
+  assert.equal(voiceHandles(kak, 'ht'), true);
+  assert.equal(voiceHandles(kak, 'en'), false);
+  assert.equal(pickTalkingModel([kak, q4], { lite: true, language: 'ht' }).name, 'Qwen3.5-4B-Q4_K_M');
+  assert.equal(pickTalkingModel([kak, q4], { lite: true, language: 'en' }).name, 'Qwen3.5-4B-Q4_K_M');
 });

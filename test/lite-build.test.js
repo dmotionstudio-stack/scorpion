@@ -150,7 +150,7 @@ test('the small orb floats: transparent, moved by the orb, resized by the wheel,
 test('Scorpion Voice installs its own voice, has no buttons on the orb, and no glass or shadow behind it', () => {
   const app = read('../src/renderer/app.js');
   assert.match(app, /S\.lite === true && S\.voice && !S\.voice\.installed && !V\.download && !V\.autoInstall/);
-  assert.match(app, /drag\.moved <= 4 && S\.voice\?\.installed\) \$\('#ix-talk'\)\.click\(\)/);
+  assert.match(app, /drag\.moved <= 4 && !drag\.held && S\.voice\?\.installed\) \$\('#ix-talk'\)\.click\(\)/);
   assert.match(read('../src/renderer/styles.css'), /body\.lite-compact \.ix-bottom \.ix-row \{ display: none !important; \}/);
   const main = read('../src/main/main.js');
   assert.match(main, /hasShadow: false/);
@@ -283,7 +283,19 @@ test('Scorpion Voice starts with the 4B model where a graphics engine runs it, a
 test("Scorpion Voice has its own model lineup: its Models page, its automatic pick and the language", () => {
   const main = read('../src/main/main.js');
   assert.match(main, /const pick = LITE \? await voiceLineupPick\(\) : \(await speedTable\(\)\)\.pick;/);
-  assert.match(main, /catalog: models\.CATALOG\.filter\(\(c\) => !LITE \|\| models\.VOICE_LINEUP\.some/);
+  assert.match(main, /catalog: models\.CATALOG\.filter\(\(c\) => \(LITE \? models\.VOICE_LINEUP\.some/);
   assert.match(main, /LITE && patch\.voiceLanguage && patch\.voiceLanguage !== before\.voiceLanguage/);
   assert.match(read('../src/renderer/app.js'), /language === 'ht' \? 'qwen3\.5-4b' : 'lfm3-1\.7b'/);
+});
+
+test('holding the orb for 3 seconds stops it listening (the conversation, the wake word, the clap); a tap still talks', () => {
+  const app = read('../src/renderer/app.js');
+  assert.match(app, /d\.hold = setTimeout\(\(\) => \{[^}]*orbSys\?\.toggleMute\(\); syncSoundWake\(\); \}, 3000\)/);
+  assert.match(app, /drag\.moved <= 4 && !drag\.held && S\.voice\?\.installed\) \$\('#ix-talk'\)\.click\(\)/, 'the release after a hold is not also a tap');
+  assert.match(app, /if \(drag\.moved > 4\) \{ holdStop\(drag\);/, 'dragging the orb is not a hold');
+  assert.match(app, /const want = IX\.open && !orbSys\?\.muted && S\.settings\.wakeSounds/);
+  const orb = read('../src/renderer/orb-system.js');
+  assert.match(orb, /const wakeOn = \(\) => Boolean\(IX\.open && !O\.muted &&/);
+  assert.match(orb, /function toggleMute\(\) \{[\s\S]*?stopWakeListening\(\);/);
+  assert.match(read('../src/renderer/styles.css'), /body\.orb-muted \.ix-stage canvas \{ filter: grayscale\(1\)/);
 });

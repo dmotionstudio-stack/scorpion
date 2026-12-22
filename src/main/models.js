@@ -41,6 +41,19 @@ export const CATALOG = [
     thinks: true,
     note: 'Only for computers where the 4B models are too slow: about twice as fast, fine for conversation, but it did poorly in the agent tests, so it is unreliable with tools and long jobs. Scorpion picks it by itself only when nothing better runs comfortably. Apache-2.0.',
   },
+  // Scorpion Voice only (voiceOnly): a Haitian Creole chat model, chosen by hand. It has not been through the agent check and failed Voice's tool
+  // test (it talks Creole but does not run commands), so nothing ever picks it by itself.
+  {
+    id: 'kakugo-3b-hat',
+    kind: 'chat',
+    name: 'Kakugo 3B Haitian Creole',
+    uri: 'hf:Deemug/kakugo-3B-hat-GGUF/kakugo-3B-hat-Q4_K_M.gguf',
+    size: '2.1 GB',
+    skill: 'chat',
+    tier: 1,
+    voiceOnly: true,
+    note: 'Granite 4.0 Micro tuned for Haitian Creole conversation (Peter Devine, Apache-2.0); the GGUF is a community conversion.',
+  },
   {
     id: 'lfm3-1.7b',
     kind: 'chat',
@@ -179,6 +192,8 @@ export const VOICE_LINEUP = [
     blurb: 'For slower computers and the quickest answers: about 1 to 2 seconds a command, and all nine English test commands right. In 16 languages it runs the right tool, but in Arabic and Japanese it may answer in English, it sometimes names the wrong app in its reply, and it does not know Haitian Creole.' },
   { id: 'qwen3.5-4b', label: 'Balanced (recommended)', languages: null,
     blurb: 'The most accurate: all nine English test commands right in about 2 seconds, and clean replies in every language tried, Haitian Creole included (one Creole command did not run). About 3 seconds a command in other languages. It needs a graphics engine (Metal, Vulkan or CUDA); on a processor alone it is slow.' },
+  { id: 'kakugo-3b-hat', label: 'Haitian Creole (experimental)', languages: new Set(['ht']), manual: true,
+    blurb: 'Chat in Haitian Creole only, chosen by hand. In Voice\'s test it answered in Creole but did not run commands (it opened no app and made up the time), and it got 4 of 9 English commands. Use it to talk, not to control the computer; Balanced is the better Haitian Creole choice for commands.' },
 ];
 const voiceIdOf = (m) => VOICE_LINEUP.find((v) => { const c = CATALOG.find((x) => x.id === v.id); return c && m.name.toLowerCase() === stemOf(c); })?.id || null;
 // Does this installed model handle the voice language? (Models outside the lineup are not judged.)
