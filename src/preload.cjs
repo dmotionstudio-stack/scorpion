@@ -53,6 +53,7 @@ contextBridge.exposeInMainWorld('scorpion', {
   liteResize: invoke('lite:resize'),
   liteMove: invoke('lite:move'),
   liteHide: invoke('lite:hide'),
+  liteGlow: invoke('lite:glow'),
   shellPower: invoke('shell:power'),
   shellMenu: invoke('shell:menu'),
   petReport: invoke('pet:report'), // the orb floating over open apps (orb-pet.js): what the orb is doing, from Scorpion's own window

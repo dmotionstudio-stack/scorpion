@@ -65,6 +65,7 @@ import { TelegramBot, pairingCode } from './telegram.js';
 import { createRemoteControl, APPROVE_MS } from './remote-control.js';
 import { windowsInput, macInput } from './remote-input.js';
 import { createControlOverlay } from './control-overlay.js';
+import { createListenGlow } from './listen-glow.js';
 import { describeSettings, settingPatch, hideSecrets, findModel, describeModels } from './self-settings.js';
 import * as macControl from './mac-control.js';
 import { TOOLS, fileSystemRoots } from './tools.js';
@@ -1030,6 +1031,10 @@ ipcMain.on('rc:banner-stop', (e) => { if (rcBanner && !rcBanner.isDestroyed() &&
 // The screen shows when the PC is being controlled (control-overlay.js): Scorpion's PC tools, remote control and the hands' clicks.
 let controlOverlayAt = null;
 const controlOverlay = () => (controlOverlayAt ??= createControlOverlay({ BrowserWindow, screen, enabled: () => store.getSettings().showControl !== false }));
+
+// Scorpion Voice: the edges of the screen glow while it listens (listen-glow.js), on the screen the orb is on.
+let listenGlowAt = null;
+const listenGlow = () => (listenGlowAt ??= createListenGlow({ BrowserWindow, screen, near: () => (win && !win.isDestroyed() ? win.getBounds() : null) }));
 
 function getRc() {
   if (rc) return rc;
@@ -2703,6 +2708,7 @@ function registerIpc() {
     win.setPosition(nb.x, nb.y);
     return true;
   });
+  h('lite:glow', (e) => { if (!LITE) return false; if (e?.on === true && store.getSettings().listenGlow !== false) listenGlow().update(e); else listenGlowAt?.off(); return true; });
   h('lite:hide', () => { if (!LITE || !win || win.isDestroyed()) return false; win.hide(); ensureTray(); return true; });
   h('shell:voicecontrol', async ({ control, amount, window: target, action } = {}) => {
     if (control === 'set_volume' || control === 'brightness') { const r = await winctl.systemControl(control, Number(amount)); if (control === 'set_volume') showOsd('volume'); return r; }

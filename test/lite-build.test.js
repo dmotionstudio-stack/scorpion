@@ -156,7 +156,11 @@ test('Scorpion Voice installs its own voice, has no buttons on the orb, and no g
   assert.match(main, /hasShadow: false/);
   assert.match(main, /if \(LITE\) \{ win\.setBackgroundMaterial\?\.\('none'\); win\.setBackgroundColor\('#00000000'\); return; \}/);
   assert.match(main, /if \(LITE \|\| pref === 'off'\) return 'off'/);
-  assert.match(read('../src/main/flavor.js'), /welcomeDone: true/);
+  assert.match(read('../src/main/flavor.js'), /welcomeDone: false/); // its own first start (welcome.js LITE_STEPS) is shown once
+  const welcome = read('../src/renderer/welcome.js');
+  assert.match(welcome, /STEPS = S\.lite === true \? LITE_STEPS : FULL_STEPS;/);
+  assert.match(welcome, /Hi, I\\'m Scorpion Voice/);
+  assert.match(read('../src/renderer/app.js'), /liteWindow: async \(expanded\)/);
 });
 
 test('Scorpion Voice never snaps or tiles apps, and has no taskbar', () => {
@@ -296,7 +300,7 @@ test('holding the orb for 3 seconds stops it listening (the conversation, the wa
   assert.match(app, /const want = IX\.open && !orbSys\?\.muted && S\.settings\.wakeSounds/);
   const orb = read('../src/renderer/orb-system.js');
   assert.match(orb, /const wakeOn = \(\) => Boolean\(IX\.open && !O\.muted &&/);
-  assert.match(orb, /function toggleMute\(\) \{[\s\S]*?stopWakeListening\(\);/);
+  assert.match(orb, /function toggleMute\(\{ auto = false \} = \{\}\) \{[\s\S]*?stopWakeListening\(\);/);
   assert.match(read('../src/renderer/styles.css'), /body\.orb-muted \.ix-stage canvas \{ filter: grayscale\(1\)/);
 });
 
@@ -311,4 +315,12 @@ test('Scorpion Voice has its own logo, different from the full app\'s, in the in
   assert.ok(!voice.equals(full));
   const main = read('../src/main/main.js');
   assert.equal((main.match(/LITE \? 'icon-voice\.png' : 'icon\.png'/g) || []).length, 2); // window and tray
+});
+
+test('the welcome does not take its own voice for an answer', async () => {
+  const { isEcho, spokenChoice } = await import('../src/renderer/welcome.js');
+  assert.equal(isEcho('Shall we start?', "Let's set things up. Shall we start?"), true);
+  assert.equal(isEcho('start', 'Shall we start?'), false); // one word is the person answering
+  assert.equal(isEcho('yes please', 'Shall we start?'), false);
+  assert.equal(spokenChoice('Shall we begin?'), null); // Voice's own question holds no answer word
 });

@@ -2,7 +2,7 @@
 // at a time: easier to see, hear or type (accessibility), the internet (Wi-Fi, on Scorpion OS), the AI model, whether
 // Scorpion talks back, and calling it by name in the orb. Every step can be
 // answered by voice ("yes", "no", "next", "skip") or by clicking. Shown once
-// (settings.welcomeDone); Settings can show it again.
+// (settings.welcomeDone); Settings can show it again. Scorpion Voice (S.lite) has its own, shorter steps (LITE_STEPS).
 //   ctx: { api, $, S, speaker, listen, toast, errText, installVoice }
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -22,6 +22,14 @@ export function spokenChoice(text) {
   return null;
 }
 
+// The microphone can pick up Scorpion's own voice from the speakers: "Shall we start?" is not the person saying "start".
+// Two or more words in a row out of what was just said are an echo; a single word ("start", "yes") counts as an answer.
+export function isEcho(heard, said) {
+  const words = (s) => String(s || '').toLowerCase().replace(/[^\p{L}\p{N} ]+/gu, ' ').replace(/\s+/g, ' ').trim();
+  const h = words(heard);
+  return h.includes(' ') && ` ${words(said)} `.includes(` ${h} `);
+}
+
 export function initWelcome(ctx) {
   const { api, S, speaker } = ctx;
   let box = null;
@@ -30,11 +38,14 @@ export function initWelcome(ctx) {
   let early = null; // a click on this card while Scorpion was still talking
 
   const talks = () => Boolean(S.voice?.installed) && S.settings.voiceSpeak !== false;
+  let said = ''; // the last thing said aloud, so its echo is not taken for an answer
   // Say it (when the voice is there), then let the person answer.
   async function say(text) {
     if (!talks()) return;
+    said = text;
     speaker.say(text);
     for (let i = 0; i < 120 && speaker.busy && early === null; i++) await sleep(200);
+    if (early === null) await sleep(400); // the room goes quiet before Scorpion listens
   }
   // One spoken answer, when Scorpion can hear (no microphone: clicks only).
   let hasMic = null;
@@ -43,7 +54,7 @@ export function initWelcome(ctx) {
     hasMic ??= await navigator.mediaDevices?.enumerateDevices?.().then((d) => d.some((x) => x.kind === 'audioinput'), () => false) ?? false;
     if (!hasMic || !running) return;
     ctx.listen((text) => {
-      const c = spokenChoice(text);
+      const c = isEcho(text, said) ? null : spokenChoice(text);
       if (c && answer) answer(c);
       else if (running && answer) hear(); // didn't catch it: listen again
     }).catch?.(() => {});
@@ -69,7 +80,7 @@ export function initWelcome(ctx) {
 
   let current = null;
   const done = new Set();
-  const STEPS = [
+  const FULL_STEPS = [
     {
       id: 'hello',
       async run() {
@@ -207,10 +218,78 @@ export function initWelcome(ctx) {
     },
   ];
 
+  // Scorpion Voice's own first start: short, about the orb (the full Scorpion's steps talk about apps in the orb, Wi-Fi and accessibility).
+  const LITE_STEPS = [
+    {
+      id: 'hello',
+      async run() {
+        card({ title: 'Hi, I\'m Scorpion Voice.', body: 'A small voice assistant that lives on your desktop and runs entirely on this computer: it listens, thinks and talks right here. This takes about a minute.', choices: [['Let\'s start', 'yes'], ['Skip', 'skip']] });
+        await say('Hi, I\'m Scorpion Voice. I run entirely on this computer. This takes about a minute. Shall we begin?');
+        return (await choose({ next: 'yes' })) === 'skip' ? 'stop' : 'ok';
+      },
+    },
+    {
+      id: 'wake',
+      async run() {
+        card({
+          title: 'Just say “Scorpion”',
+          body: 'Say <b>“Scorpion”</b>, then ask or tell me something, while you use any app. Or tap the orb to talk by hand. To make me stop listening, <b>hold the orb for 3 seconds</b>; hold again to start.',
+          choices: [['Next', 'next']],
+        });
+        await say('Just say Scorpion, then ask or tell me something. Or tap the orb to talk by hand. To make me stop listening, hold the orb for three seconds.');
+        await choose({ yes: 'next' });
+        return 'ok';
+      },
+    },
+    {
+      id: 'skills',
+      async run() {
+        card({
+          title: 'What I can do',
+          body: '<ul class="wl-ul"><li>Open and close apps, switch windows, change the volume</li><li>Answer questions, and do sums and conversions at once</li><li>Use your screen: click buttons, type, press shortcuts (Windows)</li><li>Run commands on other computers you save in Settings → Voice</li><li>Ask you first before anything risky</li></ul>',
+          choices: [['Next', 'next']],
+        });
+        await say('I can open apps, change the volume, answer questions and sums, use your screen, and run commands on other computers you save. I always ask before anything risky.');
+        await choose({ yes: 'next' });
+        return 'ok';
+      },
+    },
+    {
+      id: 'model',
+      async run() {
+        const chats = (S.models || []).filter((m) => m.kind === 'chat');
+        const chat = chats.find((m) => m.path === S.settings.chatModel) || chats[0]; // the one in use
+        if (chat || S.settings.chatModel) {
+          const name = String(chat?.name || 'your model').replace(/-Q\d\w*$/i, '').replace(/-/g, ' '); // "Qwen3.5-4B-Q4_K_M" is "Qwen3.5 4B"
+          const loading = Boolean(S.modelStatus?.loading);
+          card({ title: loading ? 'My AI is getting ready' : 'My AI is ready', body: `I think with <b>${esc(name)}</b>, right here on this computer.${loading ? ' It is loading in the background (the first time takes a minute or two).' : ''}${S.settings.modelAuto === false ? '' : ' I picked it to suit this computer\'s speed.'} You can choose another in Settings → Models.`, choices: [['Next', 'next']] });
+          await say(loading ? `I think with ${name}, right here. It's getting ready in the background.` : `My brain is ready: ${name}.`);
+        } else {
+          card({ title: 'Getting my AI ready', body: 'I am downloading the model I think with, once: 1.1 to 2.7 GB, whichever suits this computer. After that I work without the internet. You can talk to me as soon as it is done.', choices: [['Next', 'next']] });
+          await say('I am downloading the model I think with. You can talk to me as soon as it is done.');
+        }
+        await choose({ yes: 'next' });
+        return 'ok';
+      },
+    },
+    {
+      id: 'done',
+      async run() {
+        card({ title: 'All set', body: 'Say <b>“Scorpion”</b> any time. For Settings, move the mouse over the orb and click <b>⚙</b>: the language I speak, my models, other computers, and this welcome again.', choices: [['Start talking', 'next']] });
+        await say('All set. Say Scorpion, any time, to talk to me.');
+        await choose({ yes: 'next' });
+        return 'ok';
+      },
+    },
+  ];
+  let STEPS = FULL_STEPS;
+
   async function start({ force = false } = {}) {
     if (running || (!force && S.settings.welcomeDone)) return;
+    STEPS = S.lite === true ? LITE_STEPS : FULL_STEPS; // chosen now: the state is loaded after this module
     running = true;
     done.clear();
+    await ctx.liteWindow?.(true); // Scorpion Voice: the small orb opens up for the welcome
     box = document.createElement('div');
     box.className = 'welcome';
     box.innerHTML = '<div class="wl-card" role="dialog" aria-live="polite"></div><div class="wl-steps"></div>';
@@ -236,6 +315,7 @@ export function initWelcome(ctx) {
       box.remove();
       box = null;
       S.settings = await api.updateSettings({ welcomeDone: true }).catch(() => S.settings);
+      await ctx.liteWindow?.(false); // ...and shrinks back to the orb
     }
   }
 

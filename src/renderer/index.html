@@ -505,6 +505,9 @@
             <label>Voice</label>
             <div class="row lite-only" id="orb-color-row"><span>Orb colour</span><span id="orb-colors" role="radiogroup" aria-label="Orb colour"></span><input type="color" id="orb-color-custom" aria-label="Pick any colour"></div>
             <div class="row lite-only" id="orb-size-row"><span>Orb size</span><input type="range" id="orb-size" min="90" max="420" step="10" aria-label="Orb size"><span id="orb-size-val"></span></div>
+            <div class="row lite-only" id="auto-stop-row"><span>Stop listening by itself</span><select id="auto-stop" aria-label="Stop listening by itself after"><option value="0">Never</option><option value="1">After 1 minute</option><option value="5">After 5 minutes</option><option value="10">After 10 minutes</option><option value="15">After 15 minutes</option><option value="30">After 30 minutes</option><option value="60">After 1 hour</option></select></div>
+            <p class="muted small lite-only">When nobody has talked to it for this long, the microphone closes and the orb turns grey. Tap the orb to wake it.</p>
+            <label class="toggle lite-only"><input type="checkbox" id="listen-glow"><span>Light up the edges of the screen while it listens to you</span></label>
             <div class="lite-only" id="remote-hosts-row">
               <label for="remote-hosts">Other computers (Voice can run a command on them when you ask)</label>
               <textarea id="remote-hosts" rows="3" spellcheck="false" placeholder="Office PC = dana@192.168.1.20&#10;NAS = admin@nas.local:2222"></textarea>

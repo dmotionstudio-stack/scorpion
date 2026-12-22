@@ -868,9 +868,12 @@ export function initOrbSystem(ctx) {
   }
   // Hold the orb for 3 seconds (app.js): it stops listening altogether (the conversation, the wake word and the clap) until held again.
   // A tap still talks to it by hand. Not kept across a restart: it always starts listening.
-  function toggleMute() {
+  // auto: it stopped by itself (Settings → Voice, shared/auto-stop.js); then a tap wakes it too.
+  function toggleMute({ auto = false } = {}) {
     O.muted = !O.muted;
+    O.autoStopped = O.muted && auto;
     document.body.classList.toggle('orb-muted', O.muted);
+    document.body.classList.toggle('orb-autostop', O.autoStopped);
     if (O.muted) {
       clearTimeout(O.wakeTimer);
       if (V.talk) $('#ix-talk').click();
@@ -964,7 +967,7 @@ export function initOrbSystem(ctx) {
 
   return {
     onOpen, onClose, state, handleSpoken, instant, handleGesture, onApproval, clearApproval, returnToOrb, greeted, scheduleWake, stopWake: stopWakeListening, leave: leaveOrb,
-    toggleGuide, goHome, handleGlobals, togglePause, toggleWake, wakeBySound, toggleMute, get muted() { return Boolean(O.muted); },
+    toggleGuide, goHome, handleGlobals, togglePause, toggleWake, wakeBySound, toggleMute, get muted() { return Boolean(O.muted); }, get autoStopped() { return Boolean(O.autoStopped); },
     // For the taskbar on the orb's screen: a place (Apps, Files) over the orb, a window into a tile of the orb, the stage.
     openFolder: (dir) => leaveOrb(() => (desktopUi ? desktopUi.showFiles(dir) : api.shellLinkOpen(dir))),
     place: (id) => { const p = PLACES.find((x) => x.id === id); if (p) activate(p); else leaveOrb(() => setView('home')); },

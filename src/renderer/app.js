@@ -28,6 +28,7 @@ import { initBuildDock } from './build-dock.js';
 import { initModelScan } from './model-scan-ui.js';
 import { commandOf, parseAgentCommand, suggestAgents } from './agent-commands.js';
 import { groupsFor, sectionsFor, groupOf } from './settings-nav.js';
+import { autoStopDue, autoStopMinutes, isUse } from '/shared/auto-stop.js';
 
 // Every settings change that goes through here says "Saved" in the Settings header.
 // (A copy, not a Proxy: the object the preload exposes is read-only, and a Proxy
@@ -1286,6 +1287,8 @@ function wireVoice() {
     S.settings = await api.updateSettings({ voiceSpeak: e.target.checked });
     renderVoiceButtons();
   };
+  $('#auto-stop').onchange = async (e) => { lastUse = Date.now(); S.settings = await api.updateSettings({ autoStopMin: autoStopMinutes(e.target.value) }); };
+  $('#listen-glow').onchange = async (e) => { S.settings = await api.updateSettings({ listenGlow: e.target.checked }); };
   $('#voice-pause').onchange = async (e) => { S.settings = await api.updateSettings({ talkPauseSec: Number(e.target.value) }); };
   $('#voice-listen').onchange = async (e) => {
     const level = e.target.value;
@@ -1631,6 +1634,7 @@ function closeInteract() {
   soundWake.stop();
   api.setFullScreen(false);
   clearInterval(IX.timer);
+  glowSync('standby', 0);
   IX.orb?.stop();
   if (V.talk) stopTalk();
   if (!handIsMouse()) stopGestures(); // as the mouse, hands keep working everywhere
@@ -1706,6 +1710,31 @@ function tickInteract() {
   const level = state === 'speaking' ? speaker.level() : state === 'listening' ? Math.min(1, (V.micLevel || 0) * 8) : 0;
   IX.orb?.setLevel(level);
   petSync(state, level);
+  glowSync(state, level);
+  autoStop(state);
+}
+
+// Scorpion Voice: the edges of the screen glow while it listens to you (main: listen-glow.js), swelling with your voice.
+let glowOn = false;
+let glowAt = 0;
+function glowSync(state, level) {
+  if (S.lite !== true) return;
+  const on = state === 'listening' && S.settings.listenGlow !== false;
+  const now = performance.now();
+  if (on ? glowOn && now - glowAt < 100 : !glowOn) return; // about ten times a second, and one last time when it ends
+  const color = on && !glowOn ? accentColor() : undefined;
+  glowOn = on; glowAt = now;
+  api.liteGlow({ on, level, color }).catch(() => {});
+}
+
+// Scorpion Voice: nobody has talked to it for a while (Settings → Voice): the microphone closes, as when the orb is held.
+let lastUse = Date.now();
+function autoStop(state) {
+  if (S.lite !== true || !orbSys) return;
+  if (isUse(state) || orbSys.muted) { lastUse = Date.now(); return; }
+  if (!autoStopDue({ minutes: S.settings.autoStopMin, lastUse, now: Date.now(), state })) return;
+  orbSys.toggleMute({ auto: true });
+  syncSoundWake();
 }
 
 // The orb that floats over open apps on the desktop (orb-pet.js, its own window) copies what this orb does. Not while apps sit inside
@@ -2372,6 +2401,8 @@ function renderSettings() {
   $('#orb-captions').value = S.settings.orbCaptions || 'below';
   $('#orb-captions-fade').value = String(fadeSeconds(S.settings.orbCaptionsFade));
   $('#orb-thinking').value = ['low', 'medium'].includes(S.settings.orbThinking) ? S.settings.orbThinking : 'off';
+  $('#auto-stop').value = String(autoStopMinutes(S.settings.autoStopMin));
+  $('#listen-glow').checked = S.settings.listenGlow !== false;
   if (document.activeElement !== $('#remote-hosts')) $('#remote-hosts').value = S.settings.sshHostsText || '';
   { const n = (S.settings.sshHosts || []).length; $('#remote-hosts-note').dataset.n = String(n); $('#remote-hosts-note').textContent = `${n ? `${n} saved: ${(S.settings.sshHosts || []).map((h) => h.name).join(', ')}. ` : ''}One per line: name = user@address. It signs in with your own SSH keys (no passwords are stored), and a computer you haven't connected to yet must be trusted once: run ssh to it yourself and accept its key.`; }
   $('#orb-title').value = S.settings.orbTitle || 'left';
@@ -2785,7 +2816,10 @@ function wire() {
   orbSys = initOrbSystem({ voiceBusy, orbThread: () => OT.thread, api, $, S, IX, V, speaker, recorder, toast, errText, listen, sendMessage, setView, closeInteract, openInteract, startFace, stopFace, FX, desktopUi, renderInteract, insets: () => interactBar?.insets() || { top: 0, right: 0, bottom: 0, left: 0 }, pageGestures: (r) => hands?.handle(r, { globals: false }), switchLook, applySwitch, listenToRoom: async () => (await import('./voice-focus.js')).listenToRoom(), handIsMouse, orbFps, runIntent: (it) => palette?.run(it) });
   home = initHome({ api, $, esc, toast, errText, S, setView, newThread, sendMessage, openThread, openInteract, desktopUi });
   hands = initHandControl({ api, $, S, V, IX, orbSys, setView, desktopUi });
-  welcome = initWelcome({ api, $, S, speaker, listen, toast, errText, installVoice });
+  welcome = initWelcome({ api, $, S, speaker, listen, toast, errText, installVoice,
+    liteWindow: async (expanded) => { if (S.lite !== true) return; await api.liteWindow(expanded ? 'expanded' : 'compact').catch(() => {}); liteMode(expanded);
+      document.body.classList.toggle('lite-welcome', expanded);
+      if (!expanded && !IX.open) await openInteract({ desktop: true, signin: true }); } }); // started from Settings: back to the orb // Scorpion Voice: the welcome needs room
   interactBar = initInteractTaskbar({
     api, $, S, isOpen: () => IX.open && !orbSys?.away,
     go: {
@@ -2868,6 +2902,8 @@ function wire() {
     st.addEventListener('pointermove', (e) => { if (!drag) return; const dx = e.screenX - drag.x, dy = e.screenY - drag.y; if (dx || dy) { drag.moved += Math.abs(dx) + Math.abs(dy); drag.x = e.screenX; drag.y = e.screenY; if (drag.moved > 4) { holdStop(drag); api.liteMove({ dx, dy }); } } });
     // A click on the orb (not a drag) is how you talk to it by hand: it listens, or stops.
     st.addEventListener('pointerup', () => { if (drag) holdStop(drag); if (drag && drag.moved <= 4 && !drag.held && S.voice?.installed) $('#ix-talk').click(); });
+    // It had stopped listening by itself: a tap wakes it (a hold already did, above), then talks.
+    st.addEventListener('pointerup', () => { lastUse = Date.now(); if (drag && drag.moved <= 4 && !drag.held && orbSys?.autoStopped) { orbSys.toggleMute(); syncSoundWake(); } }, { capture: true });
     const end = () => { if (drag) holdStop(drag); drag = null; }; st.addEventListener('pointerup', end); st.addEventListener('pointercancel', end); }
   $('#orb-colors').onclick = async (e) => { const b = e.target.closest('button[data-color]'); if (!b) return; S.settings = await api.updateSettings({ orbColor: b.dataset.color }); applyOrbColor(); renderOrbLook(); };
   $('#orb-color-custom').oninput = async (e) => { S.settings = await api.updateSettings({ orbColor: e.target.value }); applyOrbColor(); renderOrbLook(); };
