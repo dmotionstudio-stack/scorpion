@@ -289,7 +289,7 @@ function createWindow() {
     ...(native && process.platform === 'win32' ? { backgroundMaterial: 'acrylic' } : {}),
     ...(native && process.platform === 'darwin' ? { vibrancy: 'sidebar', visualEffectState: 'active' } : {}),
     autoHideMenuBar: true,
-    icon: path.join(APP_ROOT, 'resources', 'icon.png'),
+    icon: path.join(APP_ROOT, 'resources', LITE ? 'icon-voice.png' : 'icon.png'), // Scorpion Voice has its own logo (the blue orb)
     webPreferences: {
       preload: path.join(__dirname, '..', 'preload.cjs'),
       contextIsolation: true,
@@ -607,7 +607,7 @@ function stopPcEvents() {
 
 function ensureTray() {
   if (tray) return;
-  const icon = nativeImage.createFromPath(path.join(APP_ROOT, 'resources', 'icon.png')).resize({ width: 16, height: 16 });
+  const icon = nativeImage.createFromPath(path.join(APP_ROOT, 'resources', LITE ? 'icon-voice.png' : 'icon.png')).resize({ width: 16, height: 16 });
   tray = new Tray(icon);
   tray.setToolTip('Scorpion — scheduled agents are running');
   tray.setContextMenu(Menu.buildFromTemplate([

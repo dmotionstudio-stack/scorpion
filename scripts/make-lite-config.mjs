@@ -7,6 +7,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const LITE_NAME = 'Scorpion Voice';
+// Its own logo (a gold orb with voice bars), not Scorpion's yellow kunai: made by scripts/make-voice-icon.mjs.
+export const VOICE_ICON = 'resources/icon-voice.png';
 // Everything that is not the app: electron-builder packs the whole project folder unless told not to.
 export const LITE_EXCLUDES = ['!release/**', '!release-lite/**', '!docs/**', '!test/**', '!website/**', '!os/**', '!spaces/**', '!scripts/**', '!marketing/**', '!graphify-out/**', '!README.md', '!testers-*.csv', '!electron-builder.lite.json', '!node_modules/@mediapipe/**', '!node_modules/exceljs/**', '!src/vendor/mediapipe/**'];
 // The Vulkan graphics-card build of the engine stays in: Qwen3.5 4B, the model Voice talks with, generates about 4 times faster and reads
@@ -23,10 +25,11 @@ export function liteConfig(pkg) {
   c.files = [...base.files, ...LITE_EXCLUDES];
   c.extraMetadata = { name: 'scorpion-voice', productName: LITE_NAME, scorpionFlavor: 'lite' };
   // The platform's own file list is the one electron-builder uses for that platform, so the exclusions go there too.
-  c.win = { ...base.win, files: [...(base.win?.files || []), ...LITE_EXCLUDES, ...WIN_ONLY_EXCLUDES], artifactName: 'Scorpion-Voice-Setup-${version}.${ext}' };
+  c.win = { ...base.win, icon: VOICE_ICON, files: [...(base.win?.files || []), ...LITE_EXCLUDES, ...WIN_ONLY_EXCLUDES], artifactName: 'Scorpion-Voice-Setup-${version}.${ext}' };
   c.nsis = { ...base.nsis, shortcutName: LITE_NAME, uninstallDisplayName: LITE_NAME };
   c.mac = {
     ...base.mac,
+    icon: VOICE_ICON,
     files: [...(base.mac?.files || []), ...LITE_EXCLUDES],
     artifactName: 'Scorpion-Voice-${version}-${arch}.${ext}',
     extendInfo: { ...(base.mac?.extendInfo || {}), NSCameraUsageDescription: 'Scorpion Voice does not use the camera.' },

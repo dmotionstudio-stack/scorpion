@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { readFlavor, LITE_DEFAULTS } from '../src/main/flavor.js';
-import { liteConfig, LITE_EXCLUDES } from '../scripts/make-lite-config.mjs';
+import { liteConfig, LITE_EXCLUDES, VOICE_ICON } from '../scripts/make-lite-config.mjs';
 
 const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 const read = (f) => fs.readFileSync(new URL(f, import.meta.url), 'utf8');
@@ -298,4 +298,17 @@ test('holding the orb for 3 seconds stops it listening (the conversation, the wa
   assert.match(orb, /const wakeOn = \(\) => Boolean\(IX\.open && !O\.muted &&/);
   assert.match(orb, /function toggleMute\(\) \{[\s\S]*?stopWakeListening\(\);/);
   assert.match(read('../src/renderer/styles.css'), /body\.orb-muted \.ix-stage canvas \{ filter: grayscale\(1\)/);
+});
+
+test('Scorpion Voice has its own logo, different from the full app\'s, in the installer, the window and the tray', () => {
+  const cfg = liteConfig(pkg);
+  assert.equal(cfg.win.icon, VOICE_ICON);
+  assert.equal(cfg.mac.icon, VOICE_ICON);
+  assert.notEqual(VOICE_ICON, pkg.build.win.icon);
+  const voice = fs.readFileSync(new URL('../' + VOICE_ICON, import.meta.url));
+  const full = fs.readFileSync(new URL('../resources/icon.png', import.meta.url));
+  assert.equal(voice.readUInt32BE(16), 1024); // a 1024 px PNG, as the Windows and Mac icon builders need
+  assert.ok(!voice.equals(full));
+  const main = read('../src/main/main.js');
+  assert.equal((main.match(/LITE \? 'icon-voice\.png' : 'icon\.png'/g) || []).length, 2); // window and tray
 });
