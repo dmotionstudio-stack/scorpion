@@ -246,7 +246,7 @@ export function initWelcome(ctx) {
       async run() {
         card({
           title: 'What I can do',
-          body: '<ul class="wl-ul"><li>Open and close apps, switch windows, change the volume</li><li>Answer questions, and do sums and conversions at once</li><li>Use your screen: click buttons, type, press shortcuts (Windows)</li><li>Run commands on other computers you save in Settings → Voice</li><li>Ask you first before anything risky</li></ul>',
+          body: '<ul class="wl-ul"><li>Open and close apps, switch windows, change the volume</li><li>Answer questions, and do sums and conversions at once</li><li>Use your screen: click buttons, type, press shortcuts</li><li>Run commands on other computers you save in Settings → Voice</li><li>Ask you first before anything risky</li></ul>',
           choices: [['Next', 'next']],
         });
         await say('I can open apps, change the volume, answer questions and sums, use your screen, and run commands on other computers you save. I always ask before anything risky.');

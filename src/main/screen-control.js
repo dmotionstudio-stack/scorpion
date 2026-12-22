@@ -1,11 +1,15 @@
-// Scorpion Voice takes the screen: read what is in front, click a control by its name, type, press shortcuts (Windows).
-// It goes through Windows' own UI Automation (the names and kinds of the controls an app shows: what a screen reader sees) and SendInput,
+// Scorpion Voice takes the screen: read what is in front, click a control by its name, type, press shortcuts (Windows and Mac).
+// On a Mac: mac-screen.js. On Windows it goes through Windows' own UI Automation (the names and kinds of the controls an app shows: what a screen reader sees) and SendInput,
 // from PowerShell, with every value passed as a quoted literal or base64, never pasted into a command.
 // Safety: it never types into a password field, never into Scorpion itself (the orb is often the window in front), and what could lose
 // work or send something (Delete, Send, Pay, Alt+F4, ...) is marked 'always' so it needs its own clear yes (agent.js).
 import * as win from './windows-control.js';
+import * as macControl from './mac-control.js';
+import * as macScreen from './mac-screen.js';
 
-export const supported = process.platform === 'win32';
+const MAC = process.platform === 'darwin';
+const os = MAC ? macControl : win; // the open windows and bringing one forward
+export const supported = process.platform === 'win32' || MAC;
 
 // ---------- what needs its own yes (pure: tested on any system) ----------
 
@@ -43,7 +47,8 @@ export function parseKeys(text) {
 }
 
 // Shortcuts that close or delete work, lock the computer or sign out.
-export function keysRisk(text) {
+export function keysRisk(text, mac = MAC) {
+  if (mac && macScreen.macKeysRisk(text)) return true;
   const t = String(text || '').toLowerCase().replace(/\s+/g, '');
   return /(^|\+)(alt\+f4|win\+l|win\+x|ctrl\+w|ctrl\+shift\+w|ctrl\+shift\+delete|ctrl\+alt\+delete|shift\+delete|delete|del|ctrl\+shift\+n)$/.test(t) || /^(alt\+f4|win\+l|ctrl\+w|ctrl\+q|alt\+q)$/.test(t);
 }
@@ -87,6 +92,7 @@ foreach ($e in $all) { try { $c = $e.Current; if ($c.IsOffscreen -or $c.IsPasswo
 
 // What the app in front shows: one line per control ("Button | Save").
 export async function readScreen() {
+  if (MAC) return macScreen.read();
   const out = await win.runPs(`${INPUT_CS}
 $root0 = [Windows.Automation.AutomationElement]::FromHandle([ScorpionInput]::GetForegroundWindow())
 'WINDOW\t' + $root0.Current.Name
@@ -101,13 +107,13 @@ foreach ($x in ($list | Select-Object -First 120)) { $x.type + "\`t" + $(if ($x.
 // Never act on Scorpion Voice itself, or on nothing: the window in front must be another app (or the one asked for). It is only brought to
 // the front when it is not already there (that takes about a second and a half).
 async function frontApp(target) {
-  let wins = await win.listWindows();
+  let wins = await os.listWindows();
   let front = wins.find((w) => w.active);
-  const isTarget = (f) => Boolean(f) && win.matchByName(target, wins, (w) => `${w.title} ${w.process}`).best?.hwnd === f.hwnd;
+  const isTarget = (f) => Boolean(f) && os.matchByName(target, wins, (w) => `${w.title} ${w.process}`).best?.hwnd === f.hwnd;
   if (target && !isTarget(front)) {
-    await win.windowAction(String(target).slice(0, 80), 'focus'); // says which windows are open when none matches
+    await os.windowAction(String(target).slice(0, 80), 'focus'); // says which windows are open when none matches
     await new Promise((r) => setTimeout(r, 250));
-    wins = await win.listWindows();
+    wins = await os.listWindows();
     front = wins.find((w) => w.active);
     if (!isTarget(front)) throw new Error(`I could not bring "${target}" to the front, so I did nothing. The app in front is ${front?.title || 'unknown'}.`);
   }
@@ -118,6 +124,7 @@ async function frontApp(target) {
 
 export async function clickControl(name, { window: target, button = 'left', double = false } = {}) {
   const front = await frontApp(target);
+  if (MAC) return { front, clicked: await macScreen.click(name, front, { button, double }) };
   const out = await win.runPs(`${INPUT_CS}
 ${CONTROLS_PS}
 $want = ${q(String(name).trim().toLowerCase())}
@@ -145,6 +152,7 @@ export async function typeText(text, { window: target } = {}) {
   if (!s) throw new Error('Nothing to type.');
   if (s.length > 2000) throw new Error('That is too much to type at once (2000 characters at most).');
   const front = await frontApp(target);
+  if (MAC) { await macScreen.type(s, front); return { front, count: s.length }; }
   const b64 = Buffer.from(s, 'utf8').toString('base64');
   await win.runPs(`${INPUT_CS}
 $f = [Windows.Automation.AutomationElement]::FocusedElement
@@ -161,6 +169,7 @@ foreach ($c in $t.ToCharArray()) {
 }
 
 export async function pressKeys(combo, { window: target } = {}) {
+  if (MAC) { const k = macScreen.parseMacKeys(combo); const at = await frontApp(target); await macScreen.press(k, at); return { front: at, label: k.label }; }
   const { mods, key, label } = parseKeys(combo);
   const front = await frontApp(target);
   const steps = [...mods.map((m) => `[ScorpionInput]::Key(${m}, $false)`), `[ScorpionInput]::Key(${key}, $false)`, `[ScorpionInput]::Key(${key}, $true)`, ...[...mods].reverse().map((m) => `[ScorpionInput]::Key(${m}, $true)`)];

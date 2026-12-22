@@ -11,6 +11,7 @@ import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { matchByName, copyPath, ACTIONS, actionRisk, isRunnable as winRunnable } from './windows-control.js';
 import { parseToggle, macToggle } from './toggles.js';
+import { LITE } from './flavor.js';
 
 export { matchByName, copyPath, ACTIONS, actionRisk };
 export const supported = process.platform === 'darwin';
@@ -51,11 +52,14 @@ async function askAccessibility() {
   asked = true;
   try { (await import('electron')).systemPreferences?.isTrustedAccessibilityClient?.(true); } catch { /* not running inside Electron */ }
 }
-async function osaChecked(lines, argv, opts) {
-  try { return await osa(lines, argv, opts); } catch (err) {
+const osaChecked = (lines, argv, opts) => checked(() => osa(lines, argv, opts));
+// osascript with these arguments (a JavaScript one for the screen: mac-screen.js), with the same words when macOS says no.
+export const osaScript = (args, opts) => checked(() => run('osascript', args, opts));
+async function checked(job) {
+  try { return await job(); } catch (err) {
     const hint = permissionHint(err.message);
     if (hint) await askAccessibility();
-    throw new Error(hint || err.message);
+    throw new Error((LITE ? hint?.replaceAll('Scorpion', 'Scorpion Voice') : hint) || err.message);
   }
 }
 

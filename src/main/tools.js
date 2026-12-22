@@ -1067,7 +1067,7 @@ export const TOOLS = {
     access: 'system', requires: 'winscreen', noWorkspace: true, session: 'screen',
     approve: ({ keys }) => (screen.keysRisk(keys) ? 'always' : true),
     describeAction: ({ keys, window: w }) => `press ${keys}${w ? ` in ${w}` : ''}`,
-    description: 'Press a key or shortcut in the app in front (or the window named): "enter", "ctrl+s", "alt+tab", "ctrl+shift+t", "pagedown", "f5".',
+    description: `Press a key or shortcut in the app in front (or the window named): ${process.platform === 'darwin' ? '"enter", "cmd+s", "cmd+tab", "cmd+shift+t", "pagedown". This is a Mac: cmd, not ctrl' : '"enter", "ctrl+s", "alt+tab", "ctrl+shift+t", "pagedown", "f5"'}.`,
     params: { type: 'object', properties: { keys: { type: 'string' }, window: { type: 'string' } } },
     async run({ keys, window: w }) {
       const r = await screen.pressKeys(keys, { window: w });

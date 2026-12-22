@@ -6,6 +6,8 @@ import { cleanGlow, createListenGlow } from '../src/main/listen-glow.js';
 
 const read = (f) => fs.readFileSync(new URL(f, import.meta.url), 'utf8');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// Waits for it to happen instead of a fixed time: a busy build computer can stall for longer than any short wait.
+const until = async (f) => { for (let i = 0; i < 500 && !f(); i++) await sleep(10); };
 
 test('auto stop: off by default, and only after that many minutes without being talked to', () => {
   const at = (o) => autoStopDue({ minutes: 5, lastUse: 0, now: 5 * 60000, ...o });
@@ -45,11 +47,11 @@ test('the glow lets clicks through, takes no focus, and goes away by itself when
   assert.equal(w.through, true);
   assert.equal(w.o.focusable, false);
   assert.equal(w.b.x, 10, 'on the screen the orb is on');
-  await sleep(120);
+  await until(() => !w.visible);
   assert.equal(w.visible, false);
   await g.update({ on: true });
   await g.update({ on: false });
-  await sleep(40);
+  await until(() => !w.visible);
   assert.equal(w.visible, false);
   assert.equal(log.length, 1, 'one window, kept');
   g.close();

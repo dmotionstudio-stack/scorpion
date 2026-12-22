@@ -32,7 +32,7 @@ export function createListenGlow({ BrowserWindow, screen, near = () => null, sta
     if (win && !win.isDestroyed()) return ready;
     win = new BrowserWindow({
       ...b, frame: false, transparent: true, resizable: false, movable: false, minimizable: false, maximizable: false, skipTaskbar: true,
-      focusable: false, hasShadow: false, show: false, alwaysOnTop: true, title: 'Scorpion Voice',
+      focusable: false, hasShadow: false, show: false, alwaysOnTop: true, enableLargerThanScreen: true /* a Mac keeps windows below the menu bar otherwise */, title: 'Scorpion Voice',
       webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false },
     });
     win.setAlwaysOnTop(true, 'screen-saver');

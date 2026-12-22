@@ -17,8 +17,8 @@ test('shortcuts are parsed exactly, and anything unknown is refused instead of g
 });
 
 test('what could lose work or send something needs its own yes', () => {
-  for (const k of ['alt+f4', 'Alt + F4', 'win+l', 'delete', 'shift+delete', 'ctrl+w', 'ctrl+shift+delete']) assert.equal(keysRisk(k), true, k);
-  for (const k of ['ctrl+s', 'enter', 'ctrl+c', 'ctrl+v', 'alt+tab', 'pagedown', 'f5', 'ctrl+shift+t']) assert.equal(keysRisk(k), false, k);
+  for (const k of ['alt+f4', 'Alt + F4', 'win+l', 'delete', 'shift+delete', 'ctrl+w', 'ctrl+shift+delete']) assert.equal(keysRisk(k, false), true, k);
+  for (const k of ['ctrl+s', 'enter', 'ctrl+c', 'ctrl+v', 'alt+tab', 'pagedown', 'f5', 'ctrl+shift+t']) assert.equal(keysRisk(k, false), false, k);
   for (const n of ['Delete', 'Send', 'Pay now', 'Place order', 'Sign out', 'Shut down', "Don't save", 'Empty Recycle Bin', 'Uninstall', 'Submit', 'Restart now', 'Buy', 'Close Calculator', 'Close window']) assert.equal(clickRisk(n), true, n);
   for (const n of ['Save', 'File', 'Edit', 'Open', 'OK', 'Next', 'Search', 'Bold', 'Zoom in', 'Settings', 'Close']) assert.equal(clickRisk(n), false, n);
 });
@@ -54,7 +54,7 @@ test('the screen and other computers are wired: tools, once-per-task approval, t
   assert.match(tools, /remote_run: \{[\s\S]*?requires: 'ssh'[\s\S]*?session: 'remote'/);
   const agent = read('../src/main/agent.js');
   assert.match(agent, /'screen_read', 'screen_click', 'screen_type', 'screen_keys', 'remote_run'/);
-  assert.match(agent, /tool\.requires === 'winscreen' && \(!ctx\.windowsReady \|\| process\.platform !== 'win32'\)/);
+  assert.match(agent, /tool\.requires === 'winscreen' && \(!ctx\.windowsReady \|\| !screenSupported\)/);
   assert.match(agent, /tool\.requires === 'ssh' && !\(settings\.sshHosts \|\| \[\]\)\.length/);
   assert.match(agent, /Boolean\(tool\.session && ctx\.sessionOk\?\.has\(tool\.session\) && rule !== 'always'\)/, "a risky one asks again even after the task's first yes");
   assert.match(agent, /if \(tool\.session\) \(ctx\.sessionOk \|\|= new Set\(\)\)\.add\(tool\.session\)/);

@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { defineChatSessionFunction } from 'node-llama-cpp';
 import { LITE } from './flavor.js';
+import { supported as screenSupported } from './screen-control.js';
 import { cleanHosts } from './ssh-hosts.js';
 import { TOOLS, resolveInside, FolderAccessNeeded, isProtectedPath } from './tools.js';
 import { listAgents, findAgentByName, agentAllows } from './agents.js';
@@ -196,7 +197,7 @@ export function buildSystemPrompt(settings, { docNames, memoryBlock = '', agent 
   parts.push('EXACT ANSWERS: for the time (here or anywhere) or dates use date_time, for unit conversions convert_units, for any arithmetic calculator. Never guess these; one quick call, then answer.');
   const lang = languageOf(settings.voiceLanguage);
   if (lang.id !== 'en') parts.push(`LANGUAGE: the user speaks ${lang.name} (${lang.native}). Always reply in ${lang.name}, unless the user clearly writes in another language.`);
-  if (LITE && !isHelper) parts.push('You are Scorpion Voice, a small voice assistant. You talk and run commands: open and close apps, control windows and settings, work with files and folders, run commands, answer questions, and take control of the screen when asked: screen_read shows what is in front, screen_click clicks a control by its name, screen_type types, screen_keys presses shortcuts (do every step yourself by calling the tools one after another, in order: never just say what the next step is, do it, and answer in one short sentence only when the whole task is done). remote_run runs a command on another computer the user saved. For "research", "find out about" or "compare" call research once: it searches, reads the pages and saves a report by itself; then say the answer in two sentences and that the report is open. For one quick fact use web_search. To do something on a website use browser_open, then browser_click and browser_type by number. run_command runs any command (install a program with winget, make a folder, convert a file). save_document saves a letter, list or notes you wrote. Finish the whole task before you answer; only for a task of three or more different steps call update_plan first and mark each step done. When a step fails, try another way before giving up, and never say something is done when it is not. You do not build projects or websites, write programs for the user, manage a photo library or play music; if asked, say that Scorpion Voice is only for voice and commands.');
+  if (LITE && !isHelper) parts.push(`You are Scorpion Voice, a small voice assistant. You talk and run commands: open and close apps, control windows and settings, work with files and folders, run commands, answer questions, and take control of the screen when asked: screen_read shows what is in front, screen_click clicks a control by its name, screen_type types, screen_keys presses shortcuts (do every step yourself by calling the tools one after another, in order: never just say what the next step is, do it, and answer in one short sentence only when the whole task is done). remote_run runs a command on another computer the user saved. For "research", "find out about" or "compare" call research once: it searches, reads the pages and saves a report by itself; then say the answer in two sentences and that the report is open. For one quick fact use web_search. To do something on a website use browser_open, then browser_click and browser_type by number. run_command runs any command (${process.platform === 'darwin' ? 'this is a Mac: shell commands, brew to install a program if it is there' : 'install a program with winget'}, make a folder, convert a file). save_document saves a letter, list or notes you wrote. Finish the whole task before you answer; only for a task of three or more different steps call update_plan first and mark each step done. When a step fails, try another way before giving up, and never say something is done when it is not. You do not build projects or websites, write programs for the user, manage a photo library or play music; if asked, say that Scorpion Voice is only for voice and commands.`);
   if (spoken && !isHelper) parts.push(SPOKEN_RULES);
   if (speaker && !isHelper) parts.push(`The person talking to you right now is ${speaker} (Scorpion recognized their face on camera). Use their name naturally, not in every reply.`);
   const mode = modeOf(settings);
@@ -390,7 +391,7 @@ export function buildFunctions(ctx) {
     if (tool.requires === 'library' && !ctx.libraryReady) return false;
     if (tool.requires === 'media' && !ctx.mediaReady) return false;
     if (tool.requires === 'windows' && !ctx.windowsReady) return false;
-    if (tool.requires === 'winscreen' && (!ctx.windowsReady || process.platform !== 'win32')) return false;
+    if (tool.requires === 'winscreen' && (!ctx.windowsReady || !screenSupported)) return false;
     if (tool.requires === 'ssh' && !(settings.sshHosts || []).length) return false; // only once a computer is saved
     if (tool.requires === 'linux' && process.platform !== 'linux') return false;
     const mode = modeOf(settings);
