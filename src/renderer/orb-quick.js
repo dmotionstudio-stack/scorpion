@@ -124,6 +124,23 @@ function unitAnswer(t) {
   return null;
 }
 
+// Greetings and "how are you": answered at once, in whatever words they come ("how you doing", "how's it going", "what's up", "good morning").
+function smallTalk(t, now) {
+  if (/^(?:how are you|how you|how r you|how are u|how(?:'s| is| are) (?:it|things|everything|life|you)|how have you been|how do you do|how(?:'s| is) your day)(?: doing| going| today| this morning| this evening| now| these days| so far)?(?: today)?$/.test(t)
+    || /^how(?:'s| is) it going(?: today)?$/.test(t)) return "I'm good, thanks. What can I do for you?";
+  if (/^(?:what(?:'s| is) up|whats up|sup|what(?:'s| is) new|what(?:'s| is) going on|what you up to|what are you up to)$/.test(t)) return 'Not much. What can I do for you?';
+  const hour = now.getHours();
+  if (/^(?:good morning|morning)$/.test(t)) return hour < 12 ? 'Good morning! What can I do for you?' : 'Hi! What can I do for you?';
+  if (/^(?:good afternoon|afternoon)$/.test(t)) return 'Good afternoon! What can I do for you?';
+  if (/^(?:good evening|evening|good night)$/.test(t)) return 'Good evening! What can I do for you?';
+  if (/^(?:hello|hi|hey|yo|hello there|hi there|hey there|howdy|greetings|hiya)$/.test(t)) return 'Hi! What can I do for you?';
+  if (/^(?:are you there|you there|are you listening|can you hear me|do you hear me|hello are you there|are you awake)$/.test(t)) return "Yes, I'm here and listening.";
+  if (/^(?:what can you do|what do you do|what can i ask you|what can i say|help|help me|what are your (?:skills|commands))$/.test(t)) return 'I can open apps, change the volume, move windows, use the screen, do sums, and answer questions. Just ask.';
+  if (/^(?:good job|great job|well done|nice work|nice one|awesome|great|perfect|nice|that(?:'s| is) great|you(?:'re| are) (?:great|awesome|the best|smart))$/.test(t)) return 'Thank you!';
+  if (/^(?:sorry|my bad|never mind|nevermind|forget it)$/.test(t)) return 'No problem.';
+  return null;
+}
+
 const DAY = 86400000;
 const when = (d) => d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
 
@@ -134,7 +151,8 @@ export function quickAnswer(text, { now = new Date(), lang = 'en' } = {}) {
   if (!t) return null;
   if (/^(?:thanks|thank you|thank you (?:so much|very much)|thanks a lot|cheers|many thanks)$/.test(t)) return "You're welcome.";
   if (/^(?:who are you|what(?:'s| is) your name|what are you)$/.test(t)) return "I'm Scorpion Voice, your assistant on this computer. Everything runs on your machine.";
-  if (/^how are you(?: doing| today)?$/.test(t)) return "I'm good, thanks. What can I do for you?";
+  const small = smallTalk(t, now);
+  if (small) return small;
   if (/^what year is it(?: now)?$|^what(?:'s| is) the year$/.test(t)) return `It's ${now.getFullYear()}.`;
   if (/^what month is it(?: now)?$|^what(?:'s| is) the month$/.test(t)) return `It's ${now.toLocaleDateString('en-US', { month: 'long' })}.`;
   if (/^what(?:'s| is) tomorrow'?s date$|^what day is (?:it )?tomorrow$|^what(?:'s| is) tomorrow$/.test(t)) return `Tomorrow is ${when(new Date(now.getTime() + DAY))}.`;

@@ -36,6 +36,17 @@ test('small talk and the calendar', () => {
   assert.equal(q('what was yesterday'), 'Yesterday was Thursday, November 12.');
 });
 
+test('greetings and how are you come back at once, however they are put', () => {
+  for (const s of ['how are you', 'How you doing?', "how's it going", 'how are you doing today', 'how have you been', 'Hey Scorpion, how you doing', 'how do you do']) assert.equal(q(s), "I'm good, thanks. What can I do for you?", s);
+  assert.equal(q("what's up"), 'Not much. What can I do for you?');
+  assert.equal(q('hello'), 'Hi! What can I do for you?');
+  assert.equal(quickAnswer('good morning', { now: new Date(2026, 10, 13, 9, 0) }), 'Good morning! What can I do for you?');
+  assert.equal(q('good morning'), 'Hi! What can I do for you?'); // 3:42 PM: a plain greeting
+  assert.match(q('are you there'), /here and listening/);
+  assert.match(q('what can you do'), /open apps/);
+  assert.equal(q('good job'), 'Thank you!');
+});
+
 test('anything it is not sure of goes to the model', () => {
   for (const s of ['what is the capital of france', 'what is 5', 'what is 4 plus', 'what is 1 divided by', 'tell me a joke', 'how many miles is a marathon',
     'what is five apples plus three', 'convert 5 kg to litres', 'what is 3 plus plus 4', 'open notepad', 'who are you really and what can you do for me today']) assert.equal(q(s), null, s);
