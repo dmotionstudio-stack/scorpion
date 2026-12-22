@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { defineChatSessionFunction } from 'node-llama-cpp';
 import { LITE } from './flavor.js';
+import { cleanHosts } from './ssh-hosts.js';
 import { TOOLS, resolveInside, FolderAccessNeeded, isProtectedPath } from './tools.js';
 import { listAgents, findAgentByName, agentAllows } from './agents.js';
 import { languageOf } from './voice.js';
@@ -131,7 +132,7 @@ export const ORB_TOOLS = new Set(['list_files', 'read_file', 'search_files', 'fi
 
 // Scorpion Voice (lite): only talking and commands: apps, windows, system controls, files and folders (look, open, move, copy, bin),
 // running commands, the time and sums, the web, and remembering. No library, music player, building, plans, agents or models to download.
-export const LITE_TOOLS = new Set([...ORB_TOOLS].filter((n) => !['search_library', 'music_player'].includes(n)).concat(['run_command', 'move_file', 'copy_path', 'recycle_path', 'find_apps', 'pc_cleaner']));
+export const LITE_TOOLS = new Set([...ORB_TOOLS].filter((n) => !['search_library', 'music_player'].includes(n)).concat(['run_command', 'move_file', 'copy_path', 'recycle_path', 'find_apps', 'pc_cleaner', 'screen_read', 'screen_click', 'screen_type', 'screen_keys', 'remote_run']));
 
 // A workspace inside a folder the person trusts (Settings, or the Trust chip in Build): file changes
 // and commands there run without asking. Never a system folder, and not what asks 'always'.
@@ -184,7 +185,7 @@ export function buildSystemPrompt(settings, { docNames, memoryBlock = '', agent 
   parts.push('EXACT ANSWERS: for the time (here or anywhere) or dates use date_time, for unit conversions convert_units, for any arithmetic calculator. Never guess these; one quick call, then answer.');
   const lang = languageOf(settings.voiceLanguage);
   if (lang.id !== 'en') parts.push(`LANGUAGE: the user speaks ${lang.name} (${lang.native}). Always reply in ${lang.name}, unless the user clearly writes in another language.`);
-  if (LITE && !isHelper) parts.push('You are Scorpion Voice, a small voice assistant. You only talk and run commands on this computer: open and close apps, control windows and settings, work with files and folders, run commands, answer questions. You do not build projects or websites, write programs for the user, manage a photo library or play music; if asked, say that Scorpion Voice is only for voice and commands.');
+  if (LITE && !isHelper) parts.push('You are Scorpion Voice, a small voice assistant. You talk and run commands: open and close apps, control windows and settings, work with files and folders, run commands, answer questions, and take control of the screen when asked: screen_read shows what is in front, screen_click clicks a control by its name, screen_type types, screen_keys presses shortcuts (do every step yourself by calling the tools one after another, in order: never just say what the next step is, do it, and answer in one short sentence only when the whole task is done). remote_run runs a command on another computer the user saved. You do not build projects or websites, write programs for the user, manage a photo library or play music; if asked, say that Scorpion Voice is only for voice and commands.');
   if (spoken && !isHelper) parts.push(SPOKEN_RULES);
   if (speaker && !isHelper) parts.push(`The person talking to you right now is ${speaker} (Scorpion recognized their face on camera). Use their name naturally, not in every reply.`);
   const mode = modeOf(settings);
@@ -374,6 +375,8 @@ export function buildFunctions(ctx) {
     if (tool.requires === 'library' && !ctx.libraryReady) return false;
     if (tool.requires === 'media' && !ctx.mediaReady) return false;
     if (tool.requires === 'windows' && !ctx.windowsReady) return false;
+    if (tool.requires === 'winscreen' && (!ctx.windowsReady || process.platform !== 'win32')) return false;
+    if (tool.requires === 'ssh' && !(settings.sshHosts || []).length) return false; // only once a computer is saved
     if (tool.requires === 'linux' && process.platform !== 'linux') return false;
     const mode = modeOf(settings);
     // Scorpion Voice runs commands and changes files by voice (each one asks first, and risky ones are read back and need a spoken yes).
@@ -458,10 +461,11 @@ export function buildFunctions(ctx) {
           return refused;
         }
 
-        const preapproved = tool.trusted || (name === 'run_command' && commandAllowed(settings, args.command)) || (name === 'use_internet' && ctx.internetOk);
         // Changes and commands ask first; so do tools with their own rule
         // (a browser click on a Buy or Send button, typing into a website).
         const rule = tool.approve?.(args);
+        // The screen and other computers (tool.session): the first action of a task asks, the rest of that task goes ahead, except what asks 'always'.
+        const preapproved = tool.trusted || (name === 'run_command' && commandAllowed(settings, args.command)) || (name === 'use_internet' && ctx.internetOk) || Boolean(tool.session && ctx.sessionOk?.has(tool.session) && rule !== 'always');
         const asks = tool.access === 'write' || tool.access === 'exec' || Boolean(rule);
         // 'always': restart, shut down, empty the Recycle Bin ask even with Auto-approve.
         // Unrestricted mode (the person's own switch): nothing asks, not even the 'always' ones; each action goes in the log.
@@ -477,6 +481,7 @@ export function buildFunctions(ctx) {
             return 'The user denied this action. Do not retry it; ask what they would like instead.';
           }
           if (name === 'use_internet') ctx.internetOk = true; // allowed for the rest of this task
+          if (tool.session) (ctx.sessionOk ||= new Set()).add(tool.session); // the screen / another computer: allowed for the rest of this task
           if (ok === 'always' && name === 'run_command') {
             settings.commandAllowlist = [...(settings.commandAllowlist || []), String(args.command).trim()];
             ctx.onAllowCommand?.(String(args.command).trim());
@@ -497,6 +502,7 @@ export function buildFunctions(ctx) {
             threadId,
             onMemory: () => emit({ type: 'memory' }),
             services: ctx.services,
+            hosts: cleanHosts(settings.sshHosts),
           })), signal, STOPPED_TEXT);
           const full = typeof result === 'string' ? result : JSON.stringify(result, null, 1);
           const note = guard.after(name, args, true, full) + (budget === 'soft' ? `\n\n[Scorpion: ${SOFT_STEPS} steps used. Wrap up: finish what is essential, then give the user a short summary of what works and what is left.]` : '');

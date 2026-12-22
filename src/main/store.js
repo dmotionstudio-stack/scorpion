@@ -40,6 +40,8 @@ const DEFAULT_SETTINGS = {
   autoContinue: true, // Build keeps going, step after step, until its plan is done (plan-runner.js)
   unrestricted: false, // Unrestricted mode (Settings → Privacy): the internet is on, Scorpion downloads models, agents and apps and runs commands without asking, and every one is written to the activity log. Only in chats you start yourself
   commandAllowlist: [], // exact commands the user chose "Always allow" for
+  sshHostsText: '', // Scorpion Voice, Settings → Voice → Other computers: "name = user@host[:port]", one per line (as typed)
+  sshHosts: [], // ...and the valid ones from it (remote.js parseHosts): the only computers Voice can run a command on
   memoryEnabled: true, // saved memories + remember/forget tools
   recallEnabled: true, // bring back relevant snippets from other chats
   dreamingEnabled: true, // once a day, when idle, turn recent chats into lasting memories

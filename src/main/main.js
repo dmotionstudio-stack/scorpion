@@ -48,6 +48,7 @@ import * as winHelper from './win-helper.js';
 import { windowChanges, shouldFill } from './window-watch.js';
 import { startShellApi, shellEvent } from './shell-api.js';
 import winctl from './system.js';
+import { parseHosts } from './ssh-hosts.js';
 import { uiZoom } from './ui-scale.js';
 import { createUpdates } from './updates.js';
 import { createAppUpdates } from './app-updates.js';
@@ -2410,6 +2411,8 @@ function registerIpc() {
   // it is answering with is swapped only once the answer has ended, by runAgentTurn).
   applySettings = async (patch, { deferModel = false } = {}) => {
     if (patch && 'remoteControl' in patch) { patch = { ...patch }; delete patch.remoteControl; } // only Settings → Connections (rc:*) changes it, with its warnings
+    // Other computers (Scorpion Voice): the typed list becomes the valid saved hosts, nothing else is ever reachable.
+    if (patch && 'sshHostsText' in patch) patch = { ...patch, sshHostsText: String(patch.sshHostsText || '').slice(0, 4000), sshHosts: parseHosts(patch.sshHostsText) };
     const before = store.getSettings();
     const modelChange = (patch.chatModel && patch.chatModel !== before.chatModel) || (patch.modelAuto === true && before.modelAuto === false)
       || (patch.contextSize && patch.contextSize !== before.contextSize) || (patch.gpuLayers !== undefined && patch.gpuLayers !== before.gpuLayers) || (patch.parallelChats !== undefined && patch.parallelChats !== before.parallelChats);

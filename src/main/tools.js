@@ -18,6 +18,8 @@ import { describeFaces, insightsStatus } from './face-insights.js';
 import { searchLibrary, itemInfo, tagFile } from './library.js';
 import { getSkill, listSkills, saveSkill } from './skills.js';
 import win from './system.js';
+import * as screen from './screen-control.js';
+import { findHost, remoteRisk, runRemote } from './ssh-hosts.js';
 import { createCleaner, formatBytes } from './pc-cleaner.js';
 import { paths as dataPaths } from './store.js';
 
@@ -1004,6 +1006,65 @@ export const TOOLS = {
     async run({ window: w }) {
       const r = await win.closeApp(w);
       return r.asked ? `Asked ${r.title} to close.` : `${r.title} has no window that can be closed this way.`;
+    },
+  },
+  // Scorpion Voice takes the screen (Windows): read what is in front, click a control by its name, type, press shortcuts. The first one of a task asks,
+  // the rest of that task goes ahead, and what could lose work or send something ('always') asks again every time (agent.js: tool.session).
+  screen_read: {
+    access: 'system', requires: 'winscreen', noWorkspace: true,
+    description: 'List the buttons, fields, menus and links of the app in front (or of the window named), so you know what to click or type into.',
+    params: { type: 'object', properties: { window: { type: 'string' } } },
+    async run({ window: w }) {
+      if (w) await win.windowAction(String(w).slice(0, 80), 'focus');
+      const r = await screen.readScreen();
+      return `${r.title}\n${r.rows.length ? r.rows.join('\n') : 'No named controls found.'}`;
+    },
+  },
+  screen_click: {
+    access: 'system', requires: 'winscreen', noWorkspace: true, session: 'screen',
+    approve: ({ name }) => (screen.clickRisk(name) ? 'always' : true),
+    describeAction: ({ name, window: w }) => `click "${name}"${w ? ` in ${w}` : ''}`,
+    description: 'Click ONE button, link, menu item, tab, checkbox or field by its name in the app in front (or the window named). For several clicks, call it once for each, in order.',
+    params: { type: 'object', properties: { name: { type: 'string' }, window: { type: 'string' } } },
+    async run({ name, window: w }) {
+      const r = await screen.clickControl(name, { window: w });
+      return `Clicked ${r.clicked} in ${r.front.title}. If the task has more steps, do the next one now.`;
+    },
+  },
+  screen_type: {
+    access: 'system', requires: 'winscreen', noWorkspace: true, session: 'screen',
+    approve: () => true,
+    describeAction: ({ text, window: w }) => `type "${String(text || '').slice(0, 60)}"${w ? ` in ${w}` : ''}`,
+    description: 'Type text into the field that is active in the app in front (or the window named). Click the field first if needed. Never into passwords.',
+    params: { type: 'object', properties: { text: { type: 'string' }, window: { type: 'string' } } },
+    async run({ text, window: w }) {
+      const r = await screen.typeText(text, { window: w });
+      return `Typed ${r.count} characters into ${r.front.title}. If the task has more steps, do the next one now.`;
+    },
+  },
+  screen_keys: {
+    access: 'system', requires: 'winscreen', noWorkspace: true, session: 'screen',
+    approve: ({ keys }) => (screen.keysRisk(keys) ? 'always' : true),
+    describeAction: ({ keys, window: w }) => `press ${keys}${w ? ` in ${w}` : ''}`,
+    description: 'Press a key or shortcut in the app in front (or the window named): "enter", "ctrl+s", "alt+tab", "ctrl+shift+t", "pagedown", "f5".',
+    params: { type: 'object', properties: { keys: { type: 'string' }, window: { type: 'string' } } },
+    async run({ keys, window: w }) {
+      const r = await screen.pressKeys(keys, { window: w });
+      return `Pressed ${r.label} in ${r.front.title}. If the task has more steps, do the next one now.`;
+    },
+  },
+  // Another computer you saved (Settings → Voice → Other computers), over SSH with your own keys.
+  remote_run: {
+    access: 'system', requires: 'ssh', noWorkspace: true, session: 'remote',
+    approve: ({ command }) => (remoteRisk(command) ? 'always' : true),
+    describeAction: ({ host, command }) => `run \`${String(command || '').slice(0, 120)}\` on ${host || 'the other computer'}`,
+    description: 'Run one command on another computer that is saved in Scorpion Voice (host is its saved name). Say which one if there are several.',
+    params: { type: 'object', properties: { host: { type: 'string' }, command: { type: 'string' } } },
+    async run({ host, command }, { hosts = [], signal } = {}) {
+      const h = findHost(hosts, host);
+      if (!h) return hosts.length ? `No saved computer called "${host}". Saved: ${hosts.map((x) => x.name).join(', ')}.` : 'No other computers are saved yet (Settings → Voice → Other computers).';
+      const r = await runRemote(h, command, { signal });
+      return `${h.name} (exit ${r.code}):\n${r.output || '(no output)'}`;
     },
   },
   open_path: {

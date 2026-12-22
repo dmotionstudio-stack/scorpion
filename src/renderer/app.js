@@ -1931,6 +1931,7 @@ function wireInteract() {
   new MutationObserver(() => captionFader.touched()).observe($('#ix-captions'), { childList: true, characterData: true, subtree: true });
   document.addEventListener('settings-saved', () => captionFader.touched());
   // The orb's own settings live in Settings → General → Orb.
+  $('#remote-hosts').onchange = async (e) => { S.settings = await api.updateSettings({ sshHostsText: e.target.value }); renderSettings(); };
   for (const [id, key] of [['#orb-captions', 'orbCaptions'], ['#orb-captions-fade', 'orbCaptionsFade'], ['#orb-title', 'orbTitle'], ['#orb-tiles', 'orbTiles'], ['#orb-thinking', 'orbThinking']]) $(id).onchange = async (e) => { await setSetting({ [key]: e.target.value }); orbSys?.refreshShortcuts(); };
   $('#orb-hands').onchange = (e) => toggleHands(e.target.checked);
   $('#orb-pet').onchange = (e) => setSetting({ orbPet: e.target.checked });
@@ -2371,6 +2372,8 @@ function renderSettings() {
   $('#orb-captions').value = S.settings.orbCaptions || 'below';
   $('#orb-captions-fade').value = String(fadeSeconds(S.settings.orbCaptionsFade));
   $('#orb-thinking').value = ['low', 'medium'].includes(S.settings.orbThinking) ? S.settings.orbThinking : 'off';
+  if (document.activeElement !== $('#remote-hosts')) $('#remote-hosts').value = S.settings.sshHostsText || '';
+  { const n = (S.settings.sshHosts || []).length; $('#remote-hosts-note').dataset.n = String(n); $('#remote-hosts-note').textContent = `${n ? `${n} saved: ${(S.settings.sshHosts || []).map((h) => h.name).join(', ')}. ` : ''}One per line: name = user@address. It signs in with your own SSH keys (no passwords are stored), and a computer you haven't connected to yet must be trusted once: run ssh to it yourself and accept its key.`; }
   $('#orb-title').value = S.settings.orbTitle || 'left';
   $('#orb-tiles').value = S.settings.orbTiles || 'auto';
   renderOnlineBadge();

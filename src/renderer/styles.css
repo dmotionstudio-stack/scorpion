@@ -1207,6 +1207,8 @@ body.lite-compact .ix-captions { font-size: 11px; left: 6px; right: 6px; bottom:
 body.lite-compact .ix-status { font-size: 10px; bottom: 8px; }
 .lite-only { display: none; }
 body.lite .lite-only { display: flex; }
+#remote-hosts-row { flex-direction: column; align-items: stretch; gap: 4px; margin: 6px 0; }
+#remote-hosts { width: 100%; box-sizing: border-box; font: inherit; font-size: 12px; resize: vertical; }
 #orb-colors { display: inline-flex; gap: 8px; align-items: center; }
 #orb-colors button { width: 22px; height: 22px; border-radius: 50%; border: 2px solid transparent; padding: 0; cursor: pointer; }
 #orb-colors button[aria-checked="true"] { border-color: #fff; box-shadow: 0 0 0 2px rgba(0,0,0,.5); }

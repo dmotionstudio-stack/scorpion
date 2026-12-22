@@ -505,6 +505,11 @@
             <label>Voice</label>
             <div class="row lite-only" id="orb-color-row"><span>Orb colour</span><span id="orb-colors" role="radiogroup" aria-label="Orb colour"></span><input type="color" id="orb-color-custom" aria-label="Pick any colour"></div>
             <div class="row lite-only" id="orb-size-row"><span>Orb size</span><input type="range" id="orb-size" min="90" max="420" step="10" aria-label="Orb size"><span id="orb-size-val"></span></div>
+            <div class="lite-only" id="remote-hosts-row">
+              <label for="remote-hosts">Other computers (Voice can run a command on them when you ask)</label>
+              <textarea id="remote-hosts" rows="3" spellcheck="false" placeholder="Office PC = dana@192.168.1.20&#10;NAS = admin@nas.local:2222"></textarea>
+              <p class="muted small" id="remote-hosts-note">One per line: name = user@address. It signs in with your own SSH keys (no passwords are stored), and a computer you haven't connected to yet must be trusted once: run ssh to it yourself and accept its key.</p>
+            </div>
             <div id="voice-setup"></div>
             <div id="voice-options" class="hidden">
               <label class="toggle"><input type="checkbox" id="assistant-mode"><span>Voice assistant: open the orb when I sign in, listen for "Scorpion" and answer aloud. Say "set the volume to 40", "minimize Chrome", "open Spotify" or ask anything. Off turns these three back off.</span></label>
