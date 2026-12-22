@@ -619,6 +619,27 @@ export const TOOLS = {
     },
   },
 
+  // Scorpion Voice: a whole piece of research in one call (research.js), and a document saved without a project folder.
+  research: {
+    access: 'web', requires: 'voice', noWorkspace: true,
+    description: 'Research a question from start to finish: searches the web, reads several pages, writes a report with sources, saves it in Documents and opens it. Takes up to a minute. Give the full question.',
+    params: { type: 'object', properties: { question: { type: 'string' } } },
+    async run({ question }, { services, helper, signal }) {
+      if (!services?.research || !helper) throw new Error('Research is not available here.');
+      const r = await services.research({ question, write: helper, signal });
+      return `${UNTRUSTED}\n\nThe report is finished, saved as ${r.file} and open on the screen. It says:\n\n${r.text}\n\nNow tell the user the answer in two short sentences.`;
+    },
+  },
+  save_document: {
+    access: 'system', requires: 'voice', noWorkspace: true,
+    description: 'Save text you wrote (a letter, list, notes, a summary) as a new document in Documents and open it. Never replaces a file.',
+    params: { type: 'object', properties: { title: { type: 'string' }, text: { type: 'string' } } },
+    async run({ title, text }, { services }) {
+      if (!String(text || '').trim()) throw new Error('Give the whole text of the document.');
+      return `Saved and opened ${await services.saveDocument({ title, text })}.`;
+    },
+  },
+
   // Build: local servers, the preview and what it says. Starting a server runs a command (asks unless the folder is trusted).
   start_server: {
     access: 'exec',

@@ -47,7 +47,7 @@ test('Build goes on until every step is done, and stops for Stop, a no, an error
 
 test('main.js runs the rounds; the panel shows the background work', () => {
   const main = fs.readFileSync(new URL('../src/main/main.js', import.meta.url), 'utf8');
-  assert.match(main, /const next = nextRound\(\{ mode: settings\.mode, enabled: settings\.autoContinue !== false, steps, round, stopped: controller\.signal\.aborted, denied, before, blocks: assistant\.blocks \}\);/);
+  assert.match(main, /const next = nextRound\(\{ mode: LITE \? 'build' : settings\.mode, enabled: settings\.autoContinue !== false, steps, round, stopped: controller\.signal\.aborted, denied, before, blocks: assistant\.blocks \}\);/);
   assert.match(main, /thread\.history = await raceAbort\(runTurnWith\(source, \{ \.\.\.turn, history: thread\.history, text: continuationPrompt\(steps\) \}\), controller\.signal, thread\.history\);/);
   assert.match(main, /if \(!answer\) denied = true;/);
   assert.match(main, /orb, settings, agent, guard, rag: searcher/);

@@ -702,7 +702,7 @@ export function initOrbSystem(ctx) {
     returnToOrb();
     stopWakeListening(); // the microphone is needed for the answer
     O.approval = ev;
-    const what = ev.summary || ev.name;
+    const what = ev.name === 'run_command' ? `run the command ${ev.summary}` : ev.summary || ev.name;
     $('#ix-approval-text').textContent = `Should I ${lowerFirst(what)}?`;
     $('#ix-approval').classList.remove('hidden');
     renderInteract();

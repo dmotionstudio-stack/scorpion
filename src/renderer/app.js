@@ -103,6 +103,7 @@ function liteMode(expanded) {
   $('#lite-bar').hidden = false;
   $('#lite-back').hidden = !expanded;
   $('#lite-settings').hidden = expanded;
+  $('#lite-hide').title = expanded ? 'Close Settings and go back to the orb' : 'Hide the orb (Scorpion Voice stays in the tray)';
 }
 
 async function refresh() {
@@ -371,7 +372,7 @@ const STATUS = { running: 'running', ok: '✓ done', error: '✕ failed' };
 const TOOL_LABEL = {
   remember: 'remembered', forget: 'forgot', search_past_chats: 'past chats', search_documents: 'documents',
   run_code: 'run code', calculator: 'calculator', read_spreadsheet: 'spreadsheet', read_document: 'document', move_file: 'move',
-  web_search: 'web search', read_webpage: 'web page', use_internet: 'internet', install_package: 'install', own_code: 'own code', restart_scorpion: 'restart',
+  research: 'research', save_document: 'document', web_search: 'web search', read_webpage: 'web page', use_internet: 'internet', install_package: 'install', own_code: 'own code', restart_scorpion: 'restart',
   list_apps: 'apps', open_app: 'open app', list_windows: 'windows', switch_window: 'switch window', close_app: 'close app',
   open_path: 'open', recycle_path: 'Recycle Bin', copy_path: 'copy', windows_settings: 'Windows Settings', system_control: 'PC control', system_info: 'PC info',
 };
@@ -2377,6 +2378,7 @@ function renderOnlineBadge() {
   // On: a big red dot that blinks, so it is never overlooked; off: the small quiet dot.
   u.innerHTML = free ? '<span class="ur-dot" aria-hidden="true"></span>Unrestricted: ON' : '● Unrestricted: off';
   u.classList.toggle('unrestricted', free);
+  document.body.classList.toggle('orb-free', free); // Scorpion Voice: a red dot on the orb
   u.title = free ? 'Scorpion downloads and runs things without asking, in chats you start. Click to turn it off.' : 'Click to let Scorpion use the internet freely and download and run things without asking (you confirm first).';
 }
 async function toggleUnrestricted() {
@@ -2392,8 +2394,8 @@ function renderSettings() {
   renderOrbControls();
   renderVoiceSettings();
   $('#ws-path').textContent = S.settings.workspace || 'Not set';
-  $('#online-mode').checked = Boolean(S.settings.online);
-  $('#unrestricted-mode').checked = S.settings.unrestricted === true;
+  $('#online-mode').checked = $('#lite-online').checked = Boolean(S.settings.online);
+  $('#unrestricted-mode').checked = $('#lite-unrestricted').checked = S.settings.unrestricted === true;
   $('#orb-voice-only').checked = S.settings.orbVoiceOnly !== false;
   $('#show-control').checked = S.settings.showControl !== false;
   $('#predict-text').checked = S.settings.predictText !== false;
@@ -2890,7 +2892,23 @@ function wire() {
   // Scorpion Voice: the window is a small orb; ⚙ opens it up for Settings, "Orb" brings the small orb back, × hides it in the tray.
   {
     $('#lite-settings').onclick = async () => { await api.liteWindow('expanded'); liteMode(true); orbSys?.returnToOrb?.(); if (IX.open) closeInteract(); setView('settings'); }; // the plain Settings screen, not the orb's
-    $('#lite-back').onclick = async () => { await api.liteWindow('compact'); liteMode(false); if (!IX.open) await openInteract({ desktop: true, signin: true }); };
+    // Back to the orb from Settings: the button, Esc, closing the window (×, Alt+F4) and the tray icon all do it. Not in the middle of the welcome.
+    let goingBack = false;
+    const backToOrb = async () => {
+      if (goingBack || !document.body.classList.contains('lite-expanded') || document.body.classList.contains('lite-welcome')) return;
+      goingBack = true;
+      try { document.activeElement?.blur?.(); await api.liteWindow('compact'); liteMode(false); if (!IX.open) await openInteract({ desktop: true, signin: false }); } finally { goingBack = false; }
+    };
+    $('#lite-back').onclick = backToOrb;
+    api.onLiteBack(() => { if (document.body.classList.contains('lite-welcome')) api.liteHide(); else backToOrb(); });
+    // Esc first closes what is open (a list, a dialog) or leaves a text box; the next one goes back.
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || !document.body.classList.contains('lite-expanded')) return;
+      e.stopImmediatePropagation();
+      if (document.querySelector('dialog[open]')) return;
+      if (e.target?.matches?.('textarea, select, input:not([type=checkbox], [type=range], [type=color], [type=radio], [type=button])')) { e.target.blur(); return; }
+      backToOrb();
+    }, { capture: true });
     // Scorpion Voice: the scroll wheel over the orb makes the little window bigger or smaller (it can't be dragged by its edges).
   $('#interact').addEventListener('wheel', (e) => { if (!document.body.classList.contains('lite-compact')) return; e.preventDefault(); e.stopPropagation(); api.liteResize(e.deltaY < 0 ? 1.08 : 0.92); }, { capture: true, passive: false });
   // ...and the orb itself is a handle: drag it anywhere on the desktop.
@@ -2908,7 +2926,7 @@ function wire() {
   $('#orb-colors').onclick = async (e) => { const b = e.target.closest('button[data-color]'); if (!b) return; S.settings = await api.updateSettings({ orbColor: b.dataset.color }); applyOrbColor(); renderOrbLook(); };
   $('#orb-color-custom').oninput = async (e) => { S.settings = await api.updateSettings({ orbColor: e.target.value }); applyOrbColor(); renderOrbLook(); };
   $('#orb-size').onchange = async (e) => { S.settings = await api.updateSettings({ orbSize: Number(e.target.value) }); renderOrbLook(); };
-  $('#lite-hide').onclick = () => api.liteHide();
+  $('#lite-hide').onclick = () => (document.body.classList.contains('lite-expanded') && !document.body.classList.contains('lite-welcome') ? $('#lite-back').onclick() : api.liteHide());
   }
   api.onDictationToggle?.(toggleDictation);
   // Settings → Voice: how to start it, with the shortcut Windows gave Scorpion.
@@ -3275,6 +3293,10 @@ function wire() {
     toast(e.target.checked ? 'Unrestricted mode is on.' : 'Unrestricted mode is off.');
   };
   $('#unrestricted-log').onclick = () => api.unrestrictedLog().catch((err) => toast(errText(err), 'error'));
+  // The same switches in Scorpion Voice (Settings → Voice).
+  $('#lite-online').onchange = (e) => setOnline(e.target.checked);
+  $('#lite-unrestricted').onchange = async () => { await toggleUnrestricted(); renderSettings(); };
+  $('#lite-log').onclick = () => $('#unrestricted-log').onclick();
   $('#online-badge').onclick = () => setOnline(!S.settings.online);
   $('#unrestricted-badge').onclick = toggleUnrestricted;
   $('#show-control').onchange = (e) => setSetting({ showControl: e.target.checked });

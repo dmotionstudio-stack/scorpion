@@ -66,6 +66,9 @@ import { createRemoteControl, APPROVE_MS } from './remote-control.js';
 import { windowsInput, macInput } from './remote-input.js';
 import { createControlOverlay } from './control-overlay.js';
 import { createListenGlow } from './listen-glow.js';
+import { createVoiceBrowser } from './voice-browser.js';
+import { research, saveNew, REPORT_FOLDER } from './research.js';
+import { webSearch, readWebpage } from './web.js';
 import { describeSettings, settingPatch, hideSecrets, findModel, describeModels } from './self-settings.js';
 import * as macControl from './mac-control.js';
 import { TOOLS, fileSystemRoots } from './tools.js';
@@ -361,7 +364,8 @@ function createWindow() {
   // With scheduled agents on, closing the window keeps Scorpion running in the tray.
   win.on('close', (e) => {
     // Scorpion Voice: closing the small orb hides it in the tray (Quit is in the tray's menu).
-    if (LITE && !quitting && !leaving) { e.preventDefault(); win.hide(); ensureTray(); return; }
+    // Opened up for Settings, closing it goes back to the orb.
+    if (LITE && !quitting && !leaving) { e.preventDefault(); if (win.isResizable()) send('lite:back'); else { win.hide(); ensureTray(); } return; }
     // As the Windows desktop, closing Scorpion's window only hides it (the
     // taskbar's Scorpion button brings it back).
     if (!quitting && desktop.shellMode() === 'shell') { e.preventDefault(); win.hide(); return; }
@@ -606,17 +610,23 @@ function stopPcEvents() {
   pcWatch = null;
 }
 
+// The tray's icon in Scorpion Voice always means the orb, also when Settings is open.
+function fromTray() {
+  showWindow();
+  if (LITE && win && !win.isDestroyed() && win.isResizable()) send('lite:back');
+}
+
 function ensureTray() {
   if (tray) return;
   const icon = nativeImage.createFromPath(path.join(APP_ROOT, 'resources', LITE ? 'icon-voice.png' : 'icon.png')).resize({ width: 16, height: 16 });
   tray = new Tray(icon);
   tray.setToolTip('Scorpion — scheduled agents are running');
   tray.setContextMenu(Menu.buildFromTemplate([
-    { label: LITE ? 'Show the orb' : 'Open Scorpion', click: showWindow },
+    { label: LITE ? 'Show the orb' : 'Open Scorpion', click: fromTray },
     { type: 'separator' },
     { label: LITE ? 'Quit Scorpion Voice' : 'Quit Scorpion', click: () => { quitting = true; app.quit(); } },
   ]));
-  tray.on('click', showWindow);
+  tray.on('click', fromTray);
 }
 
 function modelEnv() {
@@ -1084,7 +1094,7 @@ const browserPane = {
   close() { send('preview:close'); },
   clearData: () => session.fromPartition('persist:scorpion-preview').clearStorageData(),
 };
-const browser = () => (agentBrowser ??= createAgentBrowser({ pane: browserPane }));
+const browser = () => (agentBrowser ??= createAgentBrowser({ pane: LITE ? createVoiceBrowser({ BrowserWindow, session, icon: path.join(APP_ROOT, 'resources', 'icon-voice.png') }) : browserPane }));
 
 // Tools from outside Scorpion's own table: MCP servers and the agent browser.
 const extraTools = () => ({ ...mcp.mcpTools(), ...(store.getSettings().browserEnabled ? browserTools(browser()) : {}) });
@@ -1383,8 +1393,19 @@ function agentServices(settings, signal) {
       setTimeout(() => { app.relaunch(); app.exit(0); }, 1500);
       return 'Restarting now. The chat is kept.';
     },
+    // Scorpion Voice (tools.js research, save_document): kept in Documents → Scorpion Voice and opened.
+    async research({ question, write, signal: stop }) {
+      const r = await research({ question, write, signal: stop, search: webSearch, read: readWebpage, dir: path.join(app.getPath('documents'), REPORT_FOLDER) });
+      shell.openPath(r.file).catch(() => {});
+      return r;
+    },
+    async saveDocument({ title, text }) {
+      const file = saveNew(path.join(app.getPath('documents'), REPORT_FOLDER), title, 'txt', String(text));
+      shell.openPath(file).catch(() => {});
+      return file;
+    },
     async downloadFile({ url, name }) {
-      const dir = settings.workspace && fs.existsSync(settings.workspace) ? settings.workspace : app.getPath('downloads');
+      const dir = LITE ? app.getPath('downloads') : settings.workspace && fs.existsSync(settings.workspace) ? settings.workspace : app.getPath('downloads');
       const r = await downloadFile(url, dir, { signal, name });
       logUnrestricted({ name: 'downloaded', summary: `${r.url} -> ${r.path} (${humanSize(r.bytes)}, sha256 ${r.sha256})`, args: {} });
       return `Saved ${r.path}: ${humanSize(r.bytes)}, SHA-256 ${r.sha256}. Compare the checksum with the publisher's before running it.`;
@@ -1530,7 +1551,7 @@ async function runAgentTurn({ thread, text, displayText = text, approve, workspa
       temperature,
       // Building writes whole files and iterates on errors, so it gets more room; a spoken conversation
       // wants short, quick turns. What the model may think first comes on top (speed.js replyTokens).
-      maxTokens: replyTokens({ spoken: spoken || orb, mode: settings.mode, contextSize: info.contextSize || 8192, effort }),
+      maxTokens: LITE && orb ? 1600 : replyTokens({ spoken: spoken || orb, mode: settings.mode, contextSize: info.contextSize || 8192, effort }),
       signal: controller.signal,
       functions: buildFunctions({
         orb, settings, agent, guard, rag: searcher, memory, threadId, emit, requestApproval, requestFolderAccess, allowedFolders, ...toolFlags(),
@@ -1560,11 +1581,12 @@ async function runAgentTurn({ thread, text, displayText = text, approve, workspa
       thread.history = await raceAbort(runTurnWith(source, turn), controller.signal, thread.history);
     }
     // Build goes on through its plan by itself: the next open step, round after round, until every step is done.
-    if (!orb && !spoken) {
+    // Scorpion Voice does the same for a task it made a plan for.
+    if (LITE ? orb : !orb && !spoken) {
       let before = null;
       for (let round = 1; ; round++) {
         const steps = currentPlan(thread.messages, assistant.blocks);
-        const next = nextRound({ mode: settings.mode, enabled: settings.autoContinue !== false, steps, round, stopped: controller.signal.aborted, denied, before, blocks: assistant.blocks });
+        const next = nextRound({ mode: LITE ? 'build' : settings.mode, enabled: settings.autoContinue !== false, steps, round, stopped: controller.signal.aborted, denied, before, blocks: assistant.blocks });
         if (!next.go) { const note = endNote(next.why, steps); if (note) emit({ type: 'text', delta: note }); break; }
         before = roundMark(steps, assistant.blocks);
         guard.newRound();

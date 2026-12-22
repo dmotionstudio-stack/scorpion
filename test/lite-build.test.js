@@ -82,7 +82,7 @@ test('Scorpion Voice is a small see-through always-on-top window with a bar to d
   assert.match(main, /frame: false, transparent: true, resizable: false, alwaysOnTop: true/);
   assert.match(main, /h\('lite:window'/);
   assert.match(main, /h\('lite:hide'/);
-  assert.match(main, /if \(LITE && !quitting && !leaving\) \{ e\.preventDefault\(\); win\.hide\(\)/);
+  assert.match(main, /if \(LITE && !quitting && !leaving\) \{ e\.preventDefault\(\);[^}]*win\.hide\(\)/);
   assert.match(main, /if \(!LITE && !startHidden && store\.getSettings\(\)\.fullModeAtStart/, 'no full screen at start');
   assert.match(main, /else if \(!LITE && process\.platform === 'win32' && store\.getSettings\(\)\.taskbarAlwaysOn/, 'no taskbar rail');
   assert.match(main, /if \(LITE && !asDesktop\) showView\('orb', \{ signin: true \}\)/);
@@ -94,10 +94,10 @@ test('Scorpion Voice is a small see-through always-on-top window with a bar to d
   assert.match(read('../src/renderer/styles.css'), /body\.lite \.lite-bar \{[^}]*-webkit-app-region: drag/);
 });
 
-test('Scorpion Voice only talks and runs commands: no library, music, building, plans, agents or schedules', async () => {
+test('Scorpion Voice only talks and runs commands: no library, music, building, agents or schedules', async () => {
   const { LITE_TOOLS, ORB_TOOLS } = await import('../src/main/agent.js');
   for (const t of ['open_app', 'close_app', 'switch_window', 'system_control', 'windows_settings', 'list_files', 'open_path', 'move_file', 'copy_path', 'recycle_path', 'run_command', 'date_time', 'calculator', 'web_search', 'remember']) assert.ok(LITE_TOOLS.has(t), t);
-  for (const t of ['search_library', 'music_player', 'write_file', 'edit_file', 'start_server', 'open_preview', 'add_agent', 'mod_apply', 'own_code', 'update_plan', 'download_model', 'find_faces', 'run_code']) assert.ok(!LITE_TOOLS.has(t), t);
+  for (const t of ['search_library', 'music_player', 'write_file', 'edit_file', 'start_server', 'open_preview', 'add_agent', 'mod_apply', 'own_code', 'download_model', 'find_faces', 'run_code']) assert.ok(!LITE_TOOLS.has(t), t);
   assert.ok(!ORB_TOOLS.has('run_command'), 'the normal orb is unchanged');
   const agent = read('../src/main/agent.js');
   assert.match(agent, /\(LITE \? LITE_TOOLS : ORB_TOOLS\)\.has\(name\)/);

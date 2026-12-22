@@ -1157,6 +1157,12 @@ body.lite .lite-title { flex: 1; }
 body.lite .lite-bar button { -webkit-app-region: no-drag; background: transparent; border: 0; color: inherit; font-size: 15px; line-height: 1; padding: 4px 8px; border-radius: 6px; cursor: pointer; }
 body.lite .lite-bar button:hover { background: rgba(255, 255, 255, 0.12); color: #fff; }
 body.lite .lite-bar button[hidden] { display: none; }
+body.lite-expanded .lite-bar { height: 44px; }
+body.lite .lite-bar #lite-back:not([hidden]) { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px 6px 7px; border-radius: 999px; font-size: 13px; font-weight: 600; color: #1a1406; background: var(--accent); }
+body.lite .lite-bar #lite-back:hover { filter: brightness(1.12); color: #1a1406; background: var(--accent); }
+body.lite .lite-bar #lite-back:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+body.lite .lite-bar #lite-back i { width: 18px; height: 18px; border-radius: 50%; background: radial-gradient(circle at 50% 45%, #fff 0 14%, #ffd84a 34%, #b36a00 72%, #3a2200 100%); }
+body.lite .lite-bar #lite-back kbd { font: 600 10px system-ui, sans-serif; padding: 2px 5px; border-radius: 4px; border: 0; color: inherit; background: rgba(0, 0, 0, 0.16); }
 html:has(body.lite-compact), body.lite-compact { background: transparent !important; }
 body.lite-compact #interact { border-radius: 22px; overflow: hidden; box-shadow: inset 0 0 0 1px rgba(230, 190, 60, 0.35); }
 body.lite-compact .ix-title, body.lite-compact .ix-hint, body.lite-compact .ix-tiles, body.lite-compact .ix-taskbar, body.lite-compact .ix-facecam,
@@ -1168,8 +1174,9 @@ body.lite-compact .ix-row { flex-wrap: wrap; gap: 6px; }
 body.lite-compact .ix-ask { flex: 1 1 140px; min-width: 0; }
 body.lite-compact .ix-ask input { width: 100%; min-width: 0; }
 body.lite-expanded #interact { border-radius: 0; }
-body.lite-expanded .app { height: calc(100vh - 30px); margin-top: 30px; }
-body.lite-expanded #interact { top: 30px; }
+html:has(body.lite-expanded), body.lite-expanded { overflow: hidden; }
+body.lite-expanded .app { height: calc(100vh - 44px); margin-top: 44px; }
+body.lite-expanded #interact { top: 44px; }
 /* Scorpion Voice has no chats list: its window is the small orb, and Settings when it is opened up. */
 body.lite .sidebar, body.lite .sidebar-toggle { display: none !important; }
 body.lite .app { grid-template-columns: 1fr; }
@@ -1232,6 +1239,8 @@ body.lite-compact #interact[data-state="acting"] .ix-stage::before, body.lite-co
 body.lite-compact:not(.orb-muted) #interact[data-state="acting"] .ix-stage::after, body.lite-compact.lite-busy:not(.orb-muted) #interact[data-state="standby"] .ix-stage::after { width: 76%; border: 3px dotted color-mix(in srgb, var(--accent) 60%, #fff); animation: ixOrbit 4s linear infinite reverse; }
 @keyframes ixOrbit { to { rotate: 360deg; } }
 @media (prefers-reduced-motion: reduce) { body.lite-compact #interact .ix-stage::before, body.lite-compact #interact .ix-stage::after { animation-duration: 8s; } }
+/* Scorpion Voice, Unrestricted mode: a red dot at the top of the orb. */
+body.lite-compact.orb-free #interact::after { content: ""; position: absolute; top: 14px; left: 50%; width: 9px; height: 9px; margin-left: -4.5px; border-radius: 50%; background: #ff3b30; box-shadow: 0 0 8px #ff3b30; z-index: 5; pointer-events: none; }
 body.orb-muted.orb-autostop.lite-compact .ix-stage::after { content: '\1F3A4\2715  tap to wake'; }
 @keyframes ixListen { 0% { scale: 0.86; opacity: 1; } 100% { scale: 1.22; opacity: 0; } }
 body.lite-compact #interact[data-state="listening"] .ix-stage canvas { animation: ixBreathe 1.2s ease-in-out infinite alternate; }

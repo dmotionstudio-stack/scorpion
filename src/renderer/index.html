@@ -505,6 +505,9 @@
             <label>Voice</label>
             <div class="row lite-only" id="orb-color-row"><span>Orb colour</span><span id="orb-colors" role="radiogroup" aria-label="Orb colour"></span><input type="color" id="orb-color-custom" aria-label="Pick any colour"></div>
             <div class="row lite-only" id="orb-size-row"><span>Orb size</span><input type="range" id="orb-size" min="90" max="420" step="10" aria-label="Orb size"><span id="orb-size-val"></span></div>
+            <label class="toggle lite-only"><input type="checkbox" id="lite-online"><span>Online: search, research, browse and download without asking for the internet first. Off, it asks once for each task, and everything else works offline</span></label>
+            <label class="toggle lite-only unrestricted-toggle"><input type="checkbox" id="lite-unrestricted"><span><b>Unrestricted mode</b>: do any task without asking: commands, files, downloads, websites and the internet. Every action is written to an activity log</span></label>
+            <div class="row lite-only"><button class="btn small" type="button" id="lite-log">Show the activity log</button><span class="muted small">Risky: something it misheard, or a web page it reads, could make it do harm. A red dot shows on the orb while it is on.</span></div>
             <div class="row lite-only" id="auto-stop-row"><span>Stop listening by itself</span><select id="auto-stop" aria-label="Stop listening by itself after"><option value="0">Never</option><option value="1">After 1 minute</option><option value="5">After 5 minutes</option><option value="10">After 10 minutes</option><option value="15">After 15 minutes</option><option value="30">After 30 minutes</option><option value="60">After 1 hour</option></select></div>
             <p class="muted small lite-only">When nobody has talked to it for this long, the microphone closes and the orb turns grey. Tap the orb to wake it.</p>
             <label class="toggle lite-only"><input type="checkbox" id="listen-glow"><span>Light up the edges of the screen while it listens to you</span></label>
@@ -703,7 +706,7 @@
   </div>
   <div class="lite-bar" id="lite-bar" hidden>
     <span class="lite-title">Scorpion Voice</span>
-    <button type="button" id="lite-back" hidden title="Back to the small orb">◂ Orb</button>
+    <button type="button" id="lite-back" hidden title="Back to the orb (Esc)"><i aria-hidden="true"></i>Back to the orb<kbd>Esc</kbd></button>
     <button type="button" id="lite-settings" title="Settings">⚙</button>
     <button type="button" id="lite-hide" title="Hide the orb (Scorpion Voice stays in the tray)">×</button>
   </div>
