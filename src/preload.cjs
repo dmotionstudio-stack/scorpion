@@ -135,6 +135,7 @@ contextBridge.exposeInMainWorld('scorpion', {
   filesNew: invoke('files:new'),
   onFilesChanged: on('files:changed'),
   filesOpen: invoke('files:open'),
+  localAsk: invoke('local:ask'),
   openFilePrivacy: invoke('files:privacy'),
   openLink: invoke('link:open'),
   filesNewFolder: invoke('files:newFolder'),

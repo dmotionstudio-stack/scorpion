@@ -22,9 +22,17 @@ function voice(settings = {}, { answer = true, orb = true, services = {} } = {})
 
 test('a voice turn really has the commands, the web, research and documents', () => {
   const { fns } = voice();
-  for (const n of ['run_command', 'move_file', 'research', 'web_search', 'read_webpage', 'download_file', 'save_document', 'update_plan']) assert.ok(fns[n], n);
+  for (const n of ['run_command', 'move_file', 'research', 'web_search', 'read_webpage', 'download_file', 'save_document', 'update_plan', 'count_files']) assert.ok(fns[n], n);
   const chat = voice({}, { orb: false }).fns;
   for (const n of ['run_command', 'research', 'save_document', 'web_search']) assert.ok(!chat[n], `${n} is not in an ordinary chat`);
+});
+
+test('counting files is one call, and asks for nothing', async () => {
+  const got = [];
+  const v = voice({}, { services: { localFiles: async (a) => { got.push(a); return 'You have 3 pictures.'; } } });
+  assert.match(await v.fns.count_files.handler({ what: 'count', kind: 'pictures' }), /You have 3 pictures/);
+  assert.deepEqual(got, [{ what: 'count', kind: 'pictures', folder: 'pictures' }]);
+  assert.equal(v.asked.length, 0);
 });
 
 test('offline: the internet is asked for once a task, and a no is kept', async () => {

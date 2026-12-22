@@ -11,6 +11,7 @@
 // - At sign-in the orb greets the person it recognizes.
 // - The wake word: saying "Scorpion" starts listening.
 import { quickAnswer } from './orb-quick.js';
+import { parseLocalAsk } from '../shared/local-ask.js';
 import { instantCommand, parseQuickControl, parseMusic, parseAction, parseLook, parseSwitch, parseSoundCheck, bestApp, parseWake, parseYesNo, matchShortcut, nextIndex, callGreeting, parseConfirm } from './orb-commands.js';
 import { intentsFor, matchSpoken } from '/shared/intents.js';
 import { PLATFORM } from './palette.js';
@@ -438,6 +439,14 @@ export function initOrbSystem(ctx) {
       $('#ix-you').textContent = text;
       caption(qa);
       if (S.voice?.installed) speaker.say(qa);
+      return true;
+    }
+    // Your own files: counted, measured or opened at once, without the model.
+    const local = S.lite && S.settings.fileAccess === 'full' && parseLocalAsk(text, { lang });
+    if (local) {
+      $('#ix-you').textContent = text;
+      caption('Looking…');
+      api.localAsk(local).then((line) => say(line)).catch((err) => say(errText(err)));
       return true;
     }
     // A level or a window, at once: "set the volume to 40", "minimize Chrome". A window that is not open says so; nothing goes to the model.

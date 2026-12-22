@@ -67,6 +67,7 @@ import { windowsInput, macInput } from './remote-input.js';
 import { createControlOverlay } from './control-overlay.js';
 import { createListenGlow } from './listen-glow.js';
 import { createVoiceBrowser } from './voice-browser.js';
+import { answerLocal } from './local-files.js';
 import { research, saveNew, REPORT_FOLDER } from './research.js';
 import { webSearch, readWebpage } from './web.js';
 import { describeSettings, settingPatch, hideSecrets, findModel, describeModels } from './self-settings.js';
@@ -611,6 +612,12 @@ function stopPcEvents() {
 }
 
 // The tray's icon in Scorpion Voice always means the orb, also when Settings is open.
+// Counting and measuring your own folders, without the model (local-files.js).
+function localFiles(ask) {
+  if (store.getSettings().fileAccess !== 'full') throw new Error('Scorpion may not look through your folders: turn on full file access in Settings.');
+  return answerLocal(ask, { folderOf: (n) => app.getPath(n === 'computer' ? 'home' : n), open: (p) => winctl.openPath(p) });
+}
+
 function fromTray() {
   showWindow();
   if (LITE && win && !win.isDestroyed() && win.isResizable()) send('lite:back');
@@ -1399,6 +1406,7 @@ function agentServices(settings, signal) {
       shell.openPath(r.file).catch(() => {});
       return r;
     },
+    localFiles: (ask) => localFiles(ask),
     async saveDocument({ title, text }) {
       const file = saveNew(path.join(app.getPath('documents'), REPORT_FOLDER), title, 'txt', String(text));
       shell.openPath(file).catch(() => {});
@@ -3162,6 +3170,7 @@ function registerIpc() {
   // yes for everything. Only the system's own Privacy page is opened: the choice is the user's.
   h('files:privacy', () => (process.platform === 'darwin' ? shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles').then(() => true) : false));
   h('files:open', (p) => winctl.openPath(p));
+  h('local:ask', (ask) => localFiles(ask || {}));
   // A website (an orb bubble of your own), in the default browser: only web addresses.
   h('link:open', (url) => {
     const u = new URL(String(url));

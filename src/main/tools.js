@@ -4,6 +4,7 @@
 //   exec  — runs a shell command; needs approval unless auto-approve is on
 // All file paths are resolved inside the workspace folder and escapes are refused.
 import { dateTime, convertUnits } from './quick-answers.js';
+import { KIND_NAMES, FOLDER_NAMES } from './local-files.js';
 import { ASKS } from './self-settings.js';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -628,6 +629,16 @@ export const TOOLS = {
       if (!services?.research || !helper) throw new Error('Research is not available here.');
       const r = await services.research({ question, write: helper, signal });
       return `${UNTRUSTED}\n\nThe report is finished, saved as ${r.file} and open on the screen. It says:\n\n${r.text}\n\nNow tell the user the answer in two short sentences.`;
+    },
+  },
+  // Your own folders, counted and measured by code (local-files.js), never by the model reading a list.
+  count_files: {
+    access: 'system', requires: 'voice', noWorkspace: true, // 'system': a 'read' one is left out of a spoken turn (agent.js)
+    description: 'Count or measure the files in one of the user\'s folders at once, subfolders included. what: "count", "size", "biggest", "newest" or "free" (disk space left). kind: pictures, videos, music, documents, pdfs, spreadsheets, archives, files or folders. folder: pictures, videos, music, documents, downloads, desktop or computer (all of them). Never count from a list yourself.',
+    params: { type: 'object', properties: { what: { type: 'string', enum: ['count', 'size', 'biggest', 'newest', 'free'] }, kind: { type: 'string', enum: KIND_NAMES }, folder: { type: 'string', enum: FOLDER_NAMES } }, required: ['what'] },
+    run({ what, kind, folder }, { services }) {
+      if (what === 'open') throw new Error('Use open_path to open a folder.');
+      return services.localFiles({ what, kind: kind || 'files', folder: folder || (['pictures', 'videos', 'music', 'documents'].includes(kind) ? kind : 'computer') });
     },
   },
   save_document: {
