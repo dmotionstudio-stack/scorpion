@@ -10,6 +10,7 @@
 // way from the release's zip and latest-mac.yml; an unsigned Mac copy can't
 // replace itself) and portable copies: Scorpion says a new version is out and
 // opens its download.
+// Scorpion Voice (Windows and every Mac copy) first tries to update inside itself: only the new code, under 1 MB, no installer (code-update.js).
 // Scorpion OS updates the app with the system (updates.js).
 
 export const REPO = { owner: 'dmotionstudio-stack', repo: 'scorpion' };
@@ -74,7 +75,7 @@ export function appUpdateLine(u = {}) {
   if (!u.supported) return '';
   const name = u.name || 'Scorpion';
   if (u.error) return u.error;
-  if (u.ready) return `${name} ${u.available?.version} is ready${deltaNote(u.delta)}. It installs when ${name} restarts.`;
+  if (u.ready) return `${name} ${u.available?.version} is ready${deltaNote(u.delta)}. It ${u.inside ? 'is used' : 'installs'} when ${name} restarts.`;
   if (u.downloading) return `Downloading ${name} ${u.available?.version}… ${u.progress ?? 0}%${deltaNote(u.delta)}`;
   if (u.checking) return 'Looking for a new version…';
   if (u.available) return `${name} ${u.available.version} is out (you have ${u.current}).`;
@@ -86,13 +87,14 @@ export function appUpdateLine(u = {}) {
 //         openExternal(url), notify({ title, body, onClick }), fetchJson(url),
 //         saveSettings(patch) (keeps when it last looked),
 //         macSigned() (macOS: resolves true when this copy carries a Developer ID signature) }
-export function createAppUpdates({ voice = false, log = () => {}, version, platform = process.platform, arch = process.arch, packaged, portable, getSettings, saveSettings = () => {}, send, openExternal, notify, fetchJson, macSigned = async () => false }) {
+export function createAppUpdates({ voice = false, log = () => {}, version, platform = process.platform, arch = process.arch, packaged, portable, getSettings, saveSettings = () => {}, send, openExternal, notify, fetchJson, macSigned = async () => false, code = null, relaunch = () => {} }) {
   const supported = packaged && (platform === 'win32' || platform === 'darwin') && !process.env.SCORPION_NO_UPDATES;
   // Windows (installed) and a Developer-ID-signed Mac copy: Scorpion installs its updates itself.
   let installs = supported && platform === 'win32' && !portable;
   let macKnown = false;
   const brand = voice ? 'Scorpion Voice' : 'Scorpion';
-  const U = { name: brand, supported, installs, current: version, checking: false, downloading: false, progress: null, delta: null, ready: false, available: null, lastCheck: null, error: null };
+  let inside = false; // the version that is ready was put together inside the app (code-update.js): a restart is all it takes
+  const U = { name: brand, inside: Boolean(voice && code), supported, installs, current: version, checking: false, downloading: false, progress: null, delta: null, ready: false, available: null, lastCheck: null, error: null };
   const view = () => ({ ...U, line: appUpdateLine(U) });
   const changed = () => send('app:updates', view());
   let updater = null;
@@ -128,6 +130,29 @@ export function createAppUpdates({ voice = false, log = () => {}, version, platf
     notify({ title, body, onClick });
   }
 
+  // Scorpion Voice: only the new code, put in place inside the app. false: this release has none that fits, or it did not work; the usual way then.
+  async function updateInside({ version: next, release }) {
+    if (!code) return false;
+    try {
+      const pack = await code.find(release, next);
+      if (!pack) { log('info', `no in-app update to ${next} for this copy`); return false; }
+      const mb = (n) => `${(n / 1e6).toFixed(1)} MB`;
+      const whole = (release.assets || []).find((a) => a.browser_download_url === pickDownload(release, { platform, arch }))?.size;
+      U.available = { version: next, url: null };
+      U.delta = whole ? { download: mb(pack.size), full: mb(whole) } : null;
+      U.checking = false; U.downloading = true; U.progress = 0; changed();
+      await code.stage(pack, (p) => { U.progress = p; changed(); });
+      log('info', `in-app update to ${next} is ready (${pack.size} bytes)`);
+      inside = true; U.ready = true;
+      announce(`${brand} ${next} is ready`, `Restart ${brand} to use it. Click to restart now.`, restart);
+      return true;
+    } catch (err) {
+      log('error', `in-app update to ${next}: ${err?.message || err}`);
+      U.available = null; U.delta = null;
+      return false;
+    } finally { U.downloading = false; U.progress = null; }
+  }
+
   async function check({ quiet = false } = {}) {
     if (!supported || U.checking || U.downloading) return view();
     U.checking = true; U.error = null; changed();
@@ -143,6 +168,14 @@ export function createAppUpdates({ voice = false, log = () => {}, version, platf
         U.lastCheck = Date.now();
         saveSettings({ appUpdateChecked: U.lastCheck });
         U.available = null;
+      } else if (voiceRel && quiet && code?.refused?.(voiceRel.version)) {
+        U.available = null; // it did not start on this computer: its installer is not fetched by itself either, only when you press Check now
+      } else if (voiceRel && U.ready && U.available?.version === voiceRel.version) {
+        U.lastCheck = Date.now(); // already here, waiting for the restart
+        saveSettings({ appUpdateChecked: U.lastCheck });
+      } else if (voiceRel && await updateInside(voiceRel)) {
+        U.lastCheck = Date.now();
+        saveSettings({ appUpdateChecked: U.lastCheck });
       } else if (installs) {
         const up = await nsis();
         // One range at a time: GitHub's download servers answer a request for several ranges at once with 501, and the update then fell back to the whole file.
@@ -179,8 +212,9 @@ export function createAppUpdates({ voice = false, log = () => {}, version, platf
     return view();
   }
 
-  // Windows and signed Mac copies: quit and install now (Scorpion starts again afterwards).
+  // An update inside the app: start again. Windows and signed Mac copies: quit and install now (Scorpion starts again afterwards).
   function restart() {
+    if (U.ready && inside) { setImmediate(relaunch); return view(); }
     if (!updater || !U.ready) return view();
     setImmediate(() => updater.quitAndInstall(true, true));
     return view();

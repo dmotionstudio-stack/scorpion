@@ -66,6 +66,7 @@ import { createRemoteControl, APPROVE_MS } from './remote-control.js';
 import { windowsInput, macInput } from './remote-input.js';
 import { createControlOverlay } from './control-overlay.js';
 import { createListenGlow } from './listen-glow.js';
+import { createCodeUpdates, healthyCode } from './code-update.js';
 import { createRest } from '../shared/rest.js';
 import * as mouseControl from './mouse-control.js';
 import * as screenControl from './screen-control.js';
@@ -3527,8 +3528,24 @@ app.whenReady().then(async () => {
     updates = createUpdates({ sys: winctl, send, getSettings: store.getSettings, updateSettings: store.updateSettings, onInstallAsked: () => showView('settings', { section: 'system' }) });
     updates.start();
   } else { // Scorpion Voice (lite) updates from its own releases (app-updates.js voice)
+    // Scorpion Voice updates inside itself (code-update.js): started by boot.js, which says which version is the installed one.
+    const inApp = LITE && app.isPackaged && !portableDir && globalThis.scorpionInstalled;
+    if (inApp) setTimeout(() => { try { healthyCode(app.getPath('userData'), app.getVersion(), globalThis.scorpionInstalled); } catch { /* next start */ } }, 10_000);
     appUpdates = createAppUpdates({
       voice: LITE,
+      relaunch: () => { app.relaunch(); quitting = true; app.quit(); },
+      code: inApp ? createCodeUpdates({
+        data: app.getPath('userData'), resources: process.resourcesPath, installed: globalThis.scorpionInstalled,
+        fetchJson: async (url) => { const res = await net.fetch(url); if (!res.ok) throw new Error(`GitHub answered ${res.status}`); return res.json(); },
+        fetchBytes: async (url, onPercent) => {
+          const res = await net.fetch(url);
+          if (!res.ok) throw new Error(`GitHub answered ${res.status}`);
+          const total = Number(res.headers.get('content-length')) || 0, parts = [];
+          let got = 0;
+          for await (const c of res.body) { got += c.length; if (got > 64 * 1024 * 1024) throw new Error('The update is too big.'); parts.push(Buffer.from(c)); if (total) onPercent(Math.min(100, Math.round((got / total) * 100))); }
+          return Buffer.concat(parts);
+        },
+      }) : null,
       // What the updater does, a line each (which version, how much it downloads: only the changes or the whole file); the file stays small.
       log: (level, message) => {
         try {

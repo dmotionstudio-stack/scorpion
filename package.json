@@ -17,7 +17,7 @@
     "dist": "electron-builder",
     "dist:portable": "electron-builder --win dir && node scripts/make-portable.mjs",
     "dist:linux": "electron-builder --linux",
-    "dist:lite:win": "node scripts/make-lite-config.mjs && electron-builder --win --x64 --config electron-builder.lite.json --publish never",
+    "dist:lite:win": "node scripts/make-lite-config.mjs && electron-builder --win --x64 --config electron-builder.lite.json --publish never && node scripts/make-update-pack.mjs",
     "dist:lite:mac": "node scripts/make-lite-config.mjs && electron-builder --mac --config electron-builder.lite.json --publish never"
   },
   "dependencies": {

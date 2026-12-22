@@ -28,7 +28,9 @@ export function initAppUpdates({ $, api, S, toast, errText }) {
     $('#app-upd-n').disabled = $('#app-upd-unit').disabled = S.settings.appUpdates === false;
     $('#app-upd-last').textContent = U.lastCheck ? `Last looked ${new Date(U.lastCheck).toLocaleDateString([], { month: 'short', day: 'numeric' })}` : '';
     $('#app-upd-notify').checked = S.settings.appUpdateNotify !== false;
-    $('#app-upd-note').textContent = U.installs
+    $('#app-upd-note').textContent = U.inside
+      ? `New versions arrive inside ${U.name}: only the new code is downloaded (about 1 MB) and it is used after a restart, with no installer. Only when its engine changes is a bigger download needed. Your chats, models and settings stay as they are.`
+      : U.installs
       ? `New versions download in the background and install when ${U.name || 'Scorpion'} restarts. Your chats, models and settings stay as they are.`
       : `${U.name || 'Scorpion'} tells you when a new version is out and opens its download.`;
   }

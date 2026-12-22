@@ -23,7 +23,7 @@ export function liteConfig(pkg) {
   c.directories = { ...(base.directories || {}), output: 'release-lite' };
   delete c.publish; // a lite copy has no updater yet: it is downloaded
   c.files = [...base.files, ...LITE_EXCLUDES];
-  c.extraMetadata = { name: 'scorpion-voice', productName: LITE_NAME, scorpionFlavor: 'lite' };
+  c.extraMetadata = { name: 'scorpion-voice', productName: LITE_NAME, scorpionFlavor: 'lite', main: 'src/boot.js' }; // boot.js: it updates inside itself
   // The platform's own file list is the one electron-builder uses for that platform, so the exclusions go there too.
   c.win = { ...base.win, icon: VOICE_ICON, files: [...(base.win?.files || []), ...LITE_EXCLUDES, ...WIN_ONLY_EXCLUDES], artifactName: 'Scorpion-Voice-Setup-${version}.${ext}' };
   c.nsis = { ...base.nsis, shortcutName: LITE_NAME, uninstallDisplayName: LITE_NAME };
