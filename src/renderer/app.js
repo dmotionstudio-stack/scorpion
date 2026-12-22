@@ -871,7 +871,7 @@ function renderVoiceButtons() {
 }
 
 async function listen(onText) {
-  if (V.starting) return;
+  if (V.starting || quietNow()) return;
   if (V.dictating) stopDictation(); // the microphone is wanted for Scorpion itself
   V.starting = true;
   V.onText = onText;
@@ -886,6 +886,8 @@ async function listen(onText) {
   } finally {
     V.starting = false;
   }
+  // Stopped, or put to sleep, while the microphone was still opening: it must not stay on.
+  if (quietNow() || V.onText !== onText) recorder.stop();
   renderVoiceButtons();
 }
 
@@ -1068,6 +1070,29 @@ async function dictateHeard(pcm) {
     return;
   }
   if (V.dictating) api.dictation({ state: 'listening' });
+}
+
+// Scorpion Voice asleep: the orb was held to sleep (or stopped by itself), or the computer itself sleeps, is locked or has its screen off (main:
+// watchRest). Nothing is said and nothing is heard. While only the orb sleeps, talking to it by hand (a tap) still works.
+let resting = false;
+const quietNow = () => S.lite === true && (resting || Boolean(orbSys?.muted && !V.talk && !V.wakeTurn && document.body.classList.contains('lite-compact')));
+speaker.quiet = quietNow;
+// Going to sleep: what is being said stops in the middle, and what was just heard is dropped, not answered. A running task finishes in silence.
+function hush() {
+  stopFillers();
+  V.talk = false;
+  V.wakeTurn = false;
+  V.onText = null;
+  recorder.stop();
+  speaker.stop();
+  if (voiceBusy()) speaker.missed = true; // the rest of the answer being written stays silent too
+  renderVoiceButtons();
+}
+function setResting(on) {
+  if (resting === on) return;
+  resting = on;
+  orbSys?.rest(on);
+  syncSoundWake();
 }
 
 function stopTalk() {
@@ -1687,17 +1712,17 @@ const orbSounds = createOrbSounds();
 // Two claps or a finger snap wake the orb (clap-detector.js). The microphone is open, with its filters off, only while the orb is.
 const soundWake = new SoundWake((how) => orbSys?.wakeBySound(how));
 async function syncSoundWake() {
-  const want = IX.open && !orbSys?.muted && S.settings.wakeSounds !== false && Boolean(S.voice?.installed);
+  const want = IX.open && !resting && !orbSys?.muted && S.settings.wakeSounds !== false && Boolean(S.voice?.installed);
   if (!want) { soundWake.stop(); return; }
   if (soundWake.active) return;
   try { if (await api.micAccess()) await soundWake.start(); } catch { /* no microphone: no waking by sound */ }
-  if (!IX.open) soundWake.stop();
+  if (!IX.open || resting || orbSys?.muted) soundWake.stop(); // asleep while it was opening
 }
 function tickInteract() {
   const state = interactState();
   const el = $('#interact');
   if (el.dataset.state !== state) {
-    if (S.settings.orbSounds !== false && el.dataset.state) orbSounds.play(soundFor(el.dataset.state, state));
+    if (S.settings.orbSounds !== false && el.dataset.state && !quietNow()) orbSounds.play(soundFor(el.dataset.state, state));
     el.dataset.state = state;
     IX.orb?.setState(state);
     // The model shares the graphics card: fewer orb frames while it writes.
@@ -2811,8 +2836,9 @@ function wire() {
   wirePeople();
   const libraryView = initLibrary({ api, $, esc, toast, errText, gb });
   desktopUi = initDesktop({ api, $, esc, toast, errText, setView, S });
-  orbSys = initOrbSystem({ voiceBusy, orbThread: () => OT.thread, api, $, S, IX, V, speaker, recorder, toast, errText, listen, sendMessage, setView, closeInteract, openInteract, startFace, stopFace, FX, desktopUi, renderInteract, insets: () => interactBar?.insets() || { top: 0, right: 0, bottom: 0, left: 0 }, pageGestures: (r) => hands?.handle(r, { globals: false }), switchLook, applySwitch, listenToRoom: async () => (await import('./voice-focus.js')).listenToRoom(), handIsMouse, orbFps, runIntent: (it) => palette?.run(it) });
+  orbSys = initOrbSystem({ hush, voiceBusy, orbThread: () => OT.thread, api, $, S, IX, V, speaker, recorder, toast, errText, listen, sendMessage, setView, closeInteract, openInteract, startFace, stopFace, FX, desktopUi, renderInteract, insets: () => interactBar?.insets() || { top: 0, right: 0, bottom: 0, left: 0 }, pageGestures: (r) => hands?.handle(r, { globals: false }), switchLook, applySwitch, listenToRoom: async () => (await import('./voice-focus.js')).listenToRoom(), handIsMouse, orbFps, runIntent: (it) => palette?.run(it) });
   home = initHome({ api, $, esc, toast, errText, S, setView, newThread, sendMessage, openThread, openInteract, desktopUi });
+  api.onLiteRest?.(({ on } = {}) => setResting(Boolean(on)));
   hands = initHandControl({ api, $, S, V, IX, orbSys, setView, desktopUi });
   welcome = initWelcome({ api, $, S, speaker, listen, toast, errText, installVoice,
     liteWindow: async (expanded) => { if (S.lite !== true) return; await api.liteWindow(expanded ? 'expanded' : 'compact').catch(() => {}); liteMode(expanded);

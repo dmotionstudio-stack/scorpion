@@ -144,12 +144,15 @@ function act(a, se) {
   if (!pick.length) pick = menuItems(p).filter(function (x) { return norm(x.name) === want; }); // the exact name only: "Safari" is not "Quit Safari"
   if (!pick.length) return { error: 'none' };
   if (pick.length > 1) return { error: 'many', names: pick.slice(0, 8).map(function (x) { return x.type + ' | ' + x.name; }) };
-  var hit = pick[0], said = hit.type + ' | ' + hit.name, done = false;
+  var hit = pick[0], said = hit.type + ' | ' + hit.name, done = false, spot = null;
+  if (a.risk && new RegExp(a.risk, 'i').test(hit.name)) return { risky: hit.name }; // only partly named, and it deletes, sends or pays
+  try { var pos = hit.el.position(), dim = hit.el.size(); spot = [Math.round(pos[0] + dim[0] / 2), Math.round(pos[1] + dim[1] / 2)]; } catch (e) {}
+  if (a.find) return { clicked: said, spot: spot };
   if (a.plain && hit.type === 'Edit') try { hit.el.attributes.byName('AXFocused').value = true; done = true; } catch (e) {}
   if (a.plain && !done && hit.type !== 'Item') try { hit.el.actions.byName('AXPress').perform(); done = true; } catch (e) {}
-  if (done) return { clicked: said };
-  var at = hit.el.position(), size = hit.el.size();
-  return { clicked: said, at: [Math.round(at[0] + size[0] / 2), Math.round(at[1] + size[1] / 2)] }; // clicked with the mouse
+  if (done) return { clicked: said, spot: spot };
+  if (!spot) return { error: 'none' };
+  return { clicked: said, spot: spot, at: spot }; // clicked with the mouse
 }
 function run(argv) { return JSON.stringify(act(JSON.parse(argv[0]), Application('System Events'))); }
 `;
@@ -170,10 +173,15 @@ export function explain(r, { name = '', title = 'the app in front' } = {}) {
 }
 
 export const read = () => jxa({ what: 'read' });
-export async function click(name, front, { button = 'left', double = false } = {}) {
-  const r = explain(await jxa({ what: 'click', name: String(name), pid: front.pid, plain: button !== 'right' && !double }), { name, title: front.title });
+// The windows on the screen, front to back, with their program and place (no permission needed for these).
+const ORDER = `ObjC.import('CoreGraphics'); ObjC.import('Foundation');
+var l = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo(17, 0))) || [];
+JSON.stringify(l.filter(function (w) { return w.kCGWindowLayer === 0; }).map(function (w) { var b = w.kCGWindowBounds; return { pid: w.kCGWindowOwnerPID, x: b.X, y: b.Y, width: b.Width, height: b.Height }; }))`;
+export const frontToBack = async () => JSON.parse(await mac.osaScript(['-l', 'JavaScript', '-e', ORDER], { timeout: 10000 }));
+export async function click(name, front, { button = 'left', double = false, find = false, risk = null } = {}) {
+  const r = explain(await jxa({ what: 'click', name: String(name), pid: front.pid, plain: button !== 'right' && !double, find, risk }), { name, title: front.title });
   if (r.at) await mac.osaScript(['-l', 'JavaScript', '-e', jxaMouse('click', r.at[0], r.at[1], button, double ? 2 : 1)]);
-  return r.clicked;
+  return { clicked: r.clicked, risky: r.risky, at: r.spot ? { x: r.spot[0], y: r.spot[1] } : null };
 }
 export const type = async (text, front) => explain(await jxa({ what: 'type', text, pid: front.pid }));
 export const press = async (key, front) => explain(await jxa({ what: 'keys', key, pid: front.pid }));

@@ -211,12 +211,16 @@ export class Speaker {
     this.endAt = 0; // where the audio clock ends the last scheduled clip
     this.chain = Promise.resolve(); // synthesis goes one piece at a time (the voice model uses every core for each)
     this.pumping = false;
+    this.quiet = null; // () => true while nothing may be spoken (Scorpion Voice asleep: app.js)
+    this.missed = false; // part of this reply went by in silence: the rest is not picked up in mid-sentence
     this.wake = null; // resolves the pump's wait for a new piece or the end of playback
   }
 
   get busy() { return this.playing || this.queue.length > 0; }
 
   feed(delta) {
+    if (this.quiet?.()) this.missed = true;
+    if (this.missed) return;
     this.buffer += delta;
     let cut;
     while ((cut = nextCut(this.buffer, !this.spokeYet)) > 0) {
@@ -228,7 +232,8 @@ export class Speaker {
 
   // The reply is complete: speak whatever is left.
   flush() {
-    const rest = this.buffer;
+    const rest = this.missed ? '' : this.buffer;
+    this.missed = false;
     this.buffer = '';
     if (rest.trim()) this.enqueue(rest);
     else if (!this.busy) this.onIdle?.();
@@ -236,11 +241,13 @@ export class Speaker {
 
   say(text) {
     this.stop();
+    this.missed = false;
     this.feed(text);
     this.flush();
   }
 
   enqueue(text) {
+    if (this.quiet?.()) return;
     const gen = this.generation;
     const run = this.chain.then(() => (gen === this.generation ? this.synthesize(text) : null));
     this.chain = run.catch(() => {});

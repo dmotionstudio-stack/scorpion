@@ -296,9 +296,9 @@ test('holding the orb for 3 seconds stops it listening (the conversation, the wa
   assert.match(app, /d\.hold = setTimeout\(\(\) => \{[^}]*orbSys\?\.toggleMute\(\); syncSoundWake\(\); \}, 3000\)/);
   assert.match(app, /drag\.moved <= 4 && !drag\.held && S\.voice\?\.installed\) \$\('#ix-talk'\)\.click\(\)/, 'the release after a hold is not also a tap');
   assert.match(app, /if \(drag\.moved > 4\) \{ holdStop\(drag\);/, 'dragging the orb is not a hold');
-  assert.match(app, /const want = IX\.open && !orbSys\?\.muted && S\.settings\.wakeSounds/);
+  assert.match(app, /const want = IX\.open && !resting && !orbSys\?\.muted && S\.settings\.wakeSounds/);
   const orb = read('../src/renderer/orb-system.js');
-  assert.match(orb, /const wakeOn = \(\) => Boolean\(IX\.open && !O\.muted &&/);
+  assert.match(orb, /const wakeOn = \(\) => Boolean\(IX\.open && !O\.muted && !O\.resting &&/);
   assert.match(orb, /function toggleMute\(\{ auto = false \} = \{\}\) \{[\s\S]*?stopWakeListening\(\);/);
   assert.match(read('../src/renderer/styles.css'), /body\.orb-muted \.ix-stage canvas \{ filter: grayscale\(1\)/);
 });

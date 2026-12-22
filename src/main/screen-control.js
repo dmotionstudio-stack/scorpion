@@ -16,7 +16,11 @@ export const supported = process.platform === 'win32' || MAC;
 // A control whose name says it deletes, sends, pays, signs out or turns something off.
 const RISKY_CONTROL = /\b(delete|remove|erase|discard|uninstall|format|reset|wipe|empty|clear all|send|submit|post|publish|pay|buy|purchase|order|checkout|check out|donate|transfer|confirm|sign out|log ?out|shut ?down|power off|restart|reboot|sleep|hibernate|don'?t save|close without|quit|exit|terminate|kill|disable|turn off|deactivate|unsubscribe|cancel subscription|install|run as)\b/i;
 // ...or closes an app ("Close Calculator": it may hold work; a bare "Close" is just a dialog's button).
-export const clickRisk = (name) => RISKY_CONTROL.test(String(name || '')) || /^close\s+\S+/i.test(String(name || '').trim());
+const RISKY_APP = /^close\s+\S+/i;
+export const clickRisk = (name) => RISKY_CONTROL.test(String(name || '')) || RISKY_APP.test(String(name || '').trim());
+// A short name that only partly matched must not reach a risky control unasked ("del" for Delete): the full name is asked for, and asked about.
+const RISK_SOURCE = `(${RISKY_CONTROL.source})|(${RISKY_APP.source})`;
+const needsFullName = (found) => Object.assign(new Error(`That is "${found}". Ask for it by exactly that name, so the user is asked first.`), { risk: found });
 
 const MODS = { ctrl: 0x11, control: 0x11, shift: 0x10, alt: 0x12, win: 0x5b, windows: 0x5b, cmd: 0x5b, super: 0x5b };
 const NAMED = {
@@ -57,7 +61,7 @@ export function keysRisk(text, mac = MAC) {
 
 const q = win.psQuote;
 const INPUT_CS = `
-Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, WindowsBase
 Add-Type -TypeDefinition @'
 using System; using System.Runtime.InteropServices;
 public static class ScorpionInput {
@@ -68,6 +72,10 @@ public static class ScorpionInput {
   [DllImport("user32.dll", SetLastError=true)] static extern uint SendInput(uint n, INPUT[] i, int size);
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr c);
+  [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
+  public static bool IsPassword(int h) { return h != 0 && (GetWindowLong(new IntPtr(h), -16) & 0x20) != 0; } // a classic edit box that shows dots
+  public static void Aware() { try { SetThreadDpiAwarenessContext(new IntPtr(-4)); } catch { } } // real screen pixels, whatever the scaling
   static void Send(INPUT i) { SendInput(1, new INPUT[] { i }, Marshal.SizeOf(typeof(INPUT))); }
   public static void Key(ushort vk, bool up) { INPUT i = new INPUT(); i.type = 1; i.U.ki.wVk = vk; i.U.ki.dwFlags = up ? 2u : 0u; Send(i); }
   public static void Uni(char c, bool up) { INPUT i = new INPUT(); i.type = 1; i.U.ki.wScan = c; i.U.ki.dwFlags = 4u | (up ? 2u : 0u); Send(i); }
@@ -78,6 +86,7 @@ public static class ScorpionInput {
   }
 }
 '@
+[ScorpionInput]::Aware()
 `;
 
 const UI_TYPES = '$UI = @([Windows.Automation.ControlType]::Button, [Windows.Automation.ControlType]::SplitButton, [Windows.Automation.ControlType]::Edit, [Windows.Automation.ControlType]::CheckBox, [Windows.Automation.ControlType]::RadioButton, [Windows.Automation.ControlType]::ComboBox, [Windows.Automation.ControlType]::MenuItem, [Windows.Automation.ControlType]::TabItem, [Windows.Automation.ControlType]::Hyperlink, [Windows.Automation.ControlType]::ListItem)';
@@ -85,10 +94,11 @@ const UI_TYPES = '$UI = @([Windows.Automation.ControlType]::Button, [Windows.Aut
 const CONTROLS_PS = `${UI_TYPES}
 $conds = @(); foreach ($t in $UI) { $conds += New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::ControlTypeProperty, $t) }
 $conds += New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::IsKeyboardFocusableProperty, $true)
+$conds += New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::Pane)
 $root = [Windows.Automation.AutomationElement]::FromHandle([ScorpionInput]::GetForegroundWindow())
 $all = $root.FindAll([Windows.Automation.TreeScope]::Descendants, (New-Object Windows.Automation.OrCondition(,[Windows.Automation.Condition[]]$conds)))
 $list = New-Object System.Collections.ArrayList
-foreach ($e in $all) { try { $c = $e.Current; if ($c.IsOffscreen -or $c.IsPassword) { continue }; $n = [string]$c.Name; if (-not $n -and $c.ControlType.ProgrammaticName -ne 'ControlType.Edit') { continue }; [void]$list.Add([pscustomobject]@{ el = $e; type = $c.ControlType.ProgrammaticName.Replace('ControlType.', ''); name = $n.Trim() }) } catch {} ; if ($list.Count -ge 250) { break } }`;
+foreach ($e in $all) { try { $c = $e.Current; if ($c.IsOffscreen -or $c.IsPassword) { continue }; $n = [string]$c.Name; $ty = $c.ControlType.ProgrammaticName.Replace('ControlType.', ''); if ($ty -eq 'Pane') { $ty = switch -Regex ([string]$c.ClassName) { '\\bbutton\\b' { 'Button' } '\\bedit\\b|richedit' { 'Edit' } '\\bcombobox\\b' { 'ComboBox' } default { '' } }; if (-not $ty) { continue }; if ($ty -eq 'Edit' -and [ScorpionInput]::IsPassword($c.NativeWindowHandle)) { continue }; if ($ty -eq 'Edit' -and $n.Length -gt 60) { $n = '' } }; if (-not $n -and $ty -ne 'Edit') { continue }; [void]$list.Add([pscustomobject]@{ el = $e; type = $ty; name = $n.Trim() }) } catch {} ; if ($list.Count -ge 250) { break } }`;
 
 // What the app in front shows: one line per control ("Button | Save").
 export async function readScreen() {
@@ -104,9 +114,18 @@ foreach ($x in ($list | Select-Object -First 120)) { $x.type + "\`t" + $(if ($x.
   return { title, rows };
 }
 
+// The app window behind Scorpion: when the orb was tapped it is Scorpion that is in front, but the app behind it is meant.
+const ours = (w) => w.pid === process.pid || /^scorpion voice$/i.test(w.process);
+async function behind(wins) {
+  if (!MAC) return wins.find((w) => !ours(w) && !w.minimized) || null; // Windows lists them front to back
+  const pids = await macScreen.frontToBack().catch(() => []);
+  for (const { pid } of pids) { const w = wins.find((x) => x.pid === pid && !ours(x) && !x.minimized); if (w) return w; }
+  return null;
+}
+
 // Never act on Scorpion Voice itself, or on nothing: the window in front must be another app (or the one asked for). It is only brought to
 // the front when it is not already there (that takes about a second and a half).
-async function frontApp(target) {
+export async function frontApp(target) {
   let wins = await os.listWindows();
   let front = wins.find((w) => w.active);
   const isTarget = (f) => Boolean(f) && os.matchByName(target, wins, (w) => `${w.title} ${w.process}`).best?.hwnd === f.hwnd;
@@ -117,14 +136,48 @@ async function frontApp(target) {
     front = wins.find((w) => w.active);
     if (!isTarget(front)) throw new Error(`I could not bring "${target}" to the front, so I did nothing. The app in front is ${front?.title || 'unknown'}.`);
   }
+  if (!target && (!front || ours(front))) {
+    const next = await behind(wins);
+    if (next) {
+      await os.windowByHandle(next.hwnd, 'focus');
+      await new Promise((r) => setTimeout(r, 200));
+      wins = await os.listWindows();
+      front = wins.find((w) => w.active);
+    }
+  }
   if (!front) throw new Error('No app is in front. Say which app, for example "in Notepad".');
-  if (front.pid === process.pid || /^scorpion voice$/i.test(front.process)) throw new Error('Scorpion is in front, not another app. Say which app to use, for example "in Notepad".');
+  if (ours(front)) throw new Error('Scorpion is in front, not another app. Say which app to use, for example "in Notepad".');
   return front;
 }
 
-export async function clickControl(name, { window: target, button = 'left', double = false } = {}) {
+// The middle of the window in front (or, when Scorpion is in front, of the one behind it), in the mouse's units.
+export async function frontCenter(target) {
   const front = await frontApp(target);
-  if (MAC) return { front, clicked: await macScreen.click(name, front, { button, double }) };
+  const r = MAC ? (await macScreen.frontToBack()).find((w) => w.pid === front.pid) : (await win.windowRects())?.find((w) => String(w.hwnd) === String(front.hwnd));
+  if (!r) throw new Error(`I can't tell where the ${front.title} window is.`);
+  return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) };
+}
+
+// What is under a spot (Windows): the name of the control there, '' when it has none; a password field and an unreadable spot say so by failing.
+export async function nameAt(x, y) {
+  const out = await win.runPs(`${INPUT_CS}
+$e = [Windows.Automation.AutomationElement]::FromPoint((New-Object Windows.Point(${Number(x)}, ${Number(y)})))
+'AT\t' + $e.Current.Name`, { timeout: 15000 });
+  if (!out.startsWith('AT\t') && out.trim() !== 'AT') throw new Error('not readable');
+  return out.slice(3).trim();
+}
+
+// Where a control is (its middle), found by its name exactly as clickControl does.
+export const locate = async (name, { window: target } = {}) => { const r = await clickControl(name, { window: target, find: true }); if (!r.at) throw new Error(`I can't tell where "${name}" is.`); return r.at; };
+
+export async function clickControl(name, { window: target, button = 'left', double = false, find = false } = {}) {
+  const front = await frontApp(target);
+  const asked = find || clickRisk(name); // a risky name was already asked about by its caller
+  if (MAC) {
+    const r = await macScreen.click(name, front, { button, double, find, risk: asked ? null : RISK_SOURCE });
+    if (r.risky) throw needsFullName(r.risky);
+    return { front, clicked: r.clicked, at: r.at };
+  }
   const out = await win.runPs(`${INPUT_CS}
 ${CONTROLS_PS}
 $want = ${q(String(name).trim().toLowerCase())}
@@ -133,18 +186,22 @@ $part = @($list | Where-Object { $_.name.ToLower().Contains($want) })
 $pick = if ($exact.Count -ge 1) { $exact } else { $part }
 if ($pick.Count -eq 0) { 'NONE' }
 elseif ($pick.Count -gt 1 -and $exact.Count -ne 1) { 'MANY\t' + (($pick | Select-Object -First 8 | ForEach-Object { $_.type + ' | ' + $_.name }) -join '; ') }
+elseif (${asked ? '$false' : '$true'} -and $pick[0].name -match ${q(RISK_SOURCE)}) { 'RISK\t' + $pick[0].name }
 else {
   $e = $pick[0].el
+  $r = $e.Current.BoundingRectangle; $at = if ($r.Width -gt 0 -and -not $r.IsEmpty) { [string][int]($r.X + $r.Width / 2) + '\t' + [int]($r.Y + $r.Height / 2) } else { '\t' }
   $right = ${button === 'right' ? '$true' : '$false'}; $dbl = ${double ? '$true' : '$false'}
-  $done = $false
+  $done = ${find ? '$true' : '$false'}
   if (-not $right -and -not $dbl) { try { $p = $e.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern); $p.Invoke(); $done = $true } catch {} }
   if (-not $done -and -not $right -and -not $dbl) { try { $p = $e.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern); $p.Select(); $done = $true } catch {} }
-  if (-not $done) { $r = $e.Current.BoundingRectangle; [ScorpionInput]::Click([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2), $right, $dbl) }
-  'OK\t' + $pick[0].type + ' | ' + $pick[0].name
+  if (-not $done) { [ScorpionInput]::Click([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2), $right, $dbl) }
+  'OK\t' + $at + '\t' + $pick[0].type + ' | ' + $pick[0].name
 }`, { timeout: 30000 });
   if (out === 'NONE') throw new Error(`I don't see a control called "${name}" in ${front.title}. Use screen_read to see what is there.`);
   if (out.startsWith('MANY\t')) throw new Error(`Several controls match "${name}": ${out.slice(5)}. Use the exact name.`);
-  return { front, clicked: out.replace(/^OK\t/, '') };
+  if (out.startsWith('RISK\t')) throw needsFullName(out.slice(5));
+  const [, x, y, ...rest] = out.split('\t');
+  return { front, clicked: rest.join(' '), at: x && y ? { x: Number(x), y: Number(y) } : null };
 }
 
 export async function typeText(text, { window: target } = {}) {
@@ -156,7 +213,7 @@ export async function typeText(text, { window: target } = {}) {
   const b64 = Buffer.from(s, 'utf8').toString('base64');
   await win.runPs(`${INPUT_CS}
 $f = [Windows.Automation.AutomationElement]::FocusedElement
-if ($f -ne $null -and $f.Current.IsPassword) { throw 'The field in front is a password field: I never type into those.' }
+if ($f -ne $null -and ($f.Current.IsPassword -or ($f.Current.ClassName -match '\\bedit\\b' -and [ScorpionInput]::IsPassword($f.Current.NativeWindowHandle)))) { throw 'The field in front is a password field: I never type into those.' }
 $t = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(${q(b64)}))
 foreach ($c in $t.ToCharArray()) {
   if ($c -eq [char]10) { [ScorpionInput]::Key(13, $false); [ScorpionInput]::Key(13, $true) }

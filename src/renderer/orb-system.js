@@ -12,6 +12,7 @@
 // - The wake word: saying "Scorpion" starts listening.
 import { quickAnswer } from './orb-quick.js';
 import { parseLocalAsk } from '../shared/local-ask.js';
+import { parseOrders } from '../shared/voice-mouse.js';
 import { instantCommand, parseQuickControl, parseMusic, parseAction, parseLook, parseSwitch, parseSoundCheck, bestApp, parseWake, parseYesNo, matchShortcut, nextIndex, callGreeting, parseConfirm } from './orb-commands.js';
 import { intentsFor, matchSpoken } from '/shared/intents.js';
 import { PLATFORM } from './palette.js';
@@ -449,6 +450,25 @@ export function initOrbSystem(ctx) {
       api.localAsk(local).then((line) => say(line)).catch((err) => say(errText(err)));
       return true;
     }
+    // The mouse, the keyboard, a window to a side or the other screen: a plain order is done at once ("scroll down", "click Save", "type hello").
+    const steps = S.lite && parseOrders(text, { lang });
+    if (steps) {
+      $('#ix-you').textContent = text;
+      caption('On it…');
+      const go = (more) => api.liteControl({ steps, ...more }).then((r) => {
+        if (r?.ok) { caption('Done.'); return; } // seen on the screen: not said out loud
+        if (r?.ask) {
+          if (!S.voice?.installed) { api.liteControlEnd(); say(`I didn't ${r.ask}: that needs a yes, and I can't hear one without the voice.`); return; }
+          confirmAloud(`Should I ${r.ask}? Say yes to confirm, or no.`, () => go({ from: r.at, confirmed: true }), 'Okay, I left it.', () => api.liteControlEnd());
+          return;
+        }
+        // A button or an app it can't find by that name: the model looks at the screen and works out what was meant.
+        if (!r?.at && /control called|Several controls|No open window matches/.test(r?.error || '')) { V.wakeTurn = true; sendMessage(text, { spoken: true, orb: true }); scheduleWake(800); return; }
+        say(r?.at ? `I got as far as step ${r.at}. ${r.error}` : r?.error || "That didn't work.");
+      }).catch((err) => say(errText(err)));
+      go({});
+      return true;
+    }
     // A level or a window, at once: "set the volume to 40", "minimize Chrome". A window that is not open says so; nothing goes to the model.
     const qc = parseQuickControl(text, { lang });
     // Closing an app can lose unsaved work, so it asks first and only a plain yes closes it (without a voice to ask with, the model's own approval card does it).
@@ -734,6 +754,7 @@ export function initOrbSystem(ctx) {
     if (strict) O.askTimer = setTimeout(() => { if (O.approval) { speaker.say('No answer, so I cancelled it.'); answer(false); } }, 25000);
     const wait = () => {
       if (!O.approval) { O.asking = false; return; }
+      if (!O.asking) return; // put to sleep: asked again on waking
       if (speaker.busy || V.transcribing || V.starting) { setTimeout(wait, 150); return; }
       if (O.wakeListening || V.onText) { setTimeout(wait, 150); return; } // the microphone is busy
       listen((text) => {
@@ -749,14 +770,15 @@ export function initOrbSystem(ctx) {
   }
 
   // A one-off spoken question for an instant command ("close Chrome"): only a plain yes runs it; no, silence or a muddle leaves things as they are.
-  function confirmAloud(question, run) {
+  function confirmAloud(question, run, no = 'Okay, I left it open.', left = () => {}) {
     O.asking = true;
     speaker.say(question);
     const wait = () => {
+      if (!O.asking) { left(); return; } // put to sleep meanwhile
       if (speaker.busy || V.transcribing || V.starting || O.wakeListening || V.onText) { setTimeout(wait, 150); return; }
       listen((heard) => {
         O.asking = false;
-        if (parseConfirm(heard) === true) run(); else say("Okay, I left it open.");
+        if (parseConfirm(heard) === true) run(); else { left(); say(no); }
       });
     };
     setTimeout(wait, 200);
@@ -818,7 +840,7 @@ export function initOrbSystem(ctx) {
   // While it's on, Scorpion listens for speech; each thing said is
   // transcribed on this computer and only acted on if it starts with
   // "Scorpion". Nothing is recorded or kept.
-  const wakeOn = () => Boolean(IX.open && !O.muted && (S.settings.wakeWord || voiceOnly()) && S.voice?.installed);
+  const wakeOn = () => Boolean(IX.open && !O.muted && !O.resting && (S.settings.wakeWord || voiceOnly()) && S.voice?.installed);
   function scheduleWake(ms = 400) {
     clearTimeout(O.wakeTimer);
     if (wakeOn()) O.wakeTimer = setTimeout(wakeTick, ms);
@@ -849,7 +871,7 @@ export function initOrbSystem(ctx) {
   }
   // Two claps or a finger snap: the same as hearing its name, if it is not already busy. The humanoid sways its head hello.
   function wakeBySound(how) {
-    if (!IX.open || O.away || S.settings.wakeSounds === false) return;
+    if (!IX.open || O.away || O.muted || O.resting || S.settings.wakeSounds === false) return;
     const busy = V.talk || V.dictating || V.starting || V.transcribing || speaker.busy || O.approval || O.asking || voiceBusy() || (ctx.recorder.active && !O.wakeListening);
     if (busy) return;
     IX.orb?.react?.('wave');
@@ -884,11 +906,29 @@ export function initOrbSystem(ctx) {
     document.body.classList.toggle('orb-muted', O.muted);
     document.body.classList.toggle('orb-autostop', O.autoStopped);
     if (O.muted) {
-      clearTimeout(O.wakeTimer);
-      if (V.talk) $('#ix-talk').click();
       stopWakeListening();
-    } else scheduleWake(300);
+      quieten();
+    } else wakeAgain();
     return O.muted;
+  }
+  // Asleep: no talking, no listening, no question left hanging (one that waits for a yes is asked again on waking).
+  function quieten() {
+    clearTimeout(O.wakeTimer);
+    O.asking = false;
+    O.wakeListening = false;
+    ctx.hush?.();
+    renderInteract();
+  }
+  function wakeAgain() {
+    if (O.muted || O.resting) return;
+    O.asking = false;
+    if (O.approval) onApproval(O.approval);
+    scheduleWake(300);
+  }
+  // The computer sleeps, is locked or has its screen off (app.js: setResting). An orb that was already asleep stays asleep afterwards.
+  function rest(on) {
+    O.resting = Boolean(on);
+    if (O.resting) { stopWakeListening(); quieten(); } else wakeAgain();
   }
   async function toggleWake(want) {
     const on = typeof want === 'boolean' ? want : !S.settings.wakeWord;
@@ -976,7 +1016,7 @@ export function initOrbSystem(ctx) {
 
   return {
     onOpen, onClose, state, handleSpoken, instant, handleGesture, onApproval, clearApproval, returnToOrb, greeted, scheduleWake, stopWake: stopWakeListening, leave: leaveOrb,
-    toggleGuide, goHome, handleGlobals, togglePause, toggleWake, wakeBySound, toggleMute, get muted() { return Boolean(O.muted); }, get autoStopped() { return Boolean(O.autoStopped); },
+    toggleGuide, goHome, handleGlobals, togglePause, toggleWake, wakeBySound, toggleMute, rest, get resting() { return Boolean(O.resting); }, get muted() { return Boolean(O.muted); }, get autoStopped() { return Boolean(O.autoStopped); },
     // For the taskbar on the orb's screen: a place (Apps, Files) over the orb, a window into a tile of the orb, the stage.
     openFolder: (dir) => leaveOrb(() => (desktopUi ? desktopUi.showFiles(dir) : api.shellLinkOpen(dir))),
     place: (id) => { const p = PLACES.find((x) => x.id === id); if (p) activate(p); else leaveOrb(() => setView('home')); },

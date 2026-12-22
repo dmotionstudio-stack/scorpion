@@ -66,6 +66,10 @@ import { createRemoteControl, APPROVE_MS } from './remote-control.js';
 import { windowsInput, macInput } from './remote-input.js';
 import { createControlOverlay } from './control-overlay.js';
 import { createListenGlow } from './listen-glow.js';
+import { createRest } from '../shared/rest.js';
+import * as mouseControl from './mouse-control.js';
+import * as screenControl from './screen-control.js';
+import { spotOf } from '../shared/voice-mouse.js';
 import { createVoiceBrowser } from './voice-browser.js';
 import { answerLocal } from './local-files.js';
 import { research, saveNew, REPORT_FOLDER } from './research.js';
@@ -75,6 +79,7 @@ import * as macControl from './mac-control.js';
 import { TOOLS, fileSystemRoots } from './tools.js';
 import { applyEvent } from '../shared/events.js';
 import { findIntent, MAIN_CONTROLS } from '../shared/intents.js';
+import { asksOnline } from '../shared/online-ask.js';
 import { LITE, LITE_DEFAULTS } from './flavor.js';
 import { compactBounds, expandedBounds, resizedBounds, keepInside, sizeFor } from '../shared/lite-window.js';
 import { buildFunctions, buildSystemPrompt, withDocumentContext, withConversationRecall, isFactualQuestion, thinkingFor, createLoopGuard } from './agent.js';
@@ -1047,7 +1052,76 @@ ipcMain.on('rc:banner-stop', (e) => { if (rcBanner && !rcBanner.isDestroyed() &&
 
 // The screen shows when the PC is being controlled (control-overlay.js): Scorpion's PC tools, remote control and the hands' clicks.
 let controlOverlayAt = null;
-const controlOverlay = () => (controlOverlayAt ??= createControlOverlay({ BrowserWindow, screen, enabled: () => store.getSettings().showControl !== false }));
+const controlOverlay = () => (controlOverlayAt ??= createControlOverlay({
+  BrowserWindow, screen, enabled: () => store.getSettings().showControl !== false,
+  // Scorpion Voice: on the screen the orb is on, with a key that stops the task while it runs (the microphone is busy then).
+  ...(LITE ? { near: () => (win && !win.isDestroyed() ? win.getBounds() : null), stopKey: process.platform === 'darwin' ? '⌘⌥⇧K' : 'Ctrl+Alt+Shift+K', onTask: taskKey } : {}),
+}));
+let taskThread = null; // the voice task shown on the screen
+let taskKeyOn = false;
+let ordersRunning = null; // plain spoken orders being carried out (h('lite:control'))
+function taskKey(on) {
+  try {
+    if (on && !taskKeyOn) taskKeyOn = globalShortcut.register(RC_KEY, () => { ordersRunning?.abort(); running.get(taskThread)?.abort(); });
+    else if (!on && taskKeyOn) { taskKeyOn = false; globalShortcut.unregister(RC_KEY); }
+  } catch { /* the key is taken: the orb still stops it */ }
+}
+function showTask(threadId, ev) {
+  const t = controlOverlay().task;
+  if (ev.type === 'tool') { taskThread = threadId; t.step(ev.id, ev.name, ev.args); }
+  else if (ev.type === 'tool-result') t.result(ev.id, ev.ok);
+  else if (ev.type === 'plan') t.plan(ev.steps);
+}
+
+// A plain spoken order, as the tool that would do it (for the label on the screen), and done.
+const orderTool = (c) => ({ mouse: ['screen_mouse', c], type: ['screen_type', c], keys: ['screen_keys', c], place: ['screen_place', c], open: ['open_app', c] })[c?.do] || ['unknown', {}];
+async function runOrder(c, confirmed) {
+  if (c.do === 'mouse') return mouseControl.act({ ...c, confirmed });
+  if (c.do === 'type') return screenControl.typeText(c.text, { window: c.window });
+  if (c.do === 'keys') return screenControl.pressKeys(c.keys, { window: c.window });
+  if (c.do === 'place') return mouseControl.place(c.where, c.window);
+  if (c.do !== 'open') throw new Error('Unknown order');
+  const r = await winctl.openApp(String(c.name).slice(0, 60));
+  // The next step is meant for this app: wait until its window is in front.
+  const name = String(r.opened || c.name).toLowerCase();
+  for (let i = 0; i < 40; i++) {
+    const front = (await winctl.listWindows()).find((w) => w.active);
+    if (front && `${front.title} ${front.process} ${front.exe || ''}`.toLowerCase().includes(name.split(/\s+/)[0])) { await new Promise((done) => setTimeout(done, 400)); return r; }
+    await new Promise((done) => setTimeout(done, 200));
+  }
+  throw new Error(`${r.opened || c.name} did not come to the front, so I stopped there.`);
+}
+
+// Scorpion Voice's mouse (mouse-control.js), in the mouse's own units: real pixels on Windows, points on a Mac.
+function setUpMouse() {
+  const real = (r) => (process.platform === 'win32' ? screen.dipToScreenRect(null, r) : r);
+  const screens = () => screen.getAllDisplays().map((d) => ({ ...real(d.bounds), work: real(d.workArea) }));
+  mouseControl.initMouse({
+    screens,
+    cursor: () => { const p = screen.getCursorScreenPoint(); return process.platform === 'win32' ? screen.dipToScreenPoint(p) : p; },
+    own: () => BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed() && w.isVisible() && w.isFocusable()).map((w) => real(w.getBounds())), // not the click-through ones
+    shown: (c, p, s) => {
+      const at = screen.getAllDisplays()[screens().findIndex((x) => x.x === s.x && x.y === s.y)];
+      controlOverlay().input(c, { nx: (p.x - s.x) / s.width, ny: (p.y - s.y) / s.height, bounds: at?.bounds });
+    },
+  });
+}
+
+// Asleep, locked, or the Mac's screen off: Scorpion Voice stops talking and closes the microphone until you are back (shared/rest.js).
+function watchRest() {
+  const rest = createRest((on) => send('lite:rest', { on }));
+  powerMonitor.on('suspend', () => rest.begin('asleep'));
+  powerMonitor.on('resume', () => rest.end('asleep'));
+  powerMonitor.on('lock-screen', () => rest.begin('locked'));
+  powerMonitor.on('unlock-screen', () => rest.end('locked'));
+  if (process.platform !== 'darwin') return;
+  powerMonitor.on('user-did-resign-active', () => rest.begin('away')); // another person's session is in front
+  powerMonitor.on('user-did-become-active', () => rest.end('away'));
+  try {
+    systemPreferences.subscribeWorkspaceNotification('NSWorkspaceScreensDidSleepNotification', () => rest.begin('screen'));
+    systemPreferences.subscribeWorkspaceNotification('NSWorkspaceScreensDidWakeNotification', () => rest.end('screen'));
+  } catch { /* sleep and lock still work */ }
+}
 
 // Scorpion Voice: the edges of the screen glow while it listens (listen-glow.js), on the screen the orb is on.
 let listenGlowAt = null;
@@ -1494,7 +1568,8 @@ async function runAgentTurn({ thread, text, displayText = text, approve, workspa
   cancelIdleSummary(); // a reply never waits for a summary of an idle chat
   running.set(threadId, controller);
   const emit = (ev) => {
-    if (ev.type === 'tool') controlOverlay().tool(ev.name, ev.args); // what Scorpion does on the PC shows on the screen
+    if (LITE && orb) showTask(threadId, ev);
+    else if (ev.type === 'tool') controlOverlay().tool(ev.name, ev.args); // what Scorpion does on the PC shows on the screen
     applyEvent(assistant.blocks, ev);
     send('chat:event', { threadId, ...ev });
     // Keep the saved chat close to what is on screen, so a crash or a quit does not lose a long answer.
@@ -1563,6 +1638,8 @@ async function runAgentTurn({ thread, text, displayText = text, approve, workspa
       signal: controller.signal,
       functions: buildFunctions({
         orb, settings, agent, guard, rag: searcher, memory, threadId, emit, requestApproval, requestFolderAccess, allowedFolders, ...toolFlags(),
+        // Scorpion Voice: asking for something online is the permission for the internet, for this task (never for a scheduled run).
+        internetOk: LITE && orb && interactive && asksOnline(displayText),
         services: agentServices(settings, controller.signal), onUnrestricted: logUnrestricted,
         signal: controller.signal, streamedText: () => streamed,
         runHelper: (opts) => (source.remote ? remote.runRemoteHelper({ ...opts, provider: source, apiKey: providerKey(source) }) : engine.runHelperTurn({ ...opts, slot, threadId })),
@@ -1610,6 +1687,7 @@ async function runAgentTurn({ thread, text, displayText = text, approve, workspa
   } finally {
     lastModelUse = Date.now();
     running.delete(threadId);
+    if (LITE && orb && taskThread === threadId) controlOverlayAt?.task.end({ stopped: assistant.stopped, error: Boolean(assistant.error) });
     liveThreads.delete(threadId);
     store.saveThread(thread);
     memory.invalidateRecall();
@@ -1675,6 +1753,7 @@ function askUser(info, signal, threadId) {
     approvalThreads.set(info.id, threadId);
     signal.addEventListener('abort', () => resolve(false), { once: true });
     send('chat:event', { threadId, type: 'approval', ...info });
+    if (LITE) controlOverlayAt?.task.asking(info.id, true);
   });
 }
 
@@ -2740,6 +2819,36 @@ function registerIpc() {
   });
   h('lite:glow', (e) => { if (!LITE) return false; if (e?.on === true && store.getSettings().listenGlow !== false) listenGlow().update(e); else listenGlowAt?.off(); return true; });
   h('lite:hide', () => { if (!LITE || !win || win.isDestroyed()) return false; win.hide(); ensureTray(); return true; });
+  // Scorpion Voice: plain spoken orders (shared/voice-mouse.js) for the mouse, the keyboard, a window or an app, done one after the other without the
+  // model, each shown on the screen. { ask, at }: step `at` could lose work or send something, so the orb asks first and goes on from there with
+  // confirmed. { error, at }: it could not be done.
+  h('lite:control', async ({ steps = [], from = 0, confirmed = false } = {}) => {
+    if (!LITE) throw new Error('Not here.');
+    const list = (Array.isArray(steps) ? steps : []).slice(0, 8);
+    const task = controlOverlay().task;
+    const stop = new AbortController();
+    taskThread = null;
+    ordersRunning = stop;
+    const over = (r, how) => { if (ordersRunning === stop) ordersRunning = null; task.end(how); return r; };
+    for (let at = Math.max(0, Number(from) || 0); at < list.length; at++) {
+      const c = list[at], id = `order-${at}`, yes = confirmed === true && at === from;
+      if (stop.signal.aborted) return over({ error: 'Stopped.', at }, { stopped: true });
+      task.step(id, ...orderTool(c));
+      try {
+        if (c.do === 'keys' && !yes && screenControl.keysRisk(c.keys)) { task.asking(id, true); return { ask: `press ${c.keys}`, at }; }
+        await runOrder(c, yes);
+        task.result(id, true);
+        if (at < list.length - 1) await new Promise((r) => setTimeout(r, 250)); // the app reacts first
+      } catch (err) {
+        if (err.risk) { task.asking(id, true); return { ask: c.target && !spotOf(c.target) ? `click ${err.risk}` : `click there, on ${err.risk}`, at }; }
+        task.result(id, false);
+        return over({ error: String(err?.message || err), at }, { error: true });
+      }
+    }
+    return over({ ok: true }, {});
+  });
+  // The orb asked and the answer was no.
+  h('lite:control-end', () => { ordersRunning = null; controlOverlayAt?.task.end({ stopped: true }); return true; });
   h('shell:voicecontrol', async ({ control, amount, window: target, action } = {}) => {
     if (control === 'set_volume' || control === 'brightness') { const r = await winctl.systemControl(control, Number(amount)); if (control === 'set_volume') showOsd('volume'); return r; }
     // "close Chrome": asks the app's window to close, as its X does (it may ask to save), without the model.
@@ -3263,6 +3372,7 @@ function registerIpc() {
   h('chat:approve', ({ id, approved }) => {
     const answer = ['always', 'chat', 'unrestricted'].includes(approved) ? approved : Boolean(approved);
     approvals.get(id)?.(answer);
+    if (LITE) controlOverlayAt?.task.asking(id, false);
     approvals.delete(id);
     approvalThreads.delete(id);
   });
@@ -3337,6 +3447,7 @@ app.whenReady().then(async () => {
   applyPerf();
   powerMonitor.on('on-battery', applyPerf);
   powerMonitor.on('on-ac', applyPerf);
+  if (LITE) { watchRest(); setUpMouse(); }
   winctl.setFolderOpener((dir, select) => { showView('files', { dir, select }); return dir; });
   // Apps inside the orb (orb-frame.js): the panel is given in CSS pixels of
   // Scorpion's window; Windows wants physical screen pixels.

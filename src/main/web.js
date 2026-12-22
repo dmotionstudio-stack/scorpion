@@ -99,8 +99,15 @@ export async function webSearch(query, max = 6) {
   } catch (err) {
     if (!err.challenge && !err.status) throw err;
   }
-  return wikipedia(query, max);
+  return Object.assign(await wikipedia(query, max), { wikipediaOnly: true });
 }
+
+// With only Wikipedia to go on, a small model asked for the weather searched again and again and opened random sites. So a question about today
+// gets no results at all but this answer, and agent.js lets one Wikipedia-only search through per task.
+export const LIVE = /\b(?:weather|forecast|news|headlines|price|prices|stock|exchange rate|score|scores|standings|today|tonight|tomorrow|right now|currently|current (?:weather|temperature|price|time)|live (?:score|scores|results)|m[ée]t[ée]o|actualit[ée]s|noticias|pron[oó]stico|not[ií]cias|wetter|nachrichten|notizie|meteyo)\b/i;
+export const NO_LIVE = 'The search engine is not answering just now, and nothing else here has live information. Do not search or open websites for this. Tell the user in one sentence that you could not get it right now and that they can try again later. Do not guess.';
+export const WIKIPEDIA_ONLY = 'The search engine is not answering just now: these are from Wikipedia only. Answer the user from them now, in a sentence or two.';
+export const SEARCHED = 'You have already searched, and searching again gives the same. Answer the user now from what you found, or say that you could not find it.';
 
 // Wikipedia wants every word on the page, so a question keeps only the words that say what it is about ("why honey never spoils" → "honey spoils").
 const FILLER = new Set('a an the of in on at to for from by with and or is are was were be been do does did can could should would will has have had it its this that these those there i me my you your we our they he she what who whom whose when where which why how never ever always really actually very most more please tell about explain find search look up latest'.split(' '));

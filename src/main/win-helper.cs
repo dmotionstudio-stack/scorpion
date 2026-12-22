@@ -122,6 +122,11 @@ public static class ScorpionHelper {
     if (ctrl) keybd_event(0x11, 0, 2, UIntPtr.Zero);
   }
 
+  static void WheelSideways(int x, int y, int notches) { // to the right is positive
+    SetCursorPos(x, y);
+    mouse_event(0x1000, 0, 0, notches * 120, UIntPtr.Zero);
+  }
+
   // ---------- the taskbar's room: an app bar (Windows' own way) ----------
   [StructLayout(LayoutKind.Sequential)] struct RECT { public int left, top, right, bottom; }
   [StructLayout(LayoutKind.Sequential)] struct APPBARDATA { public int cbSize; public IntPtr hWnd; public uint uCallbackMessage; public uint uEdge; public RECT rc; public IntPtr lParam; }
@@ -240,6 +245,7 @@ public static class ScorpionHelper {
       case "rup": SetCursorPos(I(p[2]), I(p[3])); mouse_event(0x10, 0, 0, 0, UIntPtr.Zero); return "";
       case "key": return PressKey(I(p[2]), I(p[3]));
       case "wheel": Wheel(I(p[2]), I(p[3]), I(p[4]), p[5] == "1"); return "";
+      case "hwheel": WheelSideways(I(p[2]), I(p[3]), I(p[4])); return "";
       case "pos": { POINT q; GetCursorPos(out q); return q.X + " " + q.Y; }
       case "appbar": return AppBar(Hwnd(p[2]), uint.Parse(p[3]), I(p[4]), I(p[5]), I(p[6]), I(p[7]));
       case "appbar-remove": AppBarRemove(Hwnd(p[2])); return "";

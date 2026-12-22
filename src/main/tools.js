@@ -12,7 +12,7 @@ import os from 'node:os';
 import { spawn, spawnSync } from 'node:child_process';
 import { evaluate } from './calc.js';
 import { extractText } from './rag.js';
-import { webSearch, readWebpage, UNTRUSTED } from './web.js';
+import { webSearch, readWebpage, UNTRUSTED, WIKIPEDIA_ONLY } from './web.js';
 import { killTree } from './devserver.js';
 import { analyzeFile, analyzeImage, decodeFile, groupPhotos, listImages, cosine, SAME_PERSON } from './faces.js';
 import { describeFaces, insightsStatus } from './face-insights.js';
@@ -20,6 +20,8 @@ import { searchLibrary, itemInfo, tagFile } from './library.js';
 import { getSkill, listSkills, saveSkill } from './skills.js';
 import win from './system.js';
 import * as screen from './screen-control.js';
+import * as mouse from './mouse-control.js';
+import { spotOf } from '../shared/voice-mouse.js';
 import { findHost, remoteRisk, runRemote } from './ssh-hosts.js';
 import { createCleaner, formatBytes } from './pc-cleaner.js';
 import { paths as dataPaths } from './store.js';
@@ -605,8 +607,8 @@ export const TOOLS = {
     params: { type: 'object', properties: { query: { type: 'string' } } },
     async run({ query }) {
       const results = await webSearch(String(query || '').slice(0, 300));
-      if (!results.length) return 'No results.';
-      return `${UNTRUSTED}\n\n${results.map((r, i) => `[${i + 1}] ${r.title}\n${r.url}\n${r.snippet}`).join('\n\n')}`;
+      if (!results.length) return results.wikipediaOnly ? `No results. ${WIKIPEDIA_ONLY}` : 'No results.';
+      return `${UNTRUSTED}\n\n${results.map((r, i) => `[${i + 1}] ${r.title}\n${r.url}\n${r.snippet}`).join('\n\n')}${results.wikipediaOnly ? `\n\n(From Scorpion, not from the web: ${WIKIPEDIA_ONLY})` : ''}`;
     },
   },
 
@@ -1060,6 +1062,7 @@ export const TOOLS = {
     params: { type: 'object', properties: { name: { type: 'string' }, window: { type: 'string' } } },
     async run({ name, window: w }) {
       const r = await screen.clickControl(name, { window: w });
+      if (r.at) mouse.flash({ type: 'click' }, r.at);
       return `Clicked ${r.clicked} in ${r.front.title}. If the task has more steps, do the next one now.`;
     },
   },
@@ -1081,9 +1084,28 @@ export const TOOLS = {
     description: `Press a key or shortcut in the app in front (or the window named): ${process.platform === 'darwin' ? '"enter", "cmd+s", "cmd+tab", "cmd+shift+t", "pagedown". This is a Mac: cmd, not ctrl' : '"enter", "ctrl+s", "alt+tab", "ctrl+shift+t", "pagedown", "f5"'}.`,
     params: { type: 'object', properties: { keys: { type: 'string' }, window: { type: 'string' } } },
     async run({ keys, window: w }) {
+      if (/click|scroll|mouse|drag/i.test(String(keys))) throw new Error('That is the mouse, not a key: call screen_mouse, with action "right_click", "double_click", "scroll" or "drag" and target the name of the control.');
       const r = await screen.pressKeys(keys, { window: w });
       return `Pressed ${r.label} in ${r.front.title}. If the task has more steps, do the next one now.`;
     },
+  },
+  screen_mouse: {
+    access: 'system', requires: 'winscreen', noWorkspace: true, session: 'screen',
+    approve: (a) => mouse.approveMouse(a),
+    describeAction: ({ action = 'click', target, to, direction, window: w }) => `${{ click: 'click', double_click: 'double-click', right_click: 'right-click', move: 'move the mouse', drag: 'drag', scroll: 'scroll' }[action] || action}${direction ? ` ${direction}` : ''}${target ? ` ${action === 'move' ? 'to ' : ''}${target}` : ''}${to ? ` to ${to}` : ''}${w ? ` in ${w}` : ''}`,
+    description: 'Use the mouse: scroll, move the pointer, right-click, double-click, drag, or click at a spot. target (and to, for a drag) is a control name, a place on the screen like "center", "top right" or "30% 60%", or empty for where the pointer is.',
+    params: { type: 'object', properties: { action: { enum: ['scroll', 'move', 'click', 'double_click', 'right_click', 'drag'] }, target: { type: 'string' }, to: { type: 'string' }, direction: { enum: ['up', 'down', 'left', 'right'] }, amount: { enum: ['little', 'normal', 'lot', 'end'] }, window: { type: 'string' } } },
+    async run({ action = 'click', target, to, direction, amount, window: w }) {
+      // A named control that is risky was asked about just now (approve); a bare spot is looked at first (mouse-control.js).
+      return `${await mouse.act({ action, target, to, direction, amount, window: w, confirmed: action === 'drag' ? mouse.approveMouse({ action, target, to }) === 'always' : !spotOf(target) })} If the task has more steps, do the next one now.`;
+    },
+  },
+  screen_place: {
+    access: 'system', requires: 'winscreen', noWorkspace: true,
+    describeAction: ({ window: w, where }) => `move ${w || 'the window'} to the ${where === 'other_screen' ? 'other screen' : `${where} half`}`,
+    description: 'Put a window on the left or right half of the screen, or on the other screen.',
+    params: { type: 'object', properties: { where: { enum: ['left', 'right', 'other_screen'] }, window: { type: 'string' } } },
+    async run({ where, window: w }) { const f = await mouse.place(where, w); return `Moved ${f.title}.`; },
   },
   // Another computer you saved (Settings → Voice → Other computers), over SSH with your own keys.
   remote_run: {
