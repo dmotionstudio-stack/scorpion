@@ -2,6 +2,7 @@
 // node-llama-cpp's prebuilt binaries (Metal on macOS, CUDA/Vulkan/CPU on Windows
 // and Linux), so inference needs no server, no port and no network. Used
 // through engine-client.js, which on Linux runs it in its own process.
+import { thinkTagFilter } from './think-tag.js';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -593,7 +594,10 @@ async function runTurnUnlocked({ threadId, history, systemPrompt, text, function
       let said = false; // this segment's reply has begun (calls or words)
       const before = session.getChatHistory();
       try {
-        await session.prompt(prompt, promptOptions({ functions: watched, temperature, signal: segmentStop.signal, onText: (d) => { said = true; onText?.(d); }, onThought, maxTokens, effort }));
+        const clean = thinkTagFilter();
+        await session.prompt(prompt, promptOptions({ functions: watched, temperature, signal: segmentStop.signal, onText: (d) => { said = true; const s = clean.feed(d); if (s) onText?.(s); }, onThought, maxTokens, effort }));
+        const rest = clean.flush();
+        if (rest) onText?.(rest);
       } catch (err) {
         // The context overflowed (isOverflow): recovered below, at most 3 times.
         if (!isOverflow(err) || signal?.aborted) throw err;

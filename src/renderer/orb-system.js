@@ -13,7 +13,8 @@
 import { quickAnswer } from './orb-quick.js';
 import { parseLocalAsk } from '../shared/local-ask.js';
 import { parseOrders } from '../shared/voice-mouse.js';
-import { instantCommand, parseQuickControl, parseMusic, parseAction, parseLook, parseSwitch, parseSoundCheck, bestApp, parseWake, parseYesNo, matchShortcut, nextIndex, callGreeting, parseConfirm } from './orb-commands.js';
+import { parseDirections, parseTaskControl, createDirections, stepTitle, reminder, refersBack } from '../shared/directions.js';
+import { instantCommand, parseQuickControl, parseMusic, parseAction, parseLook, parseSwitch, parseSoundCheck, bestApp, parseWake, afterWake, parseYesNo, matchShortcut, nextIndex, callGreeting, parseConfirm } from './orb-commands.js';
 import { intentsFor, matchSpoken } from '/shared/intents.js';
 import { PLATFORM } from './palette.js';
 import { orbT, orbHint } from './orb-text.js';
@@ -424,22 +425,125 @@ export function initOrbSystem(ctx) {
   // The time, the date, the volume: done at once, without the model (also in a voice-only orb).
   function instant(text) {
     if (!IX.open) return false;
+    if (S.lite && directions(text)) return true;
+    return atOnce(text);
+  }
+
+  // ---------- directions: several steps, repeats, timers (shared/directions.js) ----------
+  const speakOut = (line) => { caption(line); if (S.voice?.installed) speaker.say(line); };
+  const nap = (ms) => new Promise((r) => setTimeout(r, ms));
+  // Can this be done at once, without the model? The same parsers as atOnce(), only asked.
+  function canDoAtOnce(text) {
     const lang = S.settings.voiceLanguage;
-    const say = (line) => { caption(line); if (S.voice?.installed) speaker.say(line); };
+    if (instantCommand(text, { lang }) || quickAnswer(text, { lang }) || parseOrders(text, { lang }) || parseQuickControl(text, { lang }) || parseMusic(text, { lang })) return true;
+    if (S.settings.fileAccess === 'full' && parseLocalAsk(text, { lang })) return true;
+    if (ctx.applySwitch && parseSwitch(text, { lang })) return true;
+    const a = parseAction(text, { lang });
+    return Boolean(a && (!a.open || bestApp(a.open, O.appList || [])));
+  }
+  const tasks = createDirections({
+    say: speakOut,
+    show: (what) => { api.liteTask?.(what)?.catch?.(() => {}); },
+    changed: () => { if (!tasks.acting) setTimeout(() => { ctx.talkTurn?.(); scheduleWake(300); }, 300); },
+    blocked: () => Boolean(O.resting),
+    step: doStep,
+  });
+  // One step, to its end: done at once when it can be, else by the model, and its answer said to the end.
+  async function doStep(s, { signal, steps, index }) {
+    freeMic();
+    const heard = async () => { await nap(150); while (speaker.busy && !signal.aborted) await nap(100); };
+    const cancel = () => { api.liteTask?.({ stop: true })?.catch?.(() => {}); speaker.stop(); const t = ctx.orbThread?.(); if (t && voiceBusy()) { IX.cut = true; api.stop(t.id); } if (O.asking) { O.asking = false; if (!O.approval && V.onText) { V.onText = null; ctx.recorder.stop(); api.liteControlEnd?.(); } } }; // a late "yes" counts for nothing
+    signal.addEventListener('abort', cancel, { once: true });
+    try {
+      if (s.say) { speakOut(reminder(s.say)); await heard(); return { ok: true, spoke: true }; }
+      // Something else is being answered: this waits for it.
+      while ((voiceBusy() || O.asking) && !signal.aborted) await nap(200);
+      if (signal.aborted) return { ok: false };
+      // An app: its window comes to the front before the next step.
+      const app = parseAction(s.text, { lang: S.settings.voiceLanguage })?.open;
+      const found = app && !parseLocalAsk(s.text) && bestApp(app, O.appList || []);
+      if (found) {
+        $('#ix-you').textContent = s.text;
+        const r = await api.liteControl({ steps: [{ do: 'open', name: found.name }] });
+        const next = steps[index + 1];
+        if (r?.ok || (/did not come to the front/.test(r?.error || '') && !(next?.text && parseOrders(next.text)))) return { ok: true };
+        return { ok: false, stopped: r?.error === 'Stopped.', error: r?.error };
+      }
+      const mine = O.step = { spoke: false, bad: null, no: false, work: null };
+      if (atOnce(s.text)) {
+        await O.step.work;
+        const r = mine;
+        await heard();
+        return { ok: !r.bad, stopped: r.no, error: r.bad, spoke: r.spoke };
+      }
+      O.step = null;
+      // What came before is told only to a step that means it ("save it there"): otherwise a small model tells it all again.
+      const before = refersBack(s.text) ? steps.slice(0, index).filter((x) => x.text).map(stepTitle) : [];
+      const note = before.length ? `(Done just before this: ${before.join('; ')}. Do not repeat or mention it.)` : '';
+      V.wakeTurn = true; // the answer is spoken
+      const r = await sendMessage(s.text, { spoken: true, orb: true, note });
+      await heard();
+      return r?.ok ? { ok: !r.stopped, stopped: r.stopped, spoke: true } : { ok: false, error: r?.error || 'I could not do that.' };
+    } finally { if (!signal.aborted) O.step = null; signal.removeEventListener('abort', cancel); }
+  }
+  // An open microphone in which nothing was said yet is closed before Scorpion speaks or asks.
+  function freeMic() {
+    if (O.wakeListening && !ctx.recorder.heard) stopWakeListening();
+    else if (V.talk && V.onText && ctx.recorder.active && !ctx.recorder.heard) { V.onText = null; ctx.recorder.stop(); }
+  }
+  function directions(text) {
+    const lang = S.settings.voiceLanguage;
+    const en = String(lang || 'en').toLowerCase().startsWith('en');
+    const c = en && parseTaskControl(text, { working: tasks.working });
+    const start = (plan) => { const line = tasks.add(plan); if (line) speakOut(line); else caption('On it…'); };
+    const once = (t) => ({ steps: [{ text: t }], times: 1, every: null, until: null, at: null });
+    const parse = (t) => parseDirections(t, { lang, quick: canDoAtOnce, whole: (x) => Boolean(parseOrders(x, { lang })) });
+    if (c) {
+      if (c.do === 'again' && !O.lastAsk) return false;
+      $('#ix-you').textContent = text;
+      if (c.do === 'stop') { stopTasks(); speakOut('Stopped.'); }
+      else if (c.do === 'pause') { tasks.pause(); speakOut('Paused. Say continue to go on.'); }
+      else if (c.do === 'resume') { tasks.resume(); caption('Going on…'); }
+      else if (c.do === 'skip') { tasks.skip(); caption('Skipped.'); }
+      else if (c.do === 'status') speakOut(tasks.status());
+      else if (c.do === 'more') start(parse(c.text) || once(c.text));
+      else { const p = parse(O.lastAsk) || once(O.lastAsk); start(p.every || p.at ? p : { ...p, times: (p.times || 1) * c.times }); }
+      return true;
+    }
+    const plan = parse(text);
+    // While a step is being done, a click or some typing waits for its turn; the volume or the time does not.
+    const queued = !plan && tasks.acting && parseOrders(text, { lang }) && once(text);
+    if (!plan && !queued) { O.lastAsk = text; return false; }
+    if (plan) O.lastAsk = text;
+    $('#ix-you').textContent = text;
+    start(plan || queued);
+    return true;
+  }
+  function stopTasks() { return tasks.stop(); }
+
+  function atOnce(text) {
+    if (!IX.open) return false;
+    // In a list of steps only the answers are said, not "Opening..." for each one, and the list waits for the work.
+    const st = O.step;
+    const work = (p) => { if (st) st.work = p; return p; };
+    const lang = S.settings.voiceLanguage;
+    const say = (line) => { if (st) st.spoke = true; speakOut(line); };
+    const doing = (line) => { if (st) caption(line); else say(line); };
+    const fail = (line) => { if (st) { st.bad = line; caption(line); } else say(line); };
+    const no = () => { if (st) { st.no = true; st.bad = 'Okay, I left it.'; } };
     const q = instantCommand(text, { lang });
     if (q) {
       $('#ix-you').textContent = text;
       caption(q.say);
       if (q.volume) for (let i = 0; i < (q.volume === 'mute' ? 1 : IS_WINDOWS ? 5 : 2); i++) api.shellVolume(q.volume).catch(() => {});
-      if (q.volume !== 'mute' && S.voice?.installed) speaker.say(q.say);
+      if (q.volume !== 'mute' && S.voice?.installed && !(st && q.volume)) { if (st) st.spoke = true; speaker.say(q.say); }
       return true;
     }
     // A sum, a unit, thanks, who are you: answered at once, without the model.
     const qa = quickAnswer(text, { lang });
     if (qa) {
       $('#ix-you').textContent = text;
-      caption(qa);
-      if (S.voice?.installed) speaker.say(qa);
+      say(qa);
       return true;
     }
     // Your own files: counted, measured or opened at once, without the model.
@@ -447,7 +551,7 @@ export function initOrbSystem(ctx) {
     if (local) {
       $('#ix-you').textContent = text;
       caption('Looking…');
-      api.localAsk(local).then((line) => say(line)).catch((err) => say(errText(err)));
+      work(api.localAsk(local).then((line) => say(line)).catch((err) => fail(errText(err))));
       return true;
     }
     // The mouse, the keyboard, a window to a side or the other screen: a plain order is done at once ("scroll down", "click Save", "type hello").
@@ -456,17 +560,23 @@ export function initOrbSystem(ctx) {
       $('#ix-you').textContent = text;
       caption('On it…');
       const go = (more) => api.liteControl({ steps, ...more }).then((r) => {
-        if (r?.ok) { caption('Done.'); return; } // seen on the screen: not said out loud
+        if (r?.ok) { if (!st) caption('Done.'); return; } // seen on the screen: not said out loud
         if (r?.ask) {
-          if (!S.voice?.installed) { api.liteControlEnd(); say(`I didn't ${r.ask}: that needs a yes, and I can't hear one without the voice.`); return; }
-          confirmAloud(`Should I ${r.ask}? Say yes to confirm, or no.`, () => go({ from: r.at, confirmed: true }), 'Okay, I left it.', () => api.liteControlEnd());
-          return;
+          if (!S.voice?.installed) { api.liteControlEnd(); no(); fail(`I didn't ${r.ask}: that needs a yes, and I can't hear one without the voice.`); return; }
+          return new Promise((done) => confirmAloud(`Should I ${r.ask}? Say yes to confirm, or no.`, () => done(go({ from: r.at, confirmed: true })), 'Okay, I left it.', () => { api.liteControlEnd(); no(); done(); }));
         }
         // A button or an app it can't find by that name: the model looks at the screen and works out what was meant.
-        if (!r?.at && /control called|Several controls|No open window matches/.test(r?.error || '')) { V.wakeTurn = true; sendMessage(text, { spoken: true, orb: true }); scheduleWake(800); return; }
-        say(r?.at ? `I got as far as step ${r.at}. ${r.error}` : r?.error || "That didn't work.");
-      }).catch((err) => say(errText(err)));
-      go({});
+        if (!r?.at && /control called|Several controls|No open window matches/.test(r?.error || '')) {
+          V.wakeTurn = true;
+          const sent = sendMessage(text, { spoken: true, orb: true });
+          if (st) { st.spoke = true; return sent.then((m) => { if (!m?.ok) st.bad = m?.error || 'I could not do that.'; }); }
+          scheduleWake(800);
+          return;
+        }
+        if (st && r?.error === 'Stopped.') st.no = true;
+        fail(r?.at ? `I got as far as step ${r.at}. ${r.error}` : r?.error || "That didn't work.");
+      }).catch((err) => fail(errText(err)));
+      work(go({}));
       return true;
     }
     // A level or a window, at once: "set the volume to 40", "minimize Chrome". A window that is not open says so; nothing goes to the model.
@@ -475,12 +585,12 @@ export function initOrbSystem(ctx) {
     if (qc && qc.action === 'close' && !S.voice?.installed) return false;
     if (qc && qc.action === 'close') {
       $('#ix-you').textContent = text;
-      confirmAloud(`Should I close ${qc.window}? Say yes to confirm, or no.`, () => api.shellVoiceControl(qc).then(() => say(qc.say)).catch(() => say(`I couldn't find ${qc.window} open.`)));
+      work(new Promise((done) => confirmAloud(`Should I close ${qc.window}? Say yes to confirm, or no.`, () => done(api.shellVoiceControl(qc).then(() => doing(qc.say)).catch(() => fail(`I couldn't find ${qc.window} open.`))), 'Okay, I left it open.', () => { no(); done(); })));
       return true;
     }
     if (qc) {
       $('#ix-you').textContent = text;
-      api.shellVoiceControl(qc).then(() => say(qc.say)).catch((err) => say(qc.window ? `I couldn't find ${qc.window} open.` : errText(err)));
+      work(api.shellVoiceControl(qc).then(() => doing(qc.say)).catch((err) => fail(qc.window ? `I couldn't find ${qc.window} open.` : errText(err))));
       return true;
     }
     // Background noises are ignored; only when asked does Scorpion listen to the room and say what it hears.
@@ -494,7 +604,7 @@ export function initOrbSystem(ctx) {
     const sw = ctx.applySwitch && parseSwitch(text, { lang });
     if (sw) {
       $('#ix-you').textContent = text;
-      ctx.applySwitch(sw.key, sw.on).then((line) => say(line)).catch((err) => toast(errText(err), 'error'));
+      work(ctx.applySwitch(sw.key, sw.on).then((line) => doing(line)).catch((err) => { if (st) st.bad = errText(err); toast(errText(err), 'error'); }));
       return true;
     }
     // The orb and the humanoid are two forms of the same thing: "transform into the humanoid", "show me the orb".
@@ -510,7 +620,7 @@ export function initOrbSystem(ctx) {
     const mu = parseMusic(text, { lang });
     if (mu) {
       $('#ix-you').textContent = text;
-      api.musicRun(mu).then((line) => caption(line)).catch((err) => toast(errText(err), 'error'));
+      work(api.musicRun(mu).then((line) => caption(line)).catch((err) => { if (st) st.bad = errText(err); toast(errText(err), 'error'); }));
       return true;
     }
     // Open an app, a screenshot, dark or light mode, the battery: at once too. An app that is not in the installed list goes to the model.
@@ -525,9 +635,9 @@ export function initOrbSystem(ctx) {
       return true;
     }
     $('#ix-you').textContent = text;
-    if (a.intent) { say(a.say); api.intentRun(a.intent).catch((err) => toast(errText(err), 'error')); return true; }
+    if (a.intent) { doing(a.say); work(api.intentRun(a.intent).catch((err) => { if (st) st.bad = errText(err); toast(errText(err), 'error'); })); return true; }
     if (a.battery) {
-      api.shellTray().then((t) => say(typeof t?.battery === 'number' ? `The battery is at ${t.battery} percent${t.charging ? ', charging' : ''}.` : 'This computer has no battery.')).catch(() => say("I can't read the battery."));
+      work(api.shellTray().then((t) => say(typeof t?.battery === 'number' ? `The battery is at ${t.battery} percent${t.charging ? ', charging' : ''}.` : 'This computer has no battery.')).catch(() => fail("I can't read the battery.")));
       return true;
     }
     return false;
@@ -747,6 +857,7 @@ export function initOrbSystem(ctx) {
   }
 
   function askAloud(question, { strict = false } = {}) {
+    if (tasks.acting) freeMic();
     O.asking = true;
     speaker.say(question);
     // Strict: no answer within 25 seconds cancels it.
@@ -771,6 +882,7 @@ export function initOrbSystem(ctx) {
 
   // A one-off spoken question for an instant command ("close Chrome"): only a plain yes runs it; no, silence or a muddle leaves things as they are.
   function confirmAloud(question, run, no = 'Okay, I left it open.', left = () => {}) {
+    if (tasks.acting) freeMic();
     O.asking = true;
     speaker.say(question);
     const wait = () => {
@@ -847,7 +959,7 @@ export function initOrbSystem(ctx) {
   }
   async function wakeTick() {
     if (!wakeOn()) return;
-    const busy = V.talk || V.dictating || V.starting || V.onText || V.transcribing || speaker.busy || O.approval || O.asking || voiceBusy();
+    const busy = V.talk || V.dictating || V.starting || V.onText || V.transcribing || speaker.busy || O.approval || O.asking || (voiceBusy() && !tasks.working); // "Scorpion, stop" is heard while it works through your steps
     if (busy) { scheduleWake(700); return; }
     O.wakeListening = true;
     renderInteract();
@@ -855,7 +967,7 @@ export function initOrbSystem(ctx) {
       O.wakeListening = false;
       const w = parseWake(text);
       if (!w) { scheduleWake(150); return; }
-      if (w.command) { run(w.command); return; }
+      if (w.command) { run((S.lite && afterWake(text)) || w.command); return; }
       called();
     });
     // The microphone could not start (the reason was shown): stop trying.
@@ -906,6 +1018,7 @@ export function initOrbSystem(ctx) {
     document.body.classList.toggle('orb-muted', O.muted);
     document.body.classList.toggle('orb-autostop', O.autoStopped);
     if (O.muted) {
+      if (!auto) stopTasks(); // put to sleep by hand: nothing goes on by itself
       stopWakeListening();
       quieten();
     } else wakeAgain();
@@ -1016,6 +1129,7 @@ export function initOrbSystem(ctx) {
 
   return {
     onOpen, onClose, state, handleSpoken, instant, handleGesture, onApproval, clearApproval, returnToOrb, greeted, scheduleWake, stopWake: stopWakeListening, leave: leaveOrb,
+    stopTasks, get working() { return tasks.working; }, get acting() { return tasks.acting; },
     toggleGuide, goHome, handleGlobals, togglePause, toggleWake, wakeBySound, toggleMute, rest, get resting() { return Boolean(O.resting); }, get muted() { return Boolean(O.muted); }, get autoStopped() { return Boolean(O.autoStopped); },
     // For the taskbar on the orb's screen: a place (Apps, Files) over the orb, a window into a tile of the orb, the stage.
     openFolder: (dir) => leaveOrb(() => (desktopUi ? desktopUi.showFiles(dir) : api.shellLinkOpen(dir))),

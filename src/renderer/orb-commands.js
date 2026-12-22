@@ -15,6 +15,9 @@ export function parseWake(text) {
   return m ? { command: m[1].trim() } : null;
 }
 
+// What was said after the name, as it was said: its commas, capitals and "5:30" matter for several steps in one request (shared/directions.js).
+export const afterWake = (text) => String(text || '').replace(/^\W*(?:(?:hey|hi|ok|okay|yo)\W+)?scorp(?:ions?|io n|io|ian|eon)\b[\s,.!?:;-]*/i, '').trim();
+
 const YES = /^(?:yes|yeah|yep|yup|sure|ok|okay|do it|go ahead|allow( it)?|please do|confirm(ed)?|affirmative|of course|oui|si|sim|wi|ja)\b/;
 const NO = /^(?:no|nope|nah|don'?t|do not|stop|cancel|deny|never mind|nevermind|negative|non|nein|nao|non merci)\b/;
 
@@ -178,7 +181,7 @@ export function parseAction(text, { lang = 'en' } = {}) {
   if (/^(?:take (?:a )?(?:screenshot|screen shot)|screenshot|capture the screen)$/.test(t)) return { intent: 'screenshot', say: 'Taking a screenshot.' };
   if (/^(?:(?:switch|go|turn) to dark (?:mode|theme)|(?:turn on|enable) dark (?:mode|theme)|dark (?:mode|theme)(?: on)?|night mode)$/.test(t)) return { intent: 'dark-mode', say: 'Dark mode.' };
   if (/^(?:(?:switch|go|turn) to light (?:mode|theme)|(?:turn on|enable) light (?:mode|theme)|light (?:mode|theme)(?: on)?|day mode)$/.test(t)) return { intent: 'light-mode', say: 'Light mode.' };
-  if (/^(?:what(?:'s| is) (?:my |the )?battery(?: level| at| percentage)?|how much battery(?: do i have| is left| left| power)?|battery level|battery status)$/.test(t)) return { battery: true };
+  if (/^(?:(?:what(?:'s| is)|tell me|check|say) (?:my |the )?battery(?: level| at| percentage| status)?|how much battery(?: do i have| is left| left| power)?|battery level|battery status)$/.test(t)) return { battery: true };
   const m = OPEN_APP.exec(t);
   if (m && m[1].split(' ').length <= 4) return { open: m[1] };
   return null;

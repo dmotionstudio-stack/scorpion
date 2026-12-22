@@ -832,6 +832,8 @@ function voiceOnChatEvent(ev) {
   const orb = Boolean(OT.id) && ev.threadId === OT.id;
   const chat = ev.threadId === S.thread?.id;
   if (!orb && !chat) return;
+  if (orb && ev.type === 'start') IX.cut = false;
+  if (orb && ev.type === 'text' && IX.cut) return; // stopped or skipped: a late word does not come back over what is said next
   if (orb) interactOnChatEvent(ev); // only the orb's own conversation shows in the orb
   if (orb && ev.type === 'text' && !ev.parent && String(ev.delta || '').trim() && !TM.token && TM.sent) { TM.token = performance.now(); stopFillers(); }
   if (orb && ev.type === 'done') stopFillers();
@@ -848,7 +850,7 @@ function voiceOnChatEvent(ev) {
   if (ev.type === 'text' && !ev.parent) speaker.feed(ev.delta);
   if (ev.type === 'done') {
     if (voice) V.replyDone = true;
-    if (ev.error || ev.stopped) speaker.stop();
+    if ((ev.error || ev.stopped) && !(orb && IX.cut)) speaker.stop();
     speaker.flush(); // continues the conversation once the reply is spoken
   }
 }
@@ -949,10 +951,11 @@ function micError(err) {
 async function talkTurn() {
   if (!V.talk || V.dictating || V.starting || recorder.active || V.transcribing || speaker.busy) return;
   if (voiceBusy()) return; // resumes when the reply is spoken
+  if (orbSys?.acting) return; // a step is being done: the orb calls this again after it (its own voice must not be heard as yours)
   await listen((text) => {
     if (!V.talk) return;
     if (!text) { talkTurn(); return; } // silence or noise: keep listening
-    if (/^(stop|goodbye|bye|end (the )?conversation)[.!]?$/i.test(text.trim())) { IX.orb?.react?.('bow'); stopTalk(); toast('Conversation ended.'); return; }
+    if (!(orbSys?.working && /^stop/i.test(text.trim())) && /^(stop|goodbye|bye|end (the )?conversation)[.!]?$/i.test(text.trim())) { IX.orb?.react?.('bow'); stopTalk(); toast('Conversation ended.'); return; }
     if (orbSys?.handleSpoken(text)) { setTimeout(talkTurn, 400); return; }
     sendMessage(text, { spoken: true, orb: IX.open });
   });
@@ -1754,7 +1757,7 @@ let lastUse = Date.now();
 function autoStop(state) {
   if (S.lite !== true || !orbSys) return;
   if (isUse(state) || orbSys.muted) { lastUse = Date.now(); return; }
-  if (!autoStopDue({ minutes: S.settings.autoStopMin, lastUse, now: Date.now(), state })) return;
+  if (!autoStopDue({ minutes: S.settings.autoStopMin, lastUse, now: Date.now(), state: orbSys?.working ? 'acting' : state })) return;
   orbSys.toggleMute({ auto: true });
   syncSoundWake();
 }
@@ -2595,7 +2598,7 @@ function sendNextQueued(threadId) {
   api.send({ threadId, text: next.text }).catch(() => { S.running.delete(threadId); renderThreads(); });
 }
 
-async function sendMessage(text, { spoken = false, orb = false, fromQueue = false } = {}) {
+async function sendMessage(text, { spoken = false, orb = false, fromQueue = false, note = '' } = {}) {
   text = text.trim();
   if (!text) return;
   if (!spoken && !orb) learnTyped(text);
@@ -2633,11 +2636,12 @@ async function sendMessage(text, { spoken = false, orb = false, fromQueue = fals
   // In Interact with FACE on, the reply knows who is talking.
   const speakerName = orb && FX.on ? FX.speaker?.name || null : null;
   const mood = orb && FX.on ? FX.mood || null : null;
-  try { await api.send({ threadId: thread.id, text, spoken, speaker: speakerName, mood }); } catch (err) {
+  try { return await api.send({ threadId: thread.id, text, spoken, speaker: speakerName, mood, ...(note ? { note } : {}) }); } catch (err) {
     S.running.delete(thread.id);
     const message = String(err.message || err).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
     thread.messages.at(-1).error = message;
     if (orb) { $('#ix-reply').textContent = `Error: ${message}`; renderInteract(); } else renderMessages();
+    return { ok: false, error: message };
   }
 }
 
@@ -2836,8 +2840,9 @@ function wire() {
   wirePeople();
   const libraryView = initLibrary({ api, $, esc, toast, errText, gb });
   desktopUi = initDesktop({ api, $, esc, toast, errText, setView, S });
-  orbSys = initOrbSystem({ hush, voiceBusy, orbThread: () => OT.thread, api, $, S, IX, V, speaker, recorder, toast, errText, listen, sendMessage, setView, closeInteract, openInteract, startFace, stopFace, FX, desktopUi, renderInteract, insets: () => interactBar?.insets() || { top: 0, right: 0, bottom: 0, left: 0 }, pageGestures: (r) => hands?.handle(r, { globals: false }), switchLook, applySwitch, listenToRoom: async () => (await import('./voice-focus.js')).listenToRoom(), handIsMouse, orbFps, runIntent: (it) => palette?.run(it) });
+  orbSys = initOrbSystem({ hush, talkTurn: () => talkTurn(), voiceBusy, orbThread: () => OT.thread, api, $, S, IX, V, speaker, recorder, toast, errText, listen, sendMessage, setView, closeInteract, openInteract, startFace, stopFace, FX, desktopUi, renderInteract, insets: () => interactBar?.insets() || { top: 0, right: 0, bottom: 0, left: 0 }, pageGestures: (r) => hands?.handle(r, { globals: false }), switchLook, applySwitch, listenToRoom: async () => (await import('./voice-focus.js')).listenToRoom(), handIsMouse, orbFps, runIntent: (it) => palette?.run(it) });
   home = initHome({ api, $, esc, toast, errText, S, setView, newThread, sendMessage, openThread, openInteract, desktopUi });
+  api.onLiteStop?.(() => orbSys?.stopTasks());
   api.onLiteRest?.(({ on } = {}) => setResting(Boolean(on)));
   hands = initHandControl({ api, $, S, V, IX, orbSys, setView, desktopUi });
   welcome = initWelcome({ api, $, S, speaker, listen, toast, errText, installVoice,

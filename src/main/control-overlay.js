@@ -165,8 +165,10 @@ export function createControlOverlay({ BrowserWindow, screen, enabled = () => tr
       clearTimeout(hideTimer);
       if (!win.isVisible()) win.showInactive();
       const at = t.plan.findIndex((s) => s.status !== 'done');
-      const title = t.over || (t.plan.length && at >= 0 ? `Step ${at + 1} of ${t.plan.length}: ${q(t.plan[at].title)}` : 'Scorpion is working');
-      await win.webContents.executeJavaScript(`window.task(${JSON.stringify({ title, steps: t.steps.slice(-5).map(({ text, state }) => ({ text, state })), foot: t.over || !stopKey ? '' : `${stopKey} stops it`, gone })})`, false);
+      // Directions (several steps in one request): the list is the steps you gave, and the title says where it is.
+      const rows = t.held && t.plan.length > 1 ? t.plan.slice(Math.max(0, Math.min(at < 0 ? t.plan.length : at - 2, t.plan.length - 5)), Math.max(5, Math.min(at < 0 ? t.plan.length : at + 3, t.plan.length))).map((s) => ({ text: s.title, state: s.status === 'done' ? 'done' : s.status })) : t.steps.slice(-5);
+      const title = t.over || (t.held ? `${t.round ? `${t.round} · ` : ''}${t.plan.length > 1 ? `Step ${Math.max(0, at) + 1} of ${t.plan.length}` : q(t.plan[0]?.title || '')}` : t.plan.length && at >= 0 ? `Step ${at + 1} of ${t.plan.length}: ${q(t.plan[at].title)}` : 'Scorpion is working');
+      await win.webContents.executeJavaScript(`window.task(${JSON.stringify({ title, steps: rows.map(({ text, state }) => ({ text, state })), foot: t.over || !stopKey ? '' : `${stopKey} stops it`, gone })})`, false);
     } catch { /* showing it is never worth an error */ }
   }
   const task = {
@@ -178,11 +180,23 @@ export function createControlOverlay({ BrowserWindow, screen, enabled = () => tr
       job.steps.push({ id, text: text[0].toUpperCase() + text.slice(1), state: 'now' });
       draw();
     },
+    // Directions: the whole list is known from the start, and what each step does inside it does not end it. release() does.
+    begin(titles) {
+      clearTimeout(job?.timer);
+      job = { steps: [], plan: titles.map((title) => ({ title: title[0].toUpperCase() + title.slice(1), status: 'todo' })), over: '', held: true };
+      onTask(true);
+      draw();
+    },
+    at(i, state) { if (!job?.held || !job.plan[i]) return; if (state === 'now') for (const s of job.plan.slice(i)) s.status = 'todo'; job.plan[i].status = state; draw(); },
+    round(n, of) { if (!job?.held || !(n > 1 || of > 1)) return; job.round = of ? `Round ${n} of ${of}` : `Round ${n}`; draw(); },
+    release(how) { if (!job?.held) return; if (!how?.stopped && !how?.error) for (const s of job.plan) s.status = 'done'; job.releasing = true; task.end(how); },
+    get held() { return Boolean(job?.held && !job.over); },
     result(id, ok) { const s = job?.steps.find((x) => x.id === id); if (s) { s.state = ok ? 'done' : 'bad'; draw(); } },
-    asking(id, on) { const s = job?.steps.find((x) => x.id === id); if (s) { s.state = on ? 'ask' : 'now'; draw(); } },
-    plan(steps) { if (job) { job.plan = Array.isArray(steps) ? steps.filter((s) => s?.title) : []; draw(); } },
+    asking(id, on) { if (job?.held) { const p = job.plan.find((x) => x.status === (on ? 'now' : 'ask')); if (p) p.status = on ? 'ask' : 'now'; }
+      const s = job?.steps.find((x) => x.id === id); if (s) { s.state = on ? 'ask' : 'now'; draw(); } },
+    plan(steps) { if (job && !job.held) { job.plan = Array.isArray(steps) ? steps.filter((s) => s?.title) : []; draw(); } },
     end({ stopped = false, error = false } = {}) {
-      if (!job || job.over) return;
+      if (!job || job.over || (job.held && !job.releasing)) return;
       job.over = stopped ? 'Stopped' : error ? 'Could not finish' : 'Done';
       for (const s of job.steps) if (s.state === 'now' || s.state === 'ask') s.state = stopped || error ? 'bad' : 'done';
       onTask(false);

@@ -1060,10 +1060,11 @@ const controlOverlay = () => (controlOverlayAt ??= createControlOverlay({
 }));
 let taskThread = null; // the voice task shown on the screen
 let taskKeyOn = false;
+let ordersNo = 0;
 let ordersRunning = null; // plain spoken orders being carried out (h('lite:control'))
 function taskKey(on) {
   try {
-    if (on && !taskKeyOn) taskKeyOn = globalShortcut.register(RC_KEY, () => { ordersRunning?.abort(); running.get(taskThread)?.abort(); });
+    if (on && !taskKeyOn) taskKeyOn = globalShortcut.register(RC_KEY, () => { ordersRunning?.abort(); running.get(taskThread)?.abort(); send('lite:stop', {}); });
     else if (!on && taskKeyOn) { taskKeyOn = false; globalShortcut.unregister(RC_KEY); }
   } catch { /* the key is taken: the orb still stops it */ }
 }
@@ -1569,6 +1570,7 @@ async function runAgentTurn({ thread, text, displayText = text, approve, workspa
   cancelIdleSummary(); // a reply never waits for a summary of an idle chat
   running.set(threadId, controller);
   const emit = (ev) => {
+    if (controller.signal.aborted && (ev.type === 'text' || ev.type === 'thought')) return; // stopped: words still on their way are dropped
     if (LITE && orb) showTask(threadId, ev);
     else if (ev.type === 'tool') controlOverlay().tool(ev.name, ev.args); // what Scorpion does on the PC shows on the screen
     applyEvent(assistant.blocks, ev);
@@ -1696,7 +1698,7 @@ async function runAgentTurn({ thread, text, displayText = text, approve, workspa
     scheduleIdleSummary({ threadId, source, slot, contextSize: info?.contextSize });
     if (reloadAfterTurn && !running.size) { reloadAfterTurn = false; engine.unloadChatModel().catch(() => {}).then(() => loadChat()).catch(() => {}); }
   }
-  return { threadId, error: assistant.error, text: streamed };
+  return { threadId, error: assistant.error, stopped: assistant.stopped, text: streamed };
 }
 
 // Summaries while idle: a minute after an answer, with no chat answering, the chat's older turns are summarized (consolidate.js) and
@@ -1868,13 +1870,14 @@ async function askFolderAccess({ folder, name, summary }, signal) {
   return { folder };
 }
 
-async function chatSend({ threadId, text, spoken = false, speaker = null, mood = null }) {
+// note: for the model only, before the words (what was already done, when this is one step of several).
+async function chatSend({ threadId, text, spoken = false, speaker = null, mood = null, note = '' }) {
   const thread = store.getThread(threadId);
   if (!thread) throw new Error('Chat not found');
   // The orb as a voice chat: a spoken question is answered as a conversation (chat mode: no file or command tools; the web only if Online is on).
   const voiceChat = spoken && store.getSettings().orbVoiceOnly !== false;
-  const result = await runAgentTurn({ thread, text, approve: askUser, interactive: true, spoken, speaker, mood, mode: voiceChat ? 'chat' : undefined });
-  return { ok: !result.error };
+  const result = await runAgentTurn({ thread, text: note ? `${String(note).slice(0, 1500)}\n${text}` : text, displayText: text, approve: askUser, interactive: true, spoken, speaker, mood, mode: voiceChat ? 'chat' : undefined });
+  return { ok: !result.error, error: result.error, stopped: Boolean(result.stopped) };
 }
 
 // A scheduled run posts into the schedule's own chat and notifies when done.
@@ -2828,11 +2831,12 @@ function registerIpc() {
     const list = (Array.isArray(steps) ? steps : []).slice(0, 8);
     const task = controlOverlay().task;
     const stop = new AbortController();
+    if (!from) ordersNo += 1; // with several requests in one task, each step on the screen keeps its own mark
     taskThread = null;
     ordersRunning = stop;
     const over = (r, how) => { if (ordersRunning === stop) ordersRunning = null; task.end(how); return r; };
     for (let at = Math.max(0, Number(from) || 0); at < list.length; at++) {
-      const c = list[at], id = `order-${at}`, yes = confirmed === true && at === from;
+      const c = list[at], id = `order-${ordersNo}-${at}`, yes = confirmed === true && at === from;
       if (stop.signal.aborted) return over({ error: 'Stopped.', at }, { stopped: true });
       task.step(id, ...orderTool(c));
       try {
@@ -2849,6 +2853,17 @@ function registerIpc() {
     return over({ ok: true }, {});
   });
   // The orb asked and the answer was no.
+  // Directions (shared/directions.js, kept in order by the orb): the list on the screen, and stopping what is being done.
+  h('lite:task', ({ begin, step, state, round, rounds, end, stop } = {}) => {
+    if (!LITE) return false;
+    if (stop) { ordersRunning?.abort(); return true; }
+    const task = controlOverlay().task;
+    if (Array.isArray(begin)) task.begin(begin.slice(0, 20).map((s) => String(s).slice(0, 80)));
+    else if (end) task.release({ stopped: Boolean(end.stopped), error: Boolean(end.error) });
+    else if (round) task.round(Number(round) || 1, Number(rounds) || 0);
+    else if (['now', 'done', 'bad'].includes(state)) task.at(Number(step) || 0, state);
+    return true;
+  });
   h('lite:control-end', () => { ordersRunning = null; controlOverlayAt?.task.end({ stopped: true }); return true; });
   h('shell:voicecontrol', async ({ control, amount, window: target, action } = {}) => {
     if (control === 'set_volume' || control === 'brightness') { const r = await winctl.systemControl(control, Number(amount)); if (control === 'set_volume') showOsd('volume'); return r; }

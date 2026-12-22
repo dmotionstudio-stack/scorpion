@@ -57,6 +57,8 @@ contextBridge.exposeInMainWorld('scorpion', {
   liteGlow: invoke('lite:glow'),
   liteControl: invoke('lite:control'),
   liteControlEnd: invoke('lite:control-end'),
+  liteTask: invoke('lite:task'),
+  onLiteStop: on('lite:stop'),
   onLiteRest: on('lite:rest'),
   shellPower: invoke('shell:power'),
   shellMenu: invoke('shell:menu'),
