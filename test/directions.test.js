@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseDirections, parseTaskControl, splitSteps, durationOf, timesOf, clockOf, createDirections, reminder } from '../src/shared/directions.js';
+import { parseDirections, parseTaskControl, splitSteps, parseWaiting, matchWaiting, whenText, durationOf, timesOf, clockOf, createDirections, reminder } from '../src/shared/directions.js';
 import { parseOrders, parseControl } from '../src/shared/voice-mouse.js';
 import { parseQuickControl, parseAction, instantCommand, bestApp } from '../src/renderer/orb-commands.js';
 import { parseLocalAsk } from '../src/shared/local-ask.js';
@@ -76,7 +76,7 @@ test('what is said meanwhile', () => {
 function bench(act = () => ({ ok: true })) {
   const t = { now: 0, log: [], said: [], asleep: false };
   t.d = createDirections({ now: () => t.now, wait: async (ms) => { t.now += ms; await new Promise((r) => setImmediate(r)); }, blocked: () => t.asleep, say: (l) => t.said.push(l), step: async (s, info) => { t.log.push([t.now, s.text || s.say]); return act(s, info, t); } });
-  t.idle = async () => { for (let i = 0; i < 5000 && t.d.working; i++) await new Promise((r) => setImmediate(r)); assert.equal(t.d.working, false); };
+  t.idle = async () => { for (let i = 0; i < 5000 && (t.d.working || t.d.waiting.length); i++) await new Promise((r) => setImmediate(r)); assert.equal(t.d.working, false); };
   t.names = () => t.log.map((x) => x[1]).join(',');
   return t;
 }
@@ -171,7 +171,7 @@ test('wired up: the orb tries directions first, sleep stops them, the stop key a
   const orb = await read('../src/renderer/orb-system.js'), app = await read('../src/renderer/app.js'), main = await read('../src/main/main.js');
   assert.match(orb, /if \(S\.lite && directions\(text\)\) return true;\s*return atOnce\(text\);/);
   assert.match(orb, /if \(!auto\) stopTasks\(\);/);
-  assert.match(orb, /blocked: \(\) => Boolean\(O\.resting\)/);
+  assert.match(orb, /blocked: \(\) => Boolean\(O\.resting \|\| \(O\.muted && !O\.autoStopped\)\)/);
   assert.match(orb, /\(voiceBusy\(\) && !tasks\.working\)/);
   assert.match(main, /send\('lite:stop', \{\}\)/);
   assert.match(app, /onLiteStop\?\.\(\(\) => orbSys\?\.stopTasks\(\)\)/);

@@ -13,7 +13,8 @@
 import { quickAnswer } from './orb-quick.js';
 import { parseLocalAsk } from '../shared/local-ask.js';
 import { parseOrders } from '../shared/voice-mouse.js';
-import { parseDirections, parseTaskControl, createDirections, stepTitle, reminder, refersBack } from '../shared/directions.js';
+import { parseDirections, parseTaskControl, parseWaiting, matchWaiting, createDirections, stepTitle, reminder, refersBack } from '../shared/directions.js';
+import { parseRoutine, findRoutine, withRoutine, nameTaken, nameKey } from '../shared/routines.js';
 import { instantCommand, parseQuickControl, parseMusic, parseAction, parseLook, parseSwitch, parseSoundCheck, bestApp, parseWake, afterWake, parseYesNo, matchShortcut, nextIndex, callGreeting, parseConfirm } from './orb-commands.js';
 import { intentsFor, matchSpoken } from '/shared/intents.js';
 import { PLATFORM } from './palette.js';
@@ -445,17 +446,27 @@ export function initOrbSystem(ctx) {
     say: speakOut,
     show: (what) => { api.liteTask?.(what)?.catch?.(() => {}); },
     changed: () => { if (!tasks.acting) setTimeout(() => { ctx.talkTurn?.(); scheduleWake(300); }, 300); },
-    blocked: () => Boolean(O.resting),
+    blocked: () => Boolean(O.resting || (O.muted && !O.autoStopped)), // the computer sleeps, or the orb was put to sleep by hand
+    keep: (list) => { if (O.kept) api.liteSaved?.({ tasks: list })?.catch?.(() => {}); },
     step: doStep,
   });
   // One step, to its end: done at once when it can be, else by the model, and its answer said to the end.
-  async function doStep(s, { signal, steps, index }) {
+  async function doStep(s, { signal, steps, index, late }) {
     freeMic();
     const heard = async () => { await nap(150); while (speaker.busy && !signal.aborted) await nap(100); };
     const cancel = () => { api.liteTask?.({ stop: true })?.catch?.(() => {}); speaker.stop(); const t = ctx.orbThread?.(); if (t && voiceBusy()) { IX.cut = true; api.stop(t.id); } if (O.asking) { O.asking = false; if (!O.approval && V.onText) { V.onText = null; ctx.recorder.stop(); api.liteControlEnd?.(); } } }; // a late "yes" counts for nothing
     signal.addEventListener('abort', cancel, { once: true });
     try {
-      if (s.say) { speakOut(reminder(s.say)); await heard(); return { ok: true, spoke: true }; }
+      if (s.say) {
+        while ((voiceBusy() || O.asking || speaker.busy) && !signal.aborted) await nap(200); // not over an answer
+        if (signal.aborted) return { ok: false };
+        const was = V.wakeTurn;
+        V.wakeTurn = true; // also heard when it stopped listening by itself
+        speakOut(reminder(s.say, late));
+        await heard();
+        if (!voiceBusy()) V.wakeTurn = was;
+        return { ok: true, spoke: true };
+      }
       // Something else is being answered: this waits for it.
       while ((voiceBusy() || O.asking) && !signal.aborted) await nap(200);
       if (signal.aborted) return { ok: false };
@@ -497,11 +508,33 @@ export function initOrbSystem(ctx) {
     const c = en && parseTaskControl(text, { working: tasks.working });
     const start = (plan) => { const line = tasks.add(plan); if (line) speakOut(line); else caption('On it…'); };
     const once = (t) => ({ steps: [{ text: t }], times: 1, every: null, until: null, at: null });
-    const parse = (t) => parseDirections(t, { lang, quick: canDoAtOnce, whole: (x) => Boolean(parseOrders(x, { lang })) });
+    const read = (t, quick) => parseDirections(t, { lang, quick, whole: (x) => Boolean(parseOrders(x, { lang })) });
+    const routine = (t) => (en ? findRoutine(O.routines, t) : null);
+    // A routine inside a request ("every day at 9 start work") is put there as its steps; one inside another routine is not.
+    const parse = (t) => {
+      const mine = routine(t);
+      if (mine) return read(mine.text, canDoAtOnce) || once(mine.text);
+      const p = read(t, (x) => Boolean(routine(x)) || canDoAtOnce(x));
+      if (!p) return null;
+      const steps = p.steps.flatMap((s) => {
+        const r = s.text && routine(s.text);
+        if (!r) return [s];
+        const q = read(r.text, canDoAtOnce);
+        const its = q && !q.every && !q.at ? Array(Math.min(5, q.times || 1)).fill(q.steps).flat() : [{ text: r.text }];
+        return Array(Math.min(5, s.times || 1)).fill(its).flat();
+      });
+      const only = p.steps.length === 1 && p.steps[0].text && routine(p.steps[0].text);
+      return { ...p, steps: steps.slice(0, 40), ...(only ? { title: only.name } : {}) };
+    };
+    const asked = () => { $('#ix-you').textContent = text; return true; };
+    const waiting = en && parseWaiting(text);
+    if (waiting) { asked(); speakOut(aboutWaiting(waiting)); return true; }
+    const about = en && !routine(text) && parseRoutine(text, { lang });
+    if (about) { const line = aboutRoutine(about, parse); if (line) { asked(); speakOut(line); return true; } }
     if (c) {
       if (c.do === 'again' && !O.lastAsk) return false;
       $('#ix-you').textContent = text;
-      if (c.do === 'stop') { stopTasks(); speakOut('Stopped.'); }
+      if (c.do === 'stop') { const r = stopTasks(); speakOut(r.kept ? 'Stopped for now. To end it for good, say cancel my timers.' : 'Stopped.'); }
       else if (c.do === 'pause') { tasks.pause(); speakOut('Paused. Say continue to go on.'); }
       else if (c.do === 'resume') { tasks.resume(); caption('Going on…'); }
       else if (c.do === 'skip') { tasks.skip(); caption('Skipped.'); }
@@ -519,6 +552,50 @@ export function initOrbSystem(ctx) {
     start(plan || queued);
     return true;
   }
+  // ---------- reminders and timers that wait, and routines: kept in a file by the app, so they are there after a restart ----------
+  const many = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
+  function aboutWaiting(q) {
+    const list = tasks.waiting;
+    const told = (l) => l.map((j, i) => `${l.length > 1 ? `${i + 1}: ` : ''}${j.title}, ${j.when}`).join('. ');
+    if (!list.length) return 'You have no reminders or timers.';
+    if (q.do === 'list') return `You have ${many(list.length, 'reminder')}: ${told(list.slice(0, 8))}.${list.length > 8 ? ` And ${list.length - 8} more.` : ''}`;
+    const newest = () => list.reduce((a, b) => (b.id > a.id ? b : a));
+    const found = q.which === 'all' ? list : q.which === 'last' ? [newest()] : q.which === 'one' ? list : typeof q.which === 'number' ? list.slice(q.which - 1, q.which) : matchWaiting(list, q.about);
+    if (!found.length) return `I found no reminder like that. You have: ${told(list.slice(0, 8))}.`;
+    if (q.which !== 'all' && found.length > 1) return `Which one? ${told(found.slice(0, 8))}. Say cancel the reminder, and what it is about.`;
+    tasks.cancel(found.map((j) => j.id));
+    return found.length === 1 ? `Cancelled: ${found[0].title}, ${found[0].when}.` : `Cancelled all ${found.length}.`;
+  }
+  // '' when it is not about a routine after all.
+  function aboutRoutine(q, parse) {
+    const list = O.routines || [];
+    const named = (name) => list.find((r) => nameKey(r.name) === nameKey(name));
+    if (!O.routines && q.do !== 'tell') return 'One moment, I am still starting. Please say that again.';
+    const store = (next) => { O.routines = next; api.liteSaved?.({ routines: next })?.catch?.(() => {}); };
+    if (q.do === 'list') return list.length ? `You have ${many(list.length, 'routine')}: ${list.map((r) => r.name).join(', ')}.` : 'You have no routines yet. Say, for example: when I say start work, open Chrome and set the volume to 30.';
+    if (q.do === 'tell') { const r = named(q.name); return r ? `${r.name}: ${r.text}.` : ''; }
+    if (q.do === 'delete') { const r = named(q.name); if (!r) return `You have no routine called ${q.name}.`; store(list.filter((x) => x !== r)); return `Deleted the routine ${r.name}.`; }
+    const text = q.do === 'saveLast' ? O.lastAsk : q.text;
+    if (!text || (q.do === 'saveLast' && findRoutine(list, text))) return 'First ask me for the steps, then say: save that as a routine called, and a name.';
+    if (nameTaken(q.name) || parseOrders(q.name) || instantCommand(q.name, { lang: 'en' })?.volume) return `I already use the words ${q.name} for something else. Please pick another name.`;
+    if (!named(q.name) && list.length >= 50) return 'You have 50 routines. Please delete one first.';
+    const was = named(q.name), steps = parse(text)?.steps.length || 1;
+    store(withRoutine(list, { name: q.name, text }));
+    return `${was ? 'Changed' : 'Saved'}. When you say ${q.name}, I will do ${steps === 1 ? 'this' : `these ${steps} steps`}: ${text}.`;
+  }
+  // Once, soon after the start: what was kept goes on, and what came meanwhile is told.
+  async function recall() {
+    for (let i = 0; i < 100 && S.lite === undefined; i++) await nap(100);
+    if (!S.lite) return;
+    const kept = await Promise.resolve(api.liteSaved?.({})).catch(() => null);
+    if (!kept) return; // the file could not be read: it is not written over either
+    O.routines = kept.routines || [];
+    await nap(4000); // it greets first
+    tasks.restore(kept.tasks);
+    O.kept = true;
+    tasks.keep(); // with anything asked in the meantime
+  }
+  recall();
   function stopTasks() { return tasks.stop(); }
 
   function atOnce(text) {

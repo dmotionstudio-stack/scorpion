@@ -2864,6 +2864,16 @@ function registerIpc() {
     else if (['now', 'done', 'bad'].includes(state)) task.at(Number(step) || 0, state);
     return true;
   });
+  // Its reminders, timers and routines, kept in this computer's Scorpion Voice folder so they are there after a restart. No argument: what is kept.
+  h('lite:saved', ({ tasks, routines } = {}) => {
+    if (!LITE) return { tasks: [], routines: [] };
+    const file = path.join(app.getPath('userData'), 'voice-tasks.json');
+    const kept = store.readJson(file, {}) || {};
+    const list = (x) => (Array.isArray(x) ? x.slice(0, 100) : []);
+    const next = { tasks: list(tasks ?? kept.tasks), routines: list(routines ?? kept.routines) };
+    if (tasks || routines) store.writeJson(file, next);
+    return next;
+  });
   h('lite:control-end', () => { ordersRunning = null; controlOverlayAt?.task.end({ stopped: true }); return true; });
   h('shell:voicecontrol', async ({ control, amount, window: target, action } = {}) => {
     if (control === 'set_volume' || control === 'brightness') { const r = await winctl.systemControl(control, Number(amount)); if (control === 'set_volume') showOsd('volume'); return r; }

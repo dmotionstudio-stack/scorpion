@@ -12,6 +12,7 @@ const TIMES = `(?:(?:${N}) (?:more )?times|once|twice|thrice)(?: in a row)?`;
 const CLOCK = "(?:\\d{1,2}(?::\\d{2})? ?(?:a\\.?m\\.?|p\\.?m\\.?)|\\d{1,2}:\\d{2}|\\d{1,2} o'?clock|noon|midnight)";
 const num = (s) => { const t = String(s || '1').trim().toLowerCase(); return /^\d+$/.test(t) ? Number(t) : NUM[t] ?? null; };
 const MAX_TIMES = 100, MIN_EVERY = 2000, DAY = 86_400_000;
+export const TIMER = 15_000; // repeated less often than this it is a timer: it waits off the screen, and is kept when Scorpion Voice closes
 
 export function durationOf(text) {
   const m = new RegExp(`^(?:(${N})[ -])?(${UNIT})$`, 'i').exec(String(text || '').trim());
@@ -43,13 +44,13 @@ export function clockOf(text, now = Date.now()) {
 }
 
 // What a step can begin with.
-const VERB = "(?:open|launch|start|run|close|quit|exit|minimi[sz]e|maximi[sz]e|restore|bring|switch|go|turn|set|put|mute|unmute|lower|raise|increase|decrease|play|pause|resume|stop|skip|search|google|look|find|browse|visit|research|compare|check|count|list|show|read|tell|say|give|explain|summari[sz]e|translate|calculate|write|type|draft|create|make|add|save|rename|delete|remove|empty|move|copy|paste|cut|select|send|email|message|press|hit|push|click|double[ -]?click|right[ -]?click|left[ -]?click|tap|scroll|drag|snap|take|capture|lock|sleep|shut|restart|install|uninstall|update|download|convert|zip|unzip|print|remind|wait|hold on|enable|disable|connect|disconnect|describe|do|repeat|organi[sz]e|sort|clean|clear|fill|enter|join|call|log)";
+export const VERB = "(?:open|launch|start|run|close|quit|exit|minimi[sz]e|maximi[sz]e|restore|bring|switch|go|turn|set|put|mute|unmute|lower|raise|increase|decrease|play|pause|resume|stop|skip|search|google|look|find|browse|visit|research|compare|check|count|list|show|read|tell|say|give|explain|summari[sz]e|translate|calculate|write|type|draft|create|make|add|save|rename|delete|remove|empty|move|copy|paste|cut|select|send|email|message|press|hit|push|click|double[ -]?click|right[ -]?click|left[ -]?click|tap|scroll|drag|snap|take|capture|lock|sleep|shut|restart|install|uninstall|update|download|convert|zip|unzip|print|remind|wait|hold on|enable|disable|connect|disconnect|describe|do|repeat|organi[sz]e|sort|clean|clear|fill|enter|join|call|log)";
 const ASKS = "(?:what(?:'s)?|how (?:many|much|big|large|long|far|old|do|is)|which|who(?:'s)?|where(?:'s)?|when(?:'s)?|is|are)";
 const STARTS = new RegExp(`^(?:${VERB}|${ASKS})\\b`, 'i'); // a later step can be a question
 const FIRST = new RegExp(`^${VERB}\\b`, 'i');
-const POLITE = /^(?:(?:hey |ok |okay )?(?:scorpion)?[, ]*)?(?:(?:please|can you|could you|would you|will you|i want you to|i need you to|i'd like you to|go ahead and)[, ]+)*/i;
+export const POLITE = /^(?:(?:hey |ok |okay )?(?:scorpion)?[, ]*)?(?:(?:please|can you|could you|would you|will you|i want you to|i need you to|i'd like you to|go ahead and)[, ]+)*/i;
 const tidy = (s) => String(s || '').trim().replace(/^[\s,;:]+|[\s,;:]+$/g, '').replace(/^(?:(?:please|also|and|then|now|just)[, ]+)+(?=\S)/i, '').trim();
-const bare = (s) => tidy(s).replace(/(?<!\.)[.!]$/, '').replace(/ (?:please|for me)$/i, '').trim();
+export const bare = (s) => tidy(s).replace(/(?<!\.)[.!]$/, '').replace(/ (?:please|for me)$/i, '').trim();
 
 const STRONG = `(?:[,.;]?\\s*\\b(?:and |but )?(?:then|after that|afterwards?|after this|next|finally|lastly|followed by|(?<!(?:${N})[ -])second(?:ly)?|third(?:ly)?|fourth(?:ly)?|step (?:\\d|one|two|three|four|five|six))\\b[,:]?\\s*(?:then\\s+)?|[.;\\n]+\\s*(?:\\d[.)]\\s*)?|\\s\\d[.)]\\s+)`;
 const WEAK = '(?:,\\s*(?:and\\s+)?(?:also\\s+)?|\\s+and\\s+(?:also\\s+)?)';
@@ -91,36 +92,85 @@ export function splitSteps(text, quick = () => false) {
 const ING = { scrolling: 'scroll', clicking: 'click', tapping: 'tap', pressing: 'press', hitting: 'hit', typing: 'type', checking: 'check', opening: 'open', moving: 'move', turning: 'turn', taking: 'take', telling: 'tell', reading: 'read', repeating: 'repeat', doing: 'do', 'double clicking': 'double click' };
 const OPEN_END = /(?:,? (?:and )?(?:keep going|keep doing (?:it|that|this))?,?) ?(?:until i (?:say|tell you to|ask you to|said) (?:to )?(?:stop|so|enough)|until i stop you|until (?:you(?:'re| are) told to stop|stopped)|forever|continuously|non-?stop|over and over(?: again)?|again and again|repeatedly|on repeat)$/i;
 
+// A time of day in "tomorrow at 9", "every evening at 8:30": without am or pm it is the one you mean (1 to 6 is the afternoon). → ms, the first one from `from` on.
+const PART = '(?:morning|afternoon|evening|night)';
+const LOOSE = `(?:${CLOCK}|\\d{1,2})`;
+function timeOn(from, clock, part) {
+  let c = String(clock || { morning: '9 am', afternoon: '2 pm', evening: '7 pm', night: '9 pm' }[part] || '9 am').trim().toLowerCase();
+  const bareHour = /^(\d{1,2})(:\d{2})?(?: ?o'?clock)?$/.exec(c);
+  if (bareHour && +bareHour[1] >= 1 && +bareHour[1] <= 12) c = `${bareHour[1]}${bareHour[2] || ''} ${part ? (part === 'morning' ? 'am' : 'pm') : +bareHour[1] < 7 || +bareHour[1] === 12 ? 'pm' : 'am'}`;
+  return clockOf(c, from - 1);
+}
+const midnight = (now, days) => { const d = new Date(now); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + days); return d.getTime(); };
+// "every day at 9 am …", "tomorrow at 9 …", "tonight …", in front or at the end → { t, at, daily } or null.
+function dayOf(text, now, now24 = now) {
+  const EACH = `(?:every ?day|each day|daily|every (${PART}))`;
+  const NEXT = `(tomorrow|tonight|this (?:afternoon|evening))(?: (${PART}))?`;
+  const lead = /^remind me\b/i.test(text);
+  let t = text, m;
+  // "remind me every day at 9 to …" → "every day at 9 remind me to …"
+  const inner = new RegExp(`^remind me,? ((?:${EACH}|${NEXT})(?: at ${LOOSE})?|at ${LOOSE} (?:${EACH}|${NEXT})),? (?=to |that |about )`, 'i').exec(t);
+  if (inner) t = `${inner[1]} remind me ${t.slice(inner[0].length)}`;
+  const tail = (re) => { const x = re.exec(t); return x && (lead || /^remind me\b/i.test(x[1])) ? x : null; };
+  if ((m = new RegExp(`^${EACH}(?: at (${LOOSE}))?[, ]+(.+)$`, 'i').exec(t))) return each(m[1], m[2], m[3]);
+  if ((m = new RegExp(`^at (${LOOSE}) ${EACH}[, ]+(.+)$`, 'i').exec(t))) return each(m[2], m[1], m[3]);
+  if ((m = new RegExp(`^(.+?),? ${EACH}(?: at (${LOOSE}))?$`, 'i').exec(t))) return each(m[2], m[3], m[1], true);
+  if ((m = new RegExp(`^(.+?),? at (${LOOSE}) ${EACH}$`, 'i').exec(t))) return each(m[3], m[2], m[1], true);
+  if ((m = new RegExp(`^${NEXT}(?: at (${LOOSE}))?[, ]+(.+)$`, 'i').exec(t))) return once(m[1], m[2], m[3], m[4]);
+  if ((m = new RegExp(`^at (${LOOSE}) ${NEXT}[, ]+(.+)$`, 'i').exec(t))) return once(m[2], m[3], m[1], m[4]);
+  if ((m = tail(new RegExp(`^(.+?),? ${NEXT}(?: at (${LOOSE}))?$`, 'i')))) return once(m[2], m[3], m[4], m[1]);
+  if ((m = tail(new RegExp(`^(.+?),? at (${LOOSE}) ${NEXT}$`, 'i')))) return once(m[3], m[4], m[2], m[1]);
+  return null;
+  function each(part, clock, rest, end) {
+    const p = part?.toLowerCase();
+    return { t: rest, daily: true, end, at: clock || p ? timeOn(now, clock, p) : now24 + DAY };
+  }
+  function once(day, part, clock, rest) {
+    const d = day.toLowerCase(), p = part?.toLowerCase() || (d === 'tonight' ? 'night' : d.startsWith('this ') ? d.slice(5) : undefined);
+    return { t: rest, daily: false, at: timeOn(d === 'tomorrow' ? midnight(now, 1) : now, clock, p) };
+  }
+}
+
 // text → { steps: [{ text, times? } | { wait } | { say }], times, every, until, at } or null.
 // times: how often the whole of it is done (null: until stopped). every: ms from one start to the next. at: when it starts.
 export function parseDirections(text, { quick = () => false, whole = () => false, lang = 'en', now = Date.now() } = {}) {
   if (String(lang || 'en').toLowerCase().split('-')[0] !== 'en') return null;
   let t = bare(String(text || '').replace(/[\u2018\u2019]/g, "'").trim().replace(POLITE, ''));
   if (!t || t.length > 1500 || /^(?:if|when|whenever|unless|once|as soon as|while|why|how|who|where)\b/i.test(t)) return null;
-  let every = null, times = 1, until = null, at = null, m;
+  let every = null, times = 1, until = null, at = null, daily = false, m;
   const take = (re) => { m = re.exec(t); return m; };
+
+  const day = dayOf(t, now);
+  if (day?.at) {
+    // At the end ("take a screenshot every day") it is only for a reminder or something done at once: "write a poem every day" is the model's.
+    if (day.end && !/^remind me/i.test(day.t) && !quick(bare(day.t))) return null;
+    ({ at, daily, t } = day);
+    if (daily) { every = DAY; times = null; }
+  }
 
   // "remind me in 10 minutes to stretch" → "in 10 minutes remind me to stretch"
   if (take(new RegExp(`^remind me ((?:in|after|every) ${DUR}|at ${CLOCK}),? (?=to |that |about )`, 'i'))) t = `${m[1]} remind me ${t.slice(m[0].length)}`;
 
   // ---- how long, how often ----
   let limited = false;
-  if (take(OPEN_END)) { t = t.slice(0, m.index); times = null; }
+  if (daily) { /* until it is cancelled */ }
+  else if (take(OPEN_END)) { t = t.slice(0, m.index); times = null; }
   else if (take(new RegExp(`,? (?:until|till) (${CLOCK})$`, 'i')) && clockOf(m[1], now)) { until = clockOf(m[1], now); limited = true; t = t.slice(0, m.index); times = null; }
   else if (take(new RegExp(`,? for (?:the next )?(${DUR})$`, 'i')) && !WAIT.test(t)) { until = now + durationOf(m[1]); limited = true; t = t.slice(0, m.index); times = null; }
   let count = null;
-  if (take(new RegExp(`^(?:every|each) (?:other )?(${DUR})[, ]+(.+)$`, 'i'))) { every = durationOf(m[1]); t = m[2]; }
+  if (daily) { /* known */ }
+  else if (take(new RegExp(`^(?:every|each) (?:other )?(${DUR})[, ]+(.+)$`, 'i'))) { every = durationOf(m[1]); t = m[2]; }
   else if (take(new RegExp(`^(.+?),? (?:(?:and )?(?:repeat|do)(?: (?:it|that|this))? )?(?:every|once every|each) (${DUR})(?:,? (${TIMES}))?$`, 'i'))) { every = durationOf(m[2]); count = m[3] ? timesOf(m[3]) : null; t = m[1]; }
-  if (every) {
+  if (every && !daily) {
     every = Math.max(MIN_EVERY, every);
     if (!count && take(TAIL_TIMES)) { count = timesOf(m[2]); if (count) t = m[1]; }
     times = count || null;
-  } else if (take(/^keep (?:on )?(double clicking|[a-z]+ing)\b/i) && ING[m[1].toLowerCase()]) {
+  } else if (!daily && take(/^keep (?:on )?(double clicking|[a-z]+ing)\b/i) && ING[m[1].toLowerCase()]) {
     t = ING[m[1].toLowerCase()] + t.slice(m[0].length);
     every = MIN_EVERY;
     times = null;
     if (!quick(t) && splitSteps(t, quick).length < 2) return null; // "keep reading about cats": the model's
-  } else if (take(new RegExp(`^(?:repeat|do)(?: (?:this|these|the following|these steps|the steps))?(?: (${TIMES}))[:,]? (.+)$`, 'i')) || take(new RegExp(`^(${TIMES})[:,] (.+)$`, 'i'))) {
+  } else if (!daily && take(new RegExp(`^(?:repeat|do)(?: (?:this|these|the following|these steps|the steps))?(?: (${TIMES}))[:,]? (.+)$`, 'i')) || take(new RegExp(`^(${TIMES})[:,] (.+)$`, 'i'))) {
     if (STARTS.test(tidy(m[2]))) { times = timesOf(m[1]); t = m[2]; }
   }
   // "..., and do all of that three times"
@@ -135,17 +185,18 @@ export function parseDirections(text, { quick = () => false, whole = () => false
   }
 
   // ---- when ----
-  if (take(new RegExp(`^(?:in|after) (${DUR})[, ]+(.+)$`, 'i'))) { at = now + durationOf(m[1]); t = m[2]; }
+  if (day?.at) { /* known */ }
+  else if (take(new RegExp(`^(?:in|after) (${DUR})[, ]+(.+)$`, 'i'))) { at = now + durationOf(m[1]); t = m[2]; }
   else if (take(new RegExp(`^at (${CLOCK})[, ]+(.+)$`, 'i')) && clockOf(m[1], now)) { at = clockOf(m[1], now); t = m[2]; }
   else if (take(new RegExp(`^(.+?),? in (${DUR})$`, 'i')) && (quick(bare(m[1])) || /^remind me/i.test(m[1]))) { at = now + durationOf(m[2]); t = m[1]; }
   else if (take(new RegExp(`^(.+?),? at (${CLOCK})$`, 'i')) && (quick(bare(m[1])) || /^remind me/i.test(m[1])) && clockOf(m[2], now)) { at = clockOf(m[2], now); t = m[1]; }
-  if (at && at - now > DAY) return null;
+  if (at && at - now > 2 * DAY) return null;
   t = bare(t);
 
   // ---- what ----
   const steps = [];
   const remind = /^remind me (?:to |that |about )?(.+)$/i.exec(t);
-  if (remind) { if (!at && !every) return null; steps.push({ say: remind[1] }); }
+  if (remind) { if (!at && !every) return null; steps.push({ say: remind[1] }); if (!at) at = now + every; }
   else {
     const parts = splitSteps(t, quick);
     if (!parts.length || parts.length > 20) return null;
@@ -156,7 +207,7 @@ export function parseDirections(text, { quick = () => false, whole = () => false
   }
   const plain = !every && !at && times === 1;
   if (plain && (steps.length === 1 ? !steps[0].times && !steps[0].wait : whole(t))) return null; // one request, or plain orders the orb already does in one go
-  return { steps, times, every, until, at };
+  return { steps, times, every, until, at, ...(daily ? { daily } : {}) };
 }
 
 // What is said while something is running: { do: 'stop' | 'pause' | 'resume' | 'skip' | 'status' } | { do: 'more', text }. And at any time:
@@ -166,7 +217,7 @@ export function parseTaskControl(text, { working = false } = {}) {
   const again = new RegExp(`^(?:(?:do|run) (?:that|it|this|the same(?: thing)?)(?: (?:again|over))?|repeat (?:that|it|the last (?:one|task|thing))|again|one more time|once more)(?: (${TIMES}))?$`).exec(t);
   if (again && !(/^(?:do|run) (?:that|it|this)$/.test(t))) return { do: 'again', times: again[1] ? timesOf(again[1]) : 1 };
   if (!working) return null;
-  const WHAT = '(?: (?:it|that|this|everything|all|now|working|repeating|going|scrolling|clicking|the (?:task|tasks|timer|reminder|reminders)|all (?:the )?tasks|what you(?:\'re| are) doing|doing that))*';
+  const WHAT = '(?: (?:it|that|this|everything|all|now|working|repeating|going|scrolling|clicking|the tasks?|all (?:the )?tasks|what you(?:\'re| are) doing|doing that))*';
   if (new RegExp(`^(?:stop|cancel|quit|abort|enough|that's enough|never ?mind|halt)${WHAT}$`).test(t)) return { do: 'stop' };
   if (/^(?:pause|hold on|wait|hold)(?: (?:it|that|this|a (?:moment|second|minute)|the tasks?|everything))?$/.test(t)) return { do: 'pause' };
   if (/^(?:continue|resume|carry on|go on|keep going|unpause)(?: (?:it|that|the tasks?|please))?$/.test(t)) return { do: 'resume' };
@@ -177,10 +228,42 @@ export function parseTaskControl(text, { working = false } = {}) {
   return null;
 }
 
+// The reminders and timers that wait: { do: 'list' } | { do: 'cancel', which: 'all' | 'one' | 'last' | number | 'words', about? } | null: something else.
+const KIND = '(?:reminders?|timers?|alarms?|(?:timed|scheduled|repeating) tasks?)';
+const NTH = { first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, last: 'last', latest: 'last', newest: 'last' };
+export function parseWaiting(text) {
+  const t = bare(String(text || '').replace(/[\u2018\u2019]/g, "'").trim().replace(POLITE, '')).toLowerCase().replace(/[^a-z0-9':+ ]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const R = (s) => new RegExp(`^${s}$`).exec(t);
+  if (R(`(?:my )?(?:reminders|timers|alarms)`) || R(`(?:what|which|list|show|tell me|read|say|do i have|have i got|are there|any|how many)\\b.*\\b${KIND}(?: (?:do i have|have i got|are there|are (?:set|running|waiting|on|active)|i have|set|now|today|left|waiting))*`) && /(?:reminders|timers|alarms|tasks)\b|\b(?:my|do i have|have i got|i have)\b/.test(t)) return { do: 'list' };
+  let m = R(`(?:stop|quit) reminding me(?: (?:to|about|of|that))?(?: (.+))?`) || R(`(?:do not|don't) remind me(?: (?:to|about|of|that))?(?: (.+?))?(?: any ?more)?`);
+  if (m) return m[1] ? { do: 'cancel', which: 'words', about: m[1] } : { do: 'cancel', which: 'one' };
+  m = R('(?:cancel|delete|remove|stop|clear|end|forget|turn off|drop|erase|get rid of) (.+)');
+  if (!m) return null;
+  const what = m[1], W = (s) => new RegExp(`^${s}$`).exec(what);
+  if (W(`(?:all|both|every|each)(?: of)?(?: (?:my|the|your|these|those))? ${KIND}`) || W('(?:(?:my|the|these|those) )?(?:reminders|timers|alarms|(?:timed|scheduled|repeating) tasks)')) return { do: 'cancel', which: 'all' };
+  if (W(`(?:that|this) ${KIND}`)) return { do: 'cancel', which: 'last' };
+  if (W(`(?:(?:my|the|a) )?${KIND}`)) return { do: 'cancel', which: 'one' };
+  if ((m = W(`(?:(?:my|the) )?(${Object.keys(NTH).join('|')}) ${KIND}`))) return { do: 'cancel', which: NTH[m[1]] };
+  if ((m = W(`(?:(?:my|the) )?${KIND} (?:number )?(\\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten)`))) return { do: 'cancel', which: num(m[1]) };
+  if ((m = W(`(?:(?:my|the|that) )?${KIND} (?:to|for|about|of|that says|which says|at|called|on) (.+)`)) || (m = W(`(?:my|the|that) (.+?) ${KIND}`))) return { do: 'cancel', which: 'words', about: m[1] };
+  return null;
+}
+
 const spell = (ms) => { const [n, u] = ms >= 3_600_000 && ms % 3_600_000 === 0 ? [ms / 3_600_000, 'hour'] : ms >= 60_000 && ms % 60_000 === 0 ? [ms / 60_000, 'minute'] : [Math.round(ms / 1000), 'second']; return n === 1 ? u : `${n} ${u}s`; };
 const clockText = (at) => new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+// "5:00 PM", "tomorrow at 9:00 AM", "yesterday at …", "on Monday at …"
+export function whenText(at, now = Date.now()) {
+  const days = Math.round((midnight(at, 0) - midnight(now, 0)) / DAY);
+  return `${days === 0 ? 'at' : days === 1 ? 'tomorrow at' : days === -1 ? 'yesterday at' : `on ${new Date(at).toLocaleDateString([], Math.abs(days) < 7 ? { weekday: 'long' } : { month: 'long', day: 'numeric' })} at`} ${clockText(at)}`;
+}
 export const stepTitle = (s) => (s.wait ? `Wait ${s.wait === 60_000 || s.wait === 1000 || s.wait === 3_600_000 ? '1 ' : ''}${spell(s.wait)}` : s.say ? `Remind you: ${s.say}` : `${s.text}${s.times > 1 ? `, ${s.times} times` : ''}`);
-export const reminder = (s) => `Reminder: ${s.replace(/\bmy\b/gi, 'your').replace(/\bi'm\b/gi, "you're").replace(/\bi\b/gi, 'you')}.`;
+const toYou = (s) => s.replace(/\bmy\b/gi, 'your').replace(/\bi'm\b/gi, "you're").replace(/\bi\b/gi, 'you');
+// late: when it should have been said, for one that came while Scorpion Voice was closed or the computer slept.
+export const reminder = (s, late = 0, now = Date.now()) => `${late ? `You had a reminder ${whenText(late, now)}` : 'Reminder'}: ${toYou(s)}.`;
+const LATE = 120_000; // later than this, something you timed is no longer simply done
+
+const titleOf = (job) => job.title || `${job.steps[0].say ? toYou(job.steps[0].say) : stepTitle(job.steps[0])}${job.steps.length > 1 ? ` and ${job.steps.length - 1} more` : ''}`;
+const whenOf = (job, now) => (job.daily ? `every day at ${clockText(job.next)}` : job.every ? `every ${spell(job.every)}, next ${whenText(job.next, now)}` : whenText(job.next, now));
 
 // Does this step lean on the one before it (its window, its result)? Then it is not tried after a failure.
 const LEANS = /^(?:type|press|hit|push|click|tap|double|right|left|scroll|page|drag|paste|select|save|enter|fill)\b|\b(?:it|them|that|this|these|those|there|result|results)\b/i;
@@ -188,12 +271,52 @@ const LEANS = /^(?:type|press|hit|push|click|tap|double|right|left|scroll|page|d
 // Keeps the tasks: one is worked on at a time, in the order they were asked; timed ones wait without holding up the others.
 // step(s, { signal, before, steps, index }) → { ok, error?, stopped?, spoke? }; say(line); show(what); blocked(): the computer sleeps or is locked.
 export const refersBack = (text) => /\b(?:it|its|them|that|this|these|those|there|here|result|results|above|same)\b/i.test(text) || /^(?:type|write|draft|fill|save|paste)\b/i.test(text);
-export function createDirections({ step, say = () => {}, show = () => {}, changed = () => {}, blocked = () => false, now = Date.now, wait = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
+// Which waiting ones are meant by "the water reminder", "the reminder to call mom", "the timer at 5 pm": [] when none.
+const SMALL = new Set(['to', 'the', 'a', 'an', 'my', 'your', 'me', 'i', 'you', 'of', 'for', 'about', 'and', 'at', 'on', 'in', 'that', 'this', 'every', 'reminder', 'timer', 'drink', 'day']);
+export function matchWaiting(list, about) {
+  const w = (s) => String(s).toLowerCase().replace(/[^a-z0-9:]+/g, ' ').trim().split(' ').filter(Boolean);
+  const all = w(about), core = all.filter((x) => !SMALL.has(x)), want = core.length ? core : all;
+  const has = (x, y) => x === y || (x.length > 3 && y.length > 3 && (x.startsWith(y.slice(0, Math.max(4, y.length - 2))) || y.startsWith(x.slice(0, Math.max(4, x.length - 2)))));
+  return list.filter((j) => { const words = w(`${j.title} ${j.when}`); return want.length > 0 && want.every((x) => words.some((y) => has(x, y))); });
+}
+
+// keep(list): the reminders and timers as they are now, to be written down; restore(list) starts them again after a restart.
+export function createDirections({ step, say = () => {}, show = () => {}, keep = () => {}, changed = () => {}, blocked = () => false, now = Date.now, wait = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
   const jobs = new Set();
   let turn = Promise.resolve(); // whose turn it is
   let paused = false;
   let acting = null; // the job being worked on
   let skip = null;
+
+  const isTimer = (job) => Boolean(job.at || job.every >= TIMER);
+  const live = (job) => job === acting || !isTimer(job); // being done, or next; not one that waits for its time
+  // The next time of a repeated one, after now: every day at the same o'clock, also when the clocks change.
+  function slot(job, from) {
+    if (!job.daily) return from + job.every * Math.max(1, Math.floor((now() - from) / job.every) + 1);
+    const d = new Date(from);
+    do d.setDate(d.getDate() + 1); while (d.getTime() <= now());
+    return d.getTime();
+  }
+  const over = (job, count) => Boolean((job.times && count >= job.times) || (job.until && job.next >= job.until));
+  const pack = (job) => ({ id: job.id, ...(job.title ? { title: job.title } : {}), steps: job.steps, times: job.times, every: job.every, until: job.until, at: job.at, daily: Boolean(job.daily), next: job.next, count: job.count + (job === acting ? 1 : 0) });
+  const waits = () => [...jobs].filter((j) => isTimer(j) && j.next && !j.signal.aborted && !over(j, pack(j).count));
+  const note = () => keep(waits().map(pack));
+  let ids = 0;
+  function launch(plan) {
+    const abort = new AbortController();
+    const job = { fails: 0, i: 0, count: 0, next: plan.at || 0, ...plan, id: ++ids, abort, signal: abort.signal };
+    jobs.add(job);
+    work(job);
+    note();
+    return job;
+  }
+  // Ends what is being done. One that comes again keeps its next time. → was it kept?
+  function leave(job) {
+    const again = job === acting && waits().includes(job) && Boolean(job.every) && pack(job);
+    job.abort.abort();
+    if (again) launch(again);
+    return Boolean(again);
+  }
 
   const ready = async (job, at = 0) => { while (!job.signal.aborted && (now() < at || paused || blocked())) await wait(Math.max(20, Math.min(500, at - now() || 250))); return !job.signal.aborted; };
 
@@ -221,11 +344,11 @@ export function createDirections({ step, say = () => {}, show = () => {}, change
         if (!(await ready(job))) return false;
         // Stopped or skipped: it goes on at once, whatever the step was waiting for.
         const cut = new Promise((done) => signal.addEventListener('abort', () => done({ ok: false }), { once: true }));
-        try { r = (await Promise.race([step(s, { signal, steps, index: i }), cut])) || { ok: true }; } catch (err) { r = { ok: false, error: String(err?.message || err) }; }
+        try { r = (await Promise.race([step(s, { signal, steps, index: i, late: job.late || 0 }), cut])) || { ok: true }; } catch (err) { r = { ok: false, error: String(err?.message || err) }; }
       }
       if (job.signal.aborted) return false;
       if (skip.signal.aborted) { show({ step: i, state: 'done' }); spoke = false; continue; }
-      if (r.stopped) { job.lost = r.error || ''; job.abort.abort(); return false; } // you said no, or pressed the stop key
+      if (r.stopped) { job.lost = r.error || ''; leave(job); return false; } // you said no, or pressed the stop key
       spoke = Boolean(r.spoke);
       show({ step: i, state: r.ok ? 'done' : 'bad' });
       if (!r.ok) job.bad.push({ i, error: r.error || "That didn't work." });
@@ -235,11 +358,19 @@ export function createDirections({ step, say = () => {}, show = () => {}, change
   }
 
   async function work(job) {
-    const quickRound = job.every && job.every < 15_000; // stays on the screen between rounds
+    const quickRound = job.every && job.every < TIMER; // stays on the screen between rounds
     const showing = (on, extra) => { if (on !== job.shown) { job.shown = on; show(on ? { begin: job.steps.map(stepTitle) } : { end: extra || {} }); } };
     try {
-      if (job.at && !(await ready(job, job.at))) return;
       while (!job.signal.aborted) {
+        if (job.next && !(await ready(job, job.next))) return;
+        const due = job.next;
+        job.late = isTimer(job) && due && now() - due > LATE ? due : 0;
+        if (job.late) { // it came while Scorpion Voice was closed or the computer slept
+          if (job.until && now() >= job.until) return;
+          // A reminder is still told, unless the next one comes soon. Anything else is not done at some other time (locking the screen, closing an app).
+          if (job.every && !(job.daily && job.steps[0].say)) { job.next = slot(job, due); note(); continue; }
+          if (!job.every && !job.steps[0].say) { job.next = 0; job.lost = `I did not do this: ${titleOf(job)}. It was set for ${whenText(due, now()).replace(/^(?:at|on) /, '')}, and I was not running then.`; return; }
+        }
         const mine = turn; // wait for the tasks asked before
         let free;
         turn = new Promise((r) => { free = r; });
@@ -251,6 +382,7 @@ export function createDirections({ step, say = () => {}, show = () => {}, change
           if (job.until && now() >= job.until && job.count) break;
           started.at = now();
           acting = job;
+          if (isTimer(job)) { job.next = job.every ? slot(job, due || started.at) : 0; note(); }
           changed();
           showing(true);
           show({ round: job.count + 1, rounds: job.times });
@@ -268,13 +400,13 @@ export function createDirections({ step, say = () => {}, show = () => {}, change
         if (!whole) { if (++job.fails >= 3) break; } else job.fails = 0; // a timed task that fails three times in a row gives up
         if (job.times && job.count >= job.times) break;
         if (job.until && now() >= job.until) break;
-        job.next = started.at + (job.every || 0);
-        if (job.every && !(await ready(job, job.next))) return;
+        if (!isTimer(job)) job.next = job.every ? started.at + job.every : 0;
       }
     } finally {
       showing(false, { stopped: true });
       jobs.delete(job);
-      if (!jobs.size) paused = false;
+      note();
+      if (![...jobs].some(live)) paused = false;
       if (job.lost) say(job.lost);
       else if (!job.signal.aborted) {
         const bad = job.bad || [];
@@ -286,29 +418,39 @@ export function createDirections({ step, say = () => {}, show = () => {}, change
   }
 
   return {
-    get working() { return jobs.size > 0; },
+    get working() { return [...jobs].some(live); },
+    // The reminders and timers that wait for their time, the next one first.
+    get waiting() { return waits().sort((a, b) => a.next - b.next).map((j) => ({ id: j.id, title: titleOf(j), when: whenOf(j, now()) })); },
     get acting() { return Boolean(acting); },
     get paused() { return paused; },
     // Starts a task; returns what to say about it now ('' when there is nothing to say: the steps show).
     add(plan) {
-      const abort = new AbortController();
-      const job = { ...plan, abort, signal: abort.signal, count: 0, fails: 0, i: 0 };
-      const waits = acting && !job.at;
-      jobs.add(job);
-      work(job);
-      if (job.at) return `Okay, at ${clockText(job.at)}${job.every ? `, then every ${spell(job.every)}` : ''}.`;
-      if (waits) return "Okay, after this.";
-      if (job.every >= 15_000) return `Okay, every ${spell(job.every)}${job.times ? `, ${job.times} times` : job.until ? `, until ${clockText(job.until)}` : ''}. Say stop to end it.`;
+      const busy = acting && !plan.at;
+      const job = launch(plan);
+      if (job.daily) return `Okay, every day at ${clockText(job.at)}.`;
+      if (job.at) return `Okay, ${whenText(job.at, now())}${job.every ? `, then every ${spell(job.every)}` : ''}.`;
+      if (busy) return "Okay, after this.";
+      if (job.every >= 15_000) return `Okay, every ${spell(job.every)}${job.times ? `, ${job.times} times` : job.until ? `, until ${clockText(job.until)}` : ''}. Say cancel my timers to end it.`;
       return '';
     },
-    stop() { const n = jobs.size; for (const j of jobs) j.abort.abort(); paused = false; return n; },
+    // What is being done, and what comes right after it. Reminders and timers keep waiting. → { stopped, kept: the one it was busy with comes again }
+    stop() { const all = [...jobs].filter(live); let kept = false; for (const j of all) kept = leave(j) || kept; paused = false; return { stopped: all.length, kept }; },
+    cancel(which) { let n = 0; for (const j of [...jobs]) if (which.includes(j.id)) { j.abort.abort(); n++; } note(); return n; },
+    keep: () => note(),
+    restore(list) {
+      for (const p of Array.isArray(list) ? list : []) {
+        const steps = (Array.isArray(p?.steps) ? p.steps : []).filter((s) => s && (s.wait > 0 || (typeof s.text === 'string' && s.text) || (typeof s.say === 'string' && s.say)));
+        if (!steps.length || !(p.next > 0) || !(p.at || p.every >= TIMER)) continue;
+        launch({ ...(typeof p.title === 'string' && p.title ? { title: p.title } : {}), steps, times: p.times || null, every: p.every || null, until: p.until || null, at: p.at || null, daily: Boolean(p.daily), next: p.next, count: p.count || 0 });
+      }
+    },
     pause() { paused = true; changed(); },
     resume() { paused = false; changed(); },
     skip() { skip?.abort(); },
     status() {
       const lines = [];
       if (acting) lines.push(acting.steps.length > 1 ? `I'm on step ${acting.i + 1} of ${acting.steps.length}: ${stepTitle(acting.steps[acting.i])}` : `I'm working on: ${stepTitle(acting.steps[0])}`);
-      for (const j of jobs) if (j !== acting) lines.push(`${stepTitle(j.steps[0])}${j.steps.length > 1 ? ` and ${j.steps.length - 1} more` : ''}, ${j.every && j.next ? `next at ${clockText(j.next)}` : j.at > now() ? `at ${clockText(j.at)}` : 'after this'}`);
+      for (const j of jobs) if (j !== acting) lines.push(`${titleOf(j)}, ${isTimer(j) ? whenOf(j, now()) : 'after this'}`);
       return `${paused ? 'Paused. ' : ''}${lines.join('. ')}.`;
     },
   };
