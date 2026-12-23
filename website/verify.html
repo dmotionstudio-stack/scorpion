@@ -33,7 +33,7 @@
 
         <h2>2. Check that we signed it (optional, stronger)</h2>
         <p>The fingerprints could be changed by someone who had changed the file too. The signature shows that the list itself comes from us. It needs <a href="https://gnupg.org/">GnuPG</a> (<code>gpg</code>), which Linux and Mac can install and Windows has in Gpg4win.</p>
-        <pre><code>curl -O https://scorpionai.tech/scorpion.asc
+        <pre tabindex="0" role="region" aria-label="Commands"><code>curl -O https://scorpionai.tech/scorpion.asc
 curl -O https://scorpionai.tech/checksums/0.1.72/SHA256SUMS
 curl -O https://scorpionai.tech/checksums/0.1.72/SHA256SUMS.asc
 gpg --import scorpion.asc
