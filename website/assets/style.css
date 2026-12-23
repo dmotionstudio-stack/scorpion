@@ -79,13 +79,19 @@ code { font-family: var(--mono); font-size: .9em; background: var(--panel-2); pa
 .btn-outline-gold:hover { background: rgba(244, 197, 28, .1); border-color: var(--gold); }
 .menu-btn { display: none; justify-self: end; background: none; border: 1px solid var(--line-2); color: var(--text); border-radius: 999px; padding: 7px 14px; font: inherit; cursor: pointer; }
 
-@media (max-width: 1020px) {
-  .site-header .wrap { grid-template-columns: 1fr auto; height: 66px; }
+/* Medium windows: the logo, links and buttons sit closer, so nothing overlaps before the Menu button takes over */
+@media (max-width: 1320px) {
+  .site-header .wrap { grid-template-columns: max-content 1fr max-content; gap: 12px; }
+  .nav { justify-self: center; }
+  .nav a { padding: 8px 9px; font-size: .9rem; }
+}
+@media (max-width: 1120px) {
+  .site-header .wrap { grid-template-columns: 1fr auto; gap: 20px; height: 66px; }
   .header-actions { display: none; }
   .menu-btn { display: block; }
-  .nav { display: none; position: absolute; top: 66px; left: 0; right: 0; flex-direction: column; padding: 10px 16px 18px; background: var(--bg-2); border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .nav { display: none; justify-self: auto; position: absolute; top: 66px; left: 0; right: 0; flex-direction: column; padding: 10px 16px 18px; background: var(--bg-2); border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
   .nav.open { display: flex; }
-  .nav a { border-radius: 8px; }
+  .nav a { border-radius: 8px; padding: 8px 16px; font-size: .95rem; }
   .nav-mobile-actions { display: flex; gap: 10px; margin-top: 10px; }
   .nav-mobile-actions .btn { flex: 1; }
 }
@@ -561,7 +567,7 @@ details.faq p { color: var(--muted); margin: 12px 0 0; }
 .header-link { align-self: center; color: var(--muted); font-size: .92rem; font-weight: 500; padding: 8px 6px; white-space: nowrap; }
 .header-link:hover { color: var(--text); text-decoration: none; }
 .nav .mobile-only-link { display: none; }
-@media (max-width: 1020px) { .header-link { display: none; } .nav .mobile-only-link { display: block; } }
+@media (max-width: 1120px) { .header-link { display: none; } .nav .mobile-only-link { display: block; } }
 .account-card { margin: 22px 0; max-width: 460px; }
 .input { width: 100%; padding: 12px 14px; border-radius: var(--radius-sm); border: 1px solid var(--line-2); background: var(--bg-2); color: var(--text); font: inherit; }
 .input:focus { outline: 2px solid var(--gold); outline-offset: 1px; border-color: var(--gold); }
