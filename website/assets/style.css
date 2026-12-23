@@ -593,3 +593,40 @@ details.faq p { color: var(--muted); margin: 12px 0 0; }
 .download-count b { color: var(--text); font-weight: 700; font-variant-numeric: tabular-nums; }
 .dc-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 10px var(--gold); animation: blink 2s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .dc-dot { animation: none; } }
+
+/* Check your download: the file checker, the result, and the copy buttons on commands */
+.drop[hidden], .progress-row[hidden], .result[hidden], .mine-tag[hidden] { display: none; }
+.drop { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; padding: 34px 20px; margin: 0 0 14px; border: 2px dashed var(--line-2); border-radius: var(--radius); background: var(--panel); cursor: pointer; transition: border-color .12s, background .12s; position: relative; }
+.drop:hover, .drop.over, .drop:focus-within { border-color: var(--gold); background: var(--panel-2); }
+.drop input[type="file"] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.drop-title { font: 600 1.05rem var(--font); }
+.drop-hint { font-size: .85rem; color: var(--muted); max-width: 460px; }
+.progress-row { display: flex; align-items: center; gap: 12px; margin: 0 0 14px; flex-wrap: wrap; }
+.progress-row progress { flex: 1 1 200px; height: 10px; accent-color: var(--gold); }
+.progress-row span { font-size: .85rem; color: var(--muted); overflow-wrap: anywhere; }
+.btn-sm { padding: 7px 14px; font-size: .85rem; }
+.result { margin: 0 0 18px; padding: 16px 18px; border-radius: var(--radius-sm); border: 1px solid var(--line-2); background: var(--panel); }
+.result p { margin: 0 0 .6em; }
+.result p:last-child { margin-bottom: 0; }
+.result-title { font: 700 1.15rem var(--display); margin: 0 0 8px; }
+.result.ok { border-color: rgba(111, 207, 151, .55); background: rgba(111, 207, 151, .08); }
+.result.ok .result-title { color: var(--ok); }
+.result.bad { border-color: rgba(239, 122, 111, .6); background: rgba(239, 122, 111, .09); }
+.result.bad .result-title { color: var(--danger); }
+.result.warn { border-color: rgba(244, 197, 28, .5); }
+.result .small { font-size: .85rem; color: var(--muted); }
+.fp-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.fp { font-size: .85rem; letter-spacing: .02em; overflow-wrap: anywhere; }
+.paste { margin: 0 0 24px; }
+.paste summary { cursor: pointer; color: var(--muted); padding: 6px 0; }
+.paste-row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
+.fp-input { flex: 1 1 280px; min-width: 0; padding: 9px 12px; border-radius: var(--radius-sm); border: 1px solid var(--line-2); background: var(--panel-2); color: var(--text); font: .9rem var(--mono); }
+.fp-input.fp-version { flex: 0 1 190px; font-family: var(--font); }
+.cmd { position: relative; margin: 0 0 1em; }
+.cmd pre { margin: 0; padding-right: 84px; }
+.copy-btn { padding: 4px 11px; border-radius: 7px; border: 1px solid var(--line-2); background: var(--panel); color: var(--text); font: 600 .78rem var(--font); cursor: pointer; }
+.cmd .copy-btn { position: absolute; top: 9px; right: 9px; }
+.copy-btn:hover { border-color: var(--gold); }
+pre.mine { border-color: rgba(244, 197, 28, .55); }
+.mine-tag { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; border: 1px solid rgba(244, 197, 28, .5); color: var(--gold); font-size: .72rem; font-weight: 600; }
+@media (max-width: 520px) { .drop { padding: 26px 14px; } .cmd pre { padding-right: 16px; padding-top: 40px; } }
