@@ -102,9 +102,9 @@ export const versionFromName = (name) => (/(?:^|[^\d.])(\d+\.\d+\.\d+)(?![\d])/.
 // Names in a list and on disk differ in spaces, dashes and case, and a browser adds " (1)" to a second download.
 export const plainName = (name) => String(name || '').toLowerCase().replace(/\s*\(\d+\)(?=(\.[a-z0-9]+)*$)/, '').replace(/[\s_-]+/g, '-');
 
-const appList = (v) => ({ url: `/checksums/${v}/SHA256SUMS`, label: `Scorpion ${v}`, signed: true });
-const linuxList = (v) => ({ url: `/checksums/${v}/SHA256SUMS-linux`, label: `Scorpion ${v} for Linux`, signed: true });
-const voiceList = (v) => ({ url: `/checksums/voice-${v}/SHA256SUMS`, label: `Scorpion Voice ${v}`, signed: false });
+const appList = (v) => ({ url: `/checksums/${v}/SHA256SUMS`, label: `Scorpion ${v}` });
+const linuxList = (v) => ({ url: `/checksums/${v}/SHA256SUMS-linux`, label: `Scorpion ${v} for Linux` });
+const voiceList = (v) => ({ url: `/checksums/voice-${v}/SHA256SUMS`, label: `Scorpion Voice ${v}` });
 
 // Every list of one version, when only the version is known (a pasted fingerprint).
 export const listsForVersion = (v) => [appList(v), linuxList(v), voiceList(v)];
@@ -113,7 +113,7 @@ export const listsForVersion = (v) => [appList(v), linuxList(v), voiceList(v)];
 // The version comes from the file's name; a renamed file is looked up in the newest lists (latest: { app, voice }).
 export function listsFor(fileName, latest = {}) {
   const name = String(fileName || '').replace(/\s*\(\d+\)(?=\.[a-z0-9]+$)/i, '');
-  if (/\.(iso|img|img\.xz|qcow2)$/i.test(name)) return [{ url: `/checksums/os/${encodeURIComponent(name)}.sha256`, label: 'Scorpion OS', signed: true }];
+  if (/\.(iso|img|img\.xz|qcow2)$/i.test(name)) return [{ url: `/checksums/os/${encodeURIComponent(name)}.sha256`, label: 'Scorpion OS' }];
   const version = versionFromName(name);
   const linux = /\.(deb|appimage)$/i.test(name);
   if (version) return [/scorpion[\s_-]*voice/i.test(name) ? voiceList(version) : linux ? linuxList(version) : appList(version)];

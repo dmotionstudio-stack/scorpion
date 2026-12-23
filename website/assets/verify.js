@@ -93,7 +93,7 @@ function start() {
     if (v.state === 'match') {
       show('ok', '✓ This is a file we published.', [
         `${who || 'The fingerprint'} is exactly ${v.entry.name}, from the list for ${v.list.label}.`,
-        v.list.signed ? 'This trusts the list on this website. For the strongest check, also check the signature (step 2 below).' : 'This trusts the list on our release page. The Scorpion Voice lists are not signed yet, so step 2 does not apply to them.',
+        'This trusts the list on this website. For the strongest check, also check the signature (step 2 below).',
       ], hash);
     } else if (v.state === 'mismatch') {
       show('bad', '✗ Do not install this file.', [

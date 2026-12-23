@@ -1,0 +1,29 @@
+# Signs the checksum lists of Scorpion Voice releases that have no signature yet (scripts/sign-voice-lists.mjs). It adds SHA256SUMS.asc to
+# each such release and changes nothing else. Voice releases sign their own list; this one covers those from before that. Runs when it
+# changes on main, and from the Actions tab. Releases that are signed already are left alone, so running it again does no harm.
+name: Sign Scorpion Voice lists
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['scripts/sign-voice-lists.mjs', '.github/workflows/sign-voice-lists.yml']
+
+concurrency: sign-voice-lists
+
+jobs:
+  sign:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: node scripts/sign-voice-lists.mjs
+        env:
+          APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
+          GH_TOKEN: ${{ github.token }}

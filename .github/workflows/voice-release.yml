@@ -101,6 +101,8 @@ jobs:
           path: dist
           merge-multiple: true
       - name: Publish the release
+        env:
+          APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }} # signs the checksums, like Scorpion's own (website/verify.html)
         run: |
           version="$(node -p "require('./package.json').version")"
           tag="scorpion-voice-v${version}"
@@ -114,6 +116,7 @@ jobs:
           grep -q "^version: ${version}$" dist/latest.yml || { echo "latest.yml isn't version ${version}"; exit 1; }
           grep -q "^path: Scorpion-Voice-Setup-${version}.exe$" dist/latest.yml || { echo "latest.yml doesn't name the installer"; exit 1; }
           (cd dist && sha256sum *.exe *.dmg *.zip *.pack > SHA256SUMS)
+          bash scripts/sign-checksums.sh dist/SHA256SUMS
           cat > notes.md <<EOF
           # Scorpion Voice ${version}
 
@@ -123,7 +126,7 @@ jobs:
           - **Windows:** Scorpion-Voice-Setup-${version}.exe
           - **Mac (Apple silicon):** Scorpion-Voice-${version}-arm64.dmg
           - **Mac (Intel):** Scorpion-Voice-${version}-x64.dmg
-          - SHA256SUMS holds the checksum of every file.
+          - SHA256SUMS holds the checksum of every file, and SHA256SUMS.asc its signature. Check a download at https://scorpionai.tech/verify.html
 
           ## First start
           It downloads its voice (about 490 MB) and, when this computer has no model yet, one small model (about 1.1 GB), then works offline. Nothing is sent anywhere.
@@ -132,8 +135,8 @@ jobs:
           Windows may show "Windows protected your PC" (More info, then Run anyway). On a Mac, open it from the right-click menu the first time. Scorpion Voice looks for a new version once a day: it updates inside itself, with only the new code (about 1 MB) and a restart, on Windows and Mac. When its engine changes, Windows downloads the installer by itself and a Mac opens the download.
           EOF
           if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" dist/*.pack dist/*-code-*.json dist/*.exe dist/*.exe.blockmap dist/latest.yml dist/*.dmg dist/*.zip dist/SHA256SUMS --clobber
+            gh release upload "$tag" dist/*.pack dist/*-code-*.json dist/*.exe dist/*.exe.blockmap dist/latest.yml dist/*.dmg dist/*.zip dist/SHA256SUMS* --clobber
             gh release edit "$tag" --title "Scorpion Voice ${version}" --notes-file notes.md --latest=false
           else
-            gh release create "$tag" dist/*.pack dist/*-code-*.json dist/*.exe dist/*.exe.blockmap dist/latest.yml dist/*.dmg dist/*.zip dist/SHA256SUMS --target "$GITHUB_SHA" --title "Scorpion Voice ${version}" --notes-file notes.md --latest=false
+            gh release create "$tag" dist/*.pack dist/*-code-*.json dist/*.exe dist/*.exe.blockmap dist/latest.yml dist/*.dmg dist/*.zip dist/SHA256SUMS* --target "$GITHUB_SHA" --title "Scorpion Voice ${version}" --notes-file notes.md --latest=false
           fi

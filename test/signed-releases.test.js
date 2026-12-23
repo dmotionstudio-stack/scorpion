@@ -142,3 +142,36 @@ test('the Linux workflow publishes the fingerprints before the packages, and for
   assert.match(step.run, /linux-checksums\.sh "\$sold"/);
   assert.match(read('website/data/catalog.js'), /^export const CURRENT_VERSION = '\d+\.\d+\.\d+';/m);
 });
+
+test('a Scorpion Voice release signs its list before publishing it, and attaches the signature', () => {
+  const step = load('voice-release.yml').jobs.publish.steps.find((s) => s.name === 'Publish the release');
+  assert.ok(step.env.APT_SIGNING_KEY);
+  const at = (s) => step.run.indexOf(s);
+  assert.ok(at('> SHA256SUMS)') < at('sign-checksums.sh dist/SHA256SUMS') && at('sign-checksums.sh') < at('gh release'));
+  assert.equal(step.run.match(/dist\/SHA256SUMS\* --/g).length, 2, 'both when made and when replaced');
+});
+
+test('older Scorpion Voice lists are signed only when they say what GitHub recorded for every file', async () => {
+  const { signAll, unsigned } = await import('../scripts/sign-voice-lists.mjs');
+  const a = 'a'.repeat(64);
+  const b = 'b'.repeat(64);
+  const release = (tag, list, extra = []) => ({ tag_name: tag, draft: false, assets: [{ name: 'V.exe', digest: `sha256:${a}` }, { name: 'SHA256SUMS', browser_download_url: list }, ...extra] });
+  const releases = [
+    release('scorpion-voice-v1.0.1', `${a}  V.exe\n`),
+    release('scorpion-voice-v1.0.2', `${b}  V.exe\n`), // another file than the one uploaded
+    release('scorpion-voice-v1.0.3', `${a}  V.exe\n${b}  gone.dmg\n`), // a file that is not there
+    release('scorpion-voice-v1.0.4', ''),
+    release('scorpion-voice-v1.0.5', `${a} *V.exe\n`),
+    release('scorpion-voice-v1.0.6', 'x', [{ name: 'SHA256SUMS.asc' }]), // signed already
+    { ...release('scorpion-voice-v1.0.7', 'x'), draft: true },
+    release('v1.0.1', 'x'), // Scorpion's own
+  ];
+  assert.equal(unsigned(releases).length, 5);
+  const signed = [];
+  const failed = await signAll(releases, { read: async (u) => u, sign: (tag) => signed.push(tag), log: () => {} });
+  assert.deepEqual(signed, ['scorpion-voice-v1.0.1', 'scorpion-voice-v1.0.5']);
+  assert.deepEqual(failed, ['scorpion-voice-v1.0.2', 'scorpion-voice-v1.0.3', 'scorpion-voice-v1.0.4']);
+  const w = load('sign-voice-lists.yml');
+  assert.deepEqual(w.on.push.branches, ['main']);
+  assert.match(w.jobs.sign.if, /refs\/heads\/main/);
+});

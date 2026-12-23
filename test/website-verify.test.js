@@ -93,6 +93,9 @@ test('the Scorpion Voice list is passed on from its GitHub release, and nothing 
     const get = (p) => GET(new Request(`https://x.test/checksums/${p}`), {});
     assert.equal(await (await get('voice-0.1.129/SHA256SUMS')).text(), 'abc  file');
     assert.equal((await get('voice-9.9.9/SHA256SUMS')).status, 404);
+    assert.equal((await get('voice-0.1.129/SHA256SUMS.asc')).status, 200);
+    assert.match(asked.at(-1), /scorpion-voice-v0\.1\.129\/SHA256SUMS\.asc$/);
+    assert.equal((await get('voice-0.1.129/SHA256SUMS-linux')).status, 404);
     const before = asked.length;
     assert.equal((await get('voice-0.1.129/Scorpion-Voice-Setup-0.1.129.exe')).status, 404);
     assert.equal((await get('voice-..%2F..%2Fx/SHA256SUMS')).status, 404);
