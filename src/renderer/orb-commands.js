@@ -1,3 +1,4 @@
+import { asOrder } from '../shared/directions.js';
 // What the orb understands without asking the model: the wake word, a spoken
 // yes or no for approvals, and the names of the shortcuts around it. Plain
 // functions (no page access), so they are tested on their own.
@@ -16,7 +17,7 @@ export function parseWake(text) {
 }
 
 // What was said after the name, as it was said: its commas, capitals and "5:30" matter for several steps in one request (shared/directions.js).
-export const afterWake = (text) => String(text || '').replace(/^\W*(?:(?:hey|hi|ok|okay|yo)\W+)?scorp(?:ions?|io n|io|ian|eon)\b[\s,.!?:;-]*/i, '').trim();
+export const afterWake = (text) => asOrder(String(text || '').replace(/^\W*(?:(?:hey|hi|ok|okay|yo)\W+)?scorp(?:ions?|io n|io|ian|eon)\b[\s,.!?:;-]*/i, '').trim());
 
 const YES = /^(?:yes|yeah|yep|yup|sure|ok|okay|do it|go ahead|allow( it)?|please do|confirm(ed)?|affirmative|of course|oui|si|sim|wi|ja)\b/;
 const NO = /^(?:no|nope|nah|don'?t|do not|stop|cancel|deny|never mind|nevermind|negative|non|nein|nao|non merci)\b/;

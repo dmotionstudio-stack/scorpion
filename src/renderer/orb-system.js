@@ -14,6 +14,7 @@ import { quickAnswer } from './orb-quick.js';
 import { parseLocalAsk } from '../shared/local-ask.js';
 import { parseOrders } from '../shared/voice-mouse.js';
 import { parseDirections, parseTaskControl, parseWaiting, matchWaiting, createDirections, stepTitle, reminder, refersBack } from '../shared/directions.js';
+import { parseWeather, parseHome, townOnly, parseNews } from '../shared/daily-ask.js';
 import { parseRoutine, findRoutine, withRoutine, nameTaken, nameKey } from '../shared/routines.js';
 import { instantCommand, parseQuickControl, parseMusic, parseAction, parseLook, parseSwitch, parseSoundCheck, bestApp, parseWake, afterWake, parseYesNo, matchShortcut, nextIndex, callGreeting, parseConfirm } from './orb-commands.js';
 import { intentsFor, matchSpoken } from '/shared/intents.js';
@@ -438,6 +439,7 @@ export function initOrbSystem(ctx) {
     const lang = S.settings.voiceLanguage;
     if (instantCommand(text, { lang }) || quickAnswer(text, { lang }) || parseOrders(text, { lang }) || parseQuickControl(text, { lang }) || parseMusic(text, { lang })) return true;
     if (S.settings.fileAccess === 'full' && parseLocalAsk(text, { lang })) return true;
+    if (S.lite && (parseWeather(text, { lang }) || parseNews(text, { lang }))) return true;
     if (ctx.applySwitch && parseSwitch(text, { lang })) return true;
     const a = parseAction(text, { lang });
     return Boolean(a && (!a.open || bestApp(a.open, O.appList || [])));
@@ -598,6 +600,43 @@ export function initOrbSystem(ctx) {
   recall();
   function stopTasks() { return tasks.stop(); }
 
+  // The weather and the news: from a free public service (main/daily.js), said at once.
+  function dailyAsk(text, { lang, st, say, fail, work }) {
+    const fresh = (x, ms) => Boolean(x && Date.now() - x.at < ms);
+    const asked = !st && fresh(O.askTown, 45_000) ? O.askTown : null; // it just asked which town you are in
+    const town = parseHome(text, { lang }) || (asked && !canDoAtOnce(text) ? townOnly(text) : null);
+    const weather = !town && parseWeather(text, { lang });
+    const news = !town && !weather && parseNews(text, { lang, after: fresh(O.news, 600_000) });
+    if (!town && !weather && !news) return false;
+    O.askTown = null;
+    $('#ix-you').textContent = text;
+    if (news?.more) { const x = O.news.items[news.more - 1]; if (x) say(x.more || x.title); else fail('There is no story with that number.'); return true; }
+    caption(town ? 'Finding it…' : news ? 'Getting the news…' : 'Checking the weather…');
+    const ask = (q) => Promise.resolve(api.liteDaily(q));
+    // The credit is shown, not said.
+    const told = (r) => { say(r.say); if (r.credit) caption(`${r.say} (${r.credit})`); };
+    work((town ? ask({ home: town }) : ask(weather ? { weather } : news.open ? { open: news.open } : { news: true })).then(async (r) => {
+      if (r?.needTown) {
+        if (st) { fail('Tell me your town first. Say: I live in, and its name.'); return; }
+        O.askTown = { at: Date.now(), weather };
+        say('Which town are you in?');
+        if (!V.talk && S.voice?.installed) hearNext();
+        return;
+      }
+      if (r?.error) { if (asked) O.askTown = { ...asked, at: Date.now() }; fail(r.error); return; } // a stray sound was taken for the town: it can be said again
+      if (r?.items) O.news = { at: Date.now(), items: r.items };
+      if (town && asked?.weather) { const w = await ask({ weather: asked.weather }); if (w?.say) { told(w); return; } }
+      told(r);
+    }).catch((err) => fail(errText(err))));
+    return true;
+  }
+  // After a question of its own: it listens once, without its name.
+  function hearNext() {
+    const follow = () => { if (speaker.busy) { setTimeout(follow, 120); return; } if (!O.muted && !O.resting) listen((t) => { if (t && O.askTown) run(t); else scheduleWake(150); }); }; // answered by typing meanwhile: what it still hears is not an order
+    stopWakeListening();
+    setTimeout(follow, 300);
+  }
+
   function atOnce(text) {
     if (!IX.open) return false;
     // In a list of steps only the answers are said, not "Opening..." for each one, and the list waits for the work.
@@ -623,6 +662,7 @@ export function initOrbSystem(ctx) {
       say(qa);
       return true;
     }
+    if (S.lite && dailyAsk(text, { lang, st, say, fail, work })) return true;
     // Your own files: counted, measured or opened at once, without the model.
     const local = S.lite && S.settings.fileAccess === 'full' && parseLocalAsk(text, { lang });
     if (local) {

@@ -76,7 +76,9 @@ export function splitSteps(text, quick = () => false) {
   const quotes = [];
   const src = String(text || '').replace(/["“][^"”]*["”]/g, (q) => `\u0001${quotes.push(q) - 1}\u0001`);
   const back = (s) => s.replace(/\u0001(\d+)\u0001/g, (_, i) => quotes[i]);
-  const bits = src.replace(/^\s*(?:first(?:ly)?(?: of all)?|to start|step (?:1|one)|1[.)])[,:]?\s+/i, '').split(SPLIT);
+  // "type 12+30 press enter", said without a pause.
+  const said = src.replace(/(\btype\b[^,.;]*?\S) ((?:press|hit) (?:enter|return|tab|escape)\b)/gi, '$1, $2');
+  const bits = said.replace(/^\s*(?:first(?:ly)?(?: of all)?|to start|step (?:1|one)|1[.)])[,:]?\s+/i, '').split(SPLIT);
   const parts = [bits[0]];
   for (let i = 1; i < bits.length; i += 2) {
     const sep = bits[i], next = bits[i + 1], prev = back(parts.at(-1));
@@ -91,6 +93,22 @@ export function splitSteps(text, quick = () => false) {
 
 const ING = { scrolling: 'scroll', clicking: 'click', tapping: 'tap', pressing: 'press', hitting: 'hit', typing: 'type', checking: 'check', opening: 'open', moving: 'move', turning: 'turn', taking: 'take', telling: 'tell', reading: 'read', repeating: 'repeat', doing: 'do', 'double clicking': 'double click' };
 const OPEN_END = /(?:,? (?:and )?(?:keep going|keep doing (?:it|that|this))?,?) ?(?:until i (?:say|tell you to|ask you to|said) (?:to )?(?:stop|so|enough)|until i stop you|until (?:you(?:'re| are) told to stop|stopped)|forever|continuously|non-?stop|over and over(?: again)?|again and again|repeatedly|on repeat)$/i;
+
+// Right after the name, Whisper hears a sentence about a scorpion: "Scorpion keeps scrolling down", "Scorpion saved that". It was an order: keep, save.
+const ORDERS = 'open|close|start|stop|keep|save|set|turn|play|pause|mute|unmute|lower|raise|cancel|delete|remove|remind|repeat|press|click|scroll|type|write|read|tell|show|list|find|search|lock|skip|continue|resume|wait|take|make|create|move|copy|paste|count|check|run|launch|minimize|maximize|quit|give|explain|translate|summarize|look|forget'.split('|');
+const HEARD_AS = new Map(ORDERS.flatMap((v) => {
+  const e = v.endsWith('e'), y = /[^aeiou]y$/.test(v), twice = /^(?:stop|skip|scroll)$/.test(v) && v !== 'scroll';
+  const s = y ? `${v.slice(0, -1)}ies` : /(?:s|sh|ch)$/.test(v) ? `${v}es` : `${v}s`;
+  const ed = e ? `${v}d` : y ? `${v.slice(0, -1)}ied` : twice ? `${v}${v.at(-1)}ed` : `${v}ed`;
+  return [[s, v], [ed, v]];
+}).concat([['kept', 'keep'], ['told', 'tell'], ['took', 'take'], ['made', 'make'], ['ran', 'run'], ['found', 'find'], ['wrote', 'write'], ['gave', 'give'], ['cancelled', 'cancel'], ['canceled', 'cancel']]));
+export function asOrder(t) {
+  const first = /^[a-z]+/i.exec(t)?.[0], order = first && HEARD_AS.get(first.toLowerCase());
+  return order ? (/^[A-Z]/.test(first) ? order[0].toUpperCase() + order.slice(1) : order) + t.slice(first.length) : t;
+}
+
+// As Whisper writes them: "8.30pm", "8 30 pm", "9 p.m.", "9 a.m. to…" → "8:30 pm", "9 pm".
+export const clocks = (s) => String(s).replace(/\b(\d{1,2})(?:[.: ]([0-5]\d))? ?([ap])\.? ?m\b\.?(?=$|[^a-z])/gi, (_, h, m, x) => `${h}${m ? `:${m}` : ''} ${x.toLowerCase()}m`);
 
 // A time of day in "tomorrow at 9", "every evening at 8:30": without am or pm it is the one you mean (1 to 6 is the afternoon). → ms, the first one from `from` on.
 const PART = '(?:morning|afternoon|evening|night)';
@@ -135,13 +153,14 @@ function dayOf(text, now, now24 = now) {
 // times: how often the whole of it is done (null: until stopped). every: ms from one start to the next. at: when it starts.
 export function parseDirections(text, { quick = () => false, whole = () => false, lang = 'en', now = Date.now() } = {}) {
   if (String(lang || 'en').toLowerCase().split('-')[0] !== 'en') return null;
-  let t = bare(String(text || '').replace(/[\u2018\u2019]/g, "'").trim().replace(POLITE, ''));
+  let t = bare(clocks(String(text || '').replace(/[\u2018\u2019]/g, "'").trim().replace(POLITE, '')));
   if (!t || t.length > 1500 || /^(?:if|when|whenever|unless|once|as soon as|while|why|how|who|where)\b/i.test(t)) return null;
   let every = null, times = 1, until = null, at = null, daily = false, m;
   const take = (re) => { m = re.exec(t); return m; };
 
   const day = dayOf(t, now);
   if (day?.at) {
+    if (/^at\b/i.test(day.t)) return null; // a time that was not understood
     // At the end ("take a screenshot every day") it is only for a reminder or something done at once: "write a poem every day" is the model's.
     if (day.end && !/^remind me/i.test(day.t) && !quick(bare(day.t))) return null;
     ({ at, daily, t } = day);
@@ -192,6 +211,7 @@ export function parseDirections(text, { quick = () => false, whole = () => false
   else if (take(new RegExp(`^(.+?),? at (${CLOCK})$`, 'i')) && (quick(bare(m[1])) || /^remind me/i.test(m[1])) && clockOf(m[2], now)) { at = clockOf(m[2], now); t = m[1]; }
   if (at && at - now > 2 * DAY) return null;
   t = bare(t);
+  if (at || every) t = asOrder(t); // "in 20 minutes locked the screen"
 
   // ---- what ----
   const steps = [];
@@ -219,7 +239,7 @@ export function parseTaskControl(text, { working = false } = {}) {
   if (!working) return null;
   const WHAT = '(?: (?:it|that|this|everything|all|now|working|repeating|going|scrolling|clicking|the tasks?|all (?:the )?tasks|what you(?:\'re| are) doing|doing that))*';
   if (new RegExp(`^(?:stop|cancel|quit|abort|enough|that's enough|never ?mind|halt)${WHAT}$`).test(t)) return { do: 'stop' };
-  if (/^(?:pause|hold on|wait|hold)(?: (?:it|that|this|a (?:moment|second|minute)|the tasks?|everything))?$/.test(t)) return { do: 'pause' };
+  if (/^(?:pause|paws|pours|hold on|wait|hold)(?: (?:it|that|this|a (?:moment|second|minute)|the tasks?|everything))?$/.test(t)) return { do: 'pause' };
   if (/^(?:continue|resume|carry on|go on|keep going|unpause)(?: (?:it|that|the tasks?|please))?$/.test(t)) return { do: 'resume' };
   if (/^skip(?: (?:it|that|this|(?:this |that |the )?(?:step|one)))?$|^next step$/.test(t)) return { do: 'skip' };
   if (/^(?:what are you (?:doing|working on)(?: now)?|what(?:'s| is) (?:left|next|running|going on)|what (?:tasks|step) (?:are (?:running|left|you on)|is (?:it|this))|(?:what|which) step are you on|how far are you|status|are you (?:done|finished)(?: yet)?)$/.test(t)) return { do: 'status' };

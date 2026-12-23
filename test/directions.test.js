@@ -179,3 +179,13 @@ test('wired up: the orb tries directions first, sleep stops them, the stop key a
   const { afterWake } = await import('../src/renderer/orb-commands.js');
   assert.equal(afterWake('Hey Scorpion, open Notepad, then type "Hi".'), 'open Notepad, then type "Hi".');
 });
+
+test('as speech is written down: "Scorpion keeps", "8.30pm", no pause before "press enter"', async () => {
+  const { afterWake } = await import('../src/renderer/orb-commands.js');
+  for (const [heard, order] of [['Scorpion keeps scrolling down until I say stop.', 'keep scrolling down until I say stop.'], ['Scorpion saved that as a routine called lunch.', 'save that as a routine called lunch.'], ['Scorpion Stops.', 'Stop.'], ['Scorpion, tries to help', 'tries to help'], ['Scorpion this is a test', 'this is a test'], ['Scorpion, news', 'news'], ['Scorpion copied that', 'copy that'], ['Scorpion skipped this step', 'skip this step']]) assert.equal(afterWake(heard), order);
+  assert.deepEqual([D('every day at 8.30pm open Chrome').at, D('remind me every day at 9 p.m. to eat').at, D('remind me at 5 30 pm to eat').at], [new Date(2026, 11, 22, 20, 30).getTime(), new Date(2026, 11, 22, 21).getTime(), new Date(2026, 11, 22, 17, 30).getTime()]);
+  assert.equal(D('every day at 8;30 open Chrome'), null, 'a time it does not understand is not left in the task');
+  assert.deepEqual(texts('open calculator, wait one second, type 12+30 press enter. And after that tell me the battery level.'), ['open calculator', 'wait 1000', 'type 12+30', 'press enter', 'tell me the battery level']);
+  assert.deepEqual(texts('in 20 minutes locked the screen'), ['lock the screen']);
+  assert.deepEqual([parseTaskControl('Paws.', { working: true }), parseTaskControl('paws')], [{ do: 'pause' }, null]);
+});

@@ -81,6 +81,7 @@ import { TOOLS, fileSystemRoots } from './tools.js';
 import { applyEvent } from '../shared/events.js';
 import { findIntent, MAIN_CONTROLS } from '../shared/intents.js';
 import { asksOnline } from '../shared/online-ask.js';
+import { createDaily } from './daily.js';
 import { LITE, LITE_DEFAULTS } from './flavor.js';
 import { compactBounds, expandedBounds, resizedBounds, keepInside, sizeFor } from '../shared/lite-window.js';
 import { buildFunctions, buildSystemPrompt, withDocumentContext, withConversationRecall, isFactualQuestion, thinkingFor, createLoopGuard } from './agent.js';
@@ -2864,13 +2865,29 @@ function registerIpc() {
     else if (['now', 'done', 'bad'].includes(state)) task.at(Number(step) || 0, state);
     return true;
   });
+  // The weather (Open-Meteo) and the news (Wikipedia's In the news), asked for by voice: asking is the permission for the internet, as in online-ask.js.
+  const daily = createDaily({
+    home: () => store.readJson(path.join(app.getPath('userData'), 'voice-tasks.json'), {})?.home || null,
+    saveHome: (home) => { const file = path.join(app.getPath('userData'), 'voice-tasks.json'); store.writeJson(file, { ...store.readJson(file, {}), home }); },
+    fahrenheit: () => ['US', 'LR', 'BS', 'BZ', 'KY', 'PW'].includes(app.getLocaleCountryCode()),
+  });
+  h('lite:daily', async ({ weather, home, news, open } = {}) => {
+    if (!LITE) return { error: 'Only in Scorpion Voice.' };
+    try {
+      if (home) return await daily.setHome(String(home).slice(0, 60));
+      if (weather) return await daily.weather(weather);
+      if (news) return await daily.news();
+      if (open) { const url = daily.link(Number(open)); if (!url) return { error: 'There is no story with that number.' }; await shell.openExternal(url); return { say: 'Opening it.' }; }
+    } catch (err) { return { error: err.say || "I can't reach that service right now. Check the internet connection and try again." }; }
+    return { error: 'Nothing was asked.' };
+  });
   // Its reminders, timers and routines, kept in this computer's Scorpion Voice folder so they are there after a restart. No argument: what is kept.
   h('lite:saved', ({ tasks, routines } = {}) => {
     if (!LITE) return { tasks: [], routines: [] };
     const file = path.join(app.getPath('userData'), 'voice-tasks.json');
     const kept = store.readJson(file, {}) || {};
     const list = (x) => (Array.isArray(x) ? x.slice(0, 100) : []);
-    const next = { tasks: list(tasks ?? kept.tasks), routines: list(routines ?? kept.routines) };
+    const next = { ...kept, tasks: list(tasks ?? kept.tasks), routines: list(routines ?? kept.routines) };
     if (tasks || routines) store.writeJson(file, next);
     return next;
   });
