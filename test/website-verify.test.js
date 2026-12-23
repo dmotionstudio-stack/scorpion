@@ -60,11 +60,14 @@ test('the version and the list to check against come from the file name, with th
   const latest = { app: '0.1.200', voice: '0.1.201' };
   assert.deepEqual(urls('Scorpion Setup 0.1.129.exe', latest), ['/checksums/0.1.129/SHA256SUMS']);
   assert.deepEqual(urls('Scorpion-Voice-Setup-0.1.129.exe', latest), ['/checksums/voice-0.1.129/SHA256SUMS']);
-  assert.deepEqual(urls('setup.exe', latest), ['/checksums/0.1.200/SHA256SUMS', '/checksums/voice-0.1.201/SHA256SUMS']);
+  assert.deepEqual(urls('setup.exe', latest), ['/checksums/0.1.200/SHA256SUMS', '/checksums/0.1.200/SHA256SUMS-linux', '/checksums/voice-0.1.201/SHA256SUMS']);
+  assert.deepEqual(urls('scorpion_0.1.129_amd64.deb', latest), ['/checksums/0.1.129/SHA256SUMS-linux']);
+  assert.deepEqual(urls('Scorpion-0.1.129.AppImage', latest), ['/checksums/0.1.129/SHA256SUMS-linux']);
+  assert.deepEqual(urls('scorpion.deb', latest), ['/checksums/0.1.200/SHA256SUMS-linux']);
   assert.deepEqual(urls('setup.exe'), []);
   assert.deepEqual(urls('scorpion-os-0.1-amd64 (1).iso'), ['/checksums/os/scorpion-os-0.1-amd64.iso.sha256']);
   assert.deepEqual(urls('scorpion-os-0.1.5-amd64.iso'), ['/checksums/os/scorpion-os-0.1.5-amd64.iso.sha256'], 'an OS image is never compared with the app');
-  assert.equal(listsForVersion('0.1.129').length, 2);
+  assert.equal(listsForVersion('0.1.129').length, 3);
   assert.equal(plainName('Scorpion Setup 0.1.129 (2).exe'), plainName('Scorpion-Setup-0.1.129.exe'));
 });
 

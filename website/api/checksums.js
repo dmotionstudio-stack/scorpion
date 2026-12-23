@@ -1,11 +1,11 @@
 // GET /checksums/<os|version>/<file>  ->  the checksum files of a release and their signatures, for anybody (they are not secret:
-// they let a download be checked). Only SHA256SUMS, *.sha256 and their .asc signatures are served, never the installers themselves.
+// they let a download be checked). Only SHA256SUMS, SHA256SUMS-linux (the Linux packages), *.sha256 and their .asc signatures are served, never the installers themselves.
 // Scorpion Voice's lists (/checksums/voice-<version>/SHA256SUMS) are on its GitHub release, where a web page may not read them, so they
 // are passed on from here.
 // See /verify.html for how to check a download.
 import { DEFAULT_REPO } from '../lib/latest.js';
 
-const NAME = /^(SHA256SUMS|[A-Za-z0-9][A-Za-z0-9._ -]*\.sha256)(\.asc)?$/;
+const NAME = /^(SHA256SUMS(?:-linux)?|[A-Za-z0-9][A-Za-z0-9._ -]*\.sha256)(\.asc)?$/;
 const FOLDER = /^(os|\d+\.\d+\.\d+)$/;
 const VOICE = /^voice-(\d+\.\d+\.\d+)$/;
 const HEADERS = { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=300' };

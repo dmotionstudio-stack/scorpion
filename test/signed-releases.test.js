@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import yaml from 'js-yaml';
 
 // Signed checksums for every release (installers and the OS image), served publicly with a page that says how to check them, and a Lite
@@ -56,6 +57,9 @@ test('/checksums serves only checksum files and their signatures, from the bucke
   const get = (p) => GET(new Request(`https://x.test${p}`), env);
   assert.equal((await get('/checksums/os/scorpion-os-0.1-amd64.iso.sha256')).status, 200);
   assert.match(await (await get('/checksums/0.1.72/SHA256SUMS')).text(), /def/);
+  store['0.1.72/SHA256SUMS-linux'] = 'fed  scorpion_0.1.72_amd64.deb\n';
+  assert.match(await (await get('/checksums/0.1.72/SHA256SUMS-linux')).text(), /fed/);
+  assert.equal((await get('/checksums/0.1.72/SHA256SUMS-other')).status, 404);
   assert.equal((await get('/checksums/0.1.72/Scorpion%20Setup%200.1.72.exe')).status, 404); // never an installer
   assert.equal((await get('/checksums/other/SHA256SUMS')).status, 404);
   assert.equal((await get('/checksums/os/..%2Fsecret.sha256')).status, 404);
@@ -68,4 +72,73 @@ test('Lite: a smaller image without the models, in the workflow and the build', 
   assert.match(w.env.SCORPION_MODEL, /variant == 'lite' && 'none'/);
   assert.match(w.env.SCORPION_OS_VARIANT, /^\$\{\{ inputs\.variant \|\|.*\|\| 'full' \}\}$/);
   assert.match(read('os/build-iso.sh'), /scorpion-os-\$VERSION\$\(\[ "\$VARIANT" = lite \] && echo -lite( \|\| true)?\)-amd64\.iso/);
+});
+
+// The Linux fingerprints, run for real with a folder standing in for the bucket (a pretend aws and gpg first on the PATH).
+const hasSha = Boolean(bash) && spawnSync(bash, ['-c', 'command -v sha256sum awk']).status === 0;
+test('the Linux packages get a signed list that keeps earlier builds, and a failing bucket never shortens it', { skip: !hasSha }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'linux-sums-'));
+  const unix = (p) => p.split(String.fromCharCode(92)).join('/').replace(/^([A-Za-z]):/, (_, d) => `/${d.toLowerCase()}`);
+  const bin = path.join(dir, 'bin');
+  const bucket = path.join(dir, 'bucket');
+  fs.mkdirSync(bin);
+  fs.mkdirSync(path.join(bucket, '1.2.3'), { recursive: true });
+  fs.writeFileSync(path.join(bin, 'aws'), `#!/usr/bin/env bash
+at() { case "$1" in s3://b/*) echo "$FAKE/\${1#s3://b/}";; *) echo "$1";; esac; }
+if [ "$1" = s3 ]; then case "$3" in *"\${FAIL_GET:-none}") exit 1;; esac; cp "$(at "$3")" "$(at "$4")"; exit; fi
+[ -z "\${FAIL_LIST:-}" ] || exit 1
+p="$6"; [ -e "$FAKE/$p" ] && echo 1 || echo 0
+`);
+  fs.writeFileSync(path.join(bin, 'gpg'), `#!/usr/bin/env bash
+while [ "$#" -gt 0 ]; do [ "$1" = -o ] && { echo signed > "$2"; exit; }; shift; done; cat > /dev/null
+`);
+  for (const f of ['aws', 'gpg']) fs.chmodSync(path.join(bin, f), 0o755);
+  const run = (args, extra = {}) => spawnSync(bash, ['-c', 'PATH="$BIN:$PATH"; bash "$SCRIPT" "$@"', 'x', ...args], {
+    encoding: 'utf8', input: '',
+    env: { ...process.env, BIN: unix(bin), SCRIPT: unix(path.join(root, 'scripts/linux-checksums.sh')), FAKE: unix(bucket), R2_BUCKET: 'b', R2_ENDPOINT: 'https://x.test', APT_SIGNING_KEY: 'key', RETRY_SECONDS: '0', ...extra },
+  });
+  const sha = (s) => createHash('sha256').update(s).digest('hex');
+  const at = (n) => path.join(bucket, '1.2.3', n);
+  const lines = () => fs.readFileSync(at('SHA256SUMS-linux'), 'utf8').trim().split('\n');
+  const build = (deb, img) => { fs.writeFileSync(path.join(dir, 'a.deb'), deb); fs.writeFileSync(path.join(dir, 'a.AppImage'), img); return ['1.2.3', unix(path.join(dir, 'a.deb')), unix(path.join(dir, 'a.AppImage'))]; };
+
+  assert.equal(run(['1.2.3'], { APT_SIGNING_KEY: '' }).status, 0);
+  assert.equal(run(['1.2.3']).status, 0); // no packages there: nothing to say
+  assert.ok(!fs.existsSync(at('SHA256SUMS-linux')));
+
+  let r = run(build('deb one', 'img one'));
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(lines(), [`${sha('deb one')}  scorpion_1.2.3_amd64.deb`, `${sha('img one')}  Scorpion-1.2.3.AppImage`]);
+  assert.ok(fs.existsSync(at('SHA256SUMS-linux.asc')));
+
+  r = run(build('deb two', 'img one')); // built again
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(lines().length, 3);
+  assert.ok(lines().some((l) => l.startsWith(sha('deb one'))) && lines()[0].startsWith(sha('deb two')));
+
+  const before = lines();
+  assert.notEqual(run(build('deb three', 'img three'), { FAIL_LIST: '1' }).status, 0);
+  assert.notEqual(run(build('deb three', 'img three'), { FAIL_GET: 'SHA256SUMS-linux' }).status, 0);
+  assert.deepEqual(lines(), before, 'the bucket could not be read, so the list was left alone');
+
+  fs.rmSync(at('SHA256SUMS-linux')); // packages from before there were lists
+  fs.writeFileSync(at('scorpion_1.2.3_amd64.deb'), 'old deb');
+  fs.writeFileSync(at('Scorpion-1.2.3.AppImage'), 'old img');
+  r = run(['1.2.3']);
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(lines().map((l) => l.slice(0, 64)), [sha('old deb'), sha('old img')]);
+  fs.writeFileSync(at('scorpion_1.2.3_amd64.deb'), 'changed');
+  assert.equal(run(['1.2.3']).status, 0);
+  assert.ok(lines()[0].startsWith(sha('old deb')), 'a list that exists is never made again from the bucket');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('the Linux workflow publishes the fingerprints before the packages, and for the version the website sells', () => {
+  const step = load('linux-update.yml').jobs['linux-r2'].steps.find((s) => s.name === 'Upload');
+  assert.ok(step.env.APT_SIGNING_KEY);
+  assert.ok(step.run.indexOf('linux-checksums.sh "$v" app/scorpion_*.deb') > 0);
+  assert.ok(step.run.indexOf('linux-checksums.sh "$v"') < step.run.indexOf('for f in app/scorpion_*.deb'));
+  assert.doesNotMatch(step.run, /in app\/\*\.deb/, 'scorpion-os-base is in that folder too');
+  assert.match(step.run, /linux-checksums\.sh "\$sold"/);
+  assert.match(read('website/data/catalog.js'), /^export const CURRENT_VERSION = '\d+\.\d+\.\d+';/m);
 });

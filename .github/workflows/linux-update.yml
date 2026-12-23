@@ -74,11 +74,12 @@ jobs:
           retention-days: 14
 
   # The Linux packages for people who bought Linux: <bucket>/<version>/ under the names the website's catalog uses (scorpion_VERSION_amd64.deb,
-  # Scorpion-VERSION.AppImage). Needs the Cloudflare R2 secrets; without them nothing is copied and nothing fails.
+  # Scorpion-VERSION.AppImage), with their signed fingerprints (SHA256SUMS-linux, scripts/linux-checksums.sh). Needs the Cloudflare R2 secrets; without them nothing is copied and nothing fails.
   linux-r2:
     name: Copy the Linux packages to Cloudflare R2
     needs: linux-app
     runs-on: ubuntu-24.04
+    concurrency: linux-r2 # one at a time: each run adds to the list of fingerprints
     env:
       HAS_R2: ${{ secrets.R2_BUCKET != '' && secrets.R2_ACCOUNT_ID != '' && secrets.R2_ACCESS_KEY_ID != '' && secrets.R2_SECRET_ACCESS_KEY != '' }}
     steps:
@@ -98,12 +99,19 @@ jobs:
           AWS_EC2_METADATA_DISABLED: 'true'
           R2_BUCKET: ${{ secrets.R2_BUCKET }}
           R2_ENDPOINT: https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
+          APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
         run: |
           v="$(node -p "require('./package.json').version")"
           ls -la app
           put() { for try in 1 2 3; do aws s3 cp "$1" "s3://$R2_BUCKET/$v/$2" --endpoint-url "$R2_ENDPOINT" --no-progress && return 0; echo "Copy of $2 failed (try $try of 3)"; sleep $((try * 10)); done; return 1; }
-          for f in app/*.deb; do put "$f" "scorpion_${v}_amd64.deb"; done
+          # The fingerprints first: whichever package a buyer gets while the copy is under way, it is in the list.
+          bash scripts/linux-checksums.sh "$v" app/scorpion_*.deb app/*.AppImage
+          # (scorpion_, not every .deb: scorpion-os-base is in the folder too)
+          for f in app/scorpion_*.deb; do put "$f" "scorpion_${v}_amd64.deb"; done
           for f in app/*.AppImage; do put "$f" "Scorpion-$v.AppImage"; done
+          # The version the website sells can be an older one: its packages get a list too, once.
+          sold="$(sed -n "s/^export const CURRENT_VERSION = '\(.*\)';.*/\1/p" website/data/catalog.js | tr -d '\r')"
+          [ "$sold" = "$v" ] || bash scripts/linux-checksums.sh "$sold"
       - name: Not copied (no Cloudflare R2 secrets)
         if: env.HAS_R2 != 'true'
         run: echo "::warning title=Not copied::The R2 secrets are not set, so the Linux packages were not copied to the website's bucket."

@@ -19,7 +19,7 @@
       <div class="wrap">
         <span class="eyebrow">Check your download</span>
         <h1>Make sure it is exactly what we published.</h1>
-        <p class="lead">Scorpion for Windows and Mac and every Scorpion OS image have a checksum (a short fingerprint of the file), and the checksum is signed with Scorpion's release key. If the fingerprint of your file matches, the file is complete and unchanged. You can check it right here in your browser.</p>
+        <p class="lead">Scorpion for Windows, Mac and Linux and every Scorpion OS image have a checksum (a short fingerprint of the file), and the checksum is signed with Scorpion's release key. If the fingerprint of your file matches, the file is complete and unchanged. You can check it right here in your browser.</p>
       </div>
     </section>
 
@@ -32,7 +32,7 @@
         <label class="drop" data-drop>
           <input type="file" data-file aria-describedby="drop-hint">
           <span class="drop-title">Choose the file, or drop it here</span>
-          <span class="drop-hint" id="drop-hint">Scorpion or Scorpion Voice for Windows or Mac, or a Scorpion OS image. Keep the name it was downloaded with.</span>
+          <span class="drop-hint" id="drop-hint">Scorpion for Windows, Mac or Linux, Scorpion Voice, or a Scorpion OS image. Keep the name it was downloaded with.</span>
         </label>
         <div class="progress-row" data-progress hidden>
           <progress max="1" value="0" aria-label="Checking the file"></progress>
@@ -55,10 +55,10 @@
         <pre data-copy data-os="windows" tabindex="0" role="region" aria-label="Windows command"><code>Get-FileHash "$HOME\Downloads\Scorpion-Setup-<span data-ver>VERSION</span>.exe" -Algorithm SHA256</code></pre>
         <p><strong>Mac or Linux</strong> (Terminal): <span class="mine-tag" data-mine="unix" hidden>your computer</span></p>
         <pre data-copy data-os="unix" tabindex="0" role="region" aria-label="Mac or Linux command"><code>shasum -a 256 ~/Downloads/Scorpion-<span data-ver>VERSION</span>*.dmg</code></pre>
-        <p>The published fingerprints are in <code>SHA256SUMS</code> for each version: <code>/checksums/<span data-ver>VERSION</span>/SHA256SUMS</code> (use the version you downloaded), and Scorpion Voice's in <code>/checksums/voice-VERSION/SHA256SUMS</code>. The Linux packages have none yet. For Scorpion OS, each image has its own: <code>/checksums/os/scorpion-os-0.1-amd64.iso.sha256</code>. The numbers must be identical. (The names can differ a little: a browser may put spaces where the list has dashes.)</p>
+        <p>The published fingerprints are in <code>SHA256SUMS</code> for each version: <code>/checksums/<span data-ver>VERSION</span>/SHA256SUMS</code> (use the version you downloaded), and Scorpion Voice's in <code>/checksums/voice-VERSION/SHA256SUMS</code>. The Linux packages have theirs in <code>SHA256SUMS-linux</code>, in the same folder as <code>SHA256SUMS</code>. For Scorpion OS, each image has its own: <code>/checksums/os/scorpion-os-0.1-amd64.iso.sha256</code>. The numbers must be identical. (The names can differ a little: a browser may put spaces where the list has dashes.)</p>
 
         <h2>2. Check that we signed it (optional, stronger)</h2>
-        <p>The fingerprints could be changed by someone who had changed the file too. The signature shows that the list itself comes from us. It needs <a href="https://gnupg.org/">GnuPG</a> (<code>gpg</code>), which Linux and Mac can install and Windows has in Gpg4win. In Windows PowerShell, type <code>curl.exe</code> instead of <code>curl</code>. The Scorpion Voice lists are not signed yet.</p>
+        <p>The fingerprints could be changed by someone who had changed the file too. The signature shows that the list itself comes from us. It needs <a href="https://gnupg.org/">GnuPG</a> (<code>gpg</code>), which Linux and Mac can install and Windows has in Gpg4win. In Windows PowerShell, type <code>curl.exe</code> instead of <code>curl</code>. For a Linux package, use <code>SHA256SUMS-linux</code> in place of <code>SHA256SUMS</code>. The Scorpion Voice lists are not signed yet.</p>
         <pre data-copy tabindex="0" role="region" aria-label="Commands"><code>curl -O https://scorpionai.tech/scorpion.asc
 curl -O https://scorpionai.tech/checksums/<span data-ver>VERSION</span>/SHA256SUMS
 curl -O https://scorpionai.tech/checksums/<span data-ver>VERSION</span>/SHA256SUMS.asc

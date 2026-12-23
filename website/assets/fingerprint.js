@@ -103,25 +103,28 @@ export const versionFromName = (name) => (/(?:^|[^\d.])(\d+\.\d+\.\d+)(?![\d])/.
 export const plainName = (name) => String(name || '').toLowerCase().replace(/\s*\(\d+\)(?=(\.[a-z0-9]+)*$)/, '').replace(/[\s_-]+/g, '-');
 
 const appList = (v) => ({ url: `/checksums/${v}/SHA256SUMS`, label: `Scorpion ${v}`, signed: true });
+const linuxList = (v) => ({ url: `/checksums/${v}/SHA256SUMS-linux`, label: `Scorpion ${v} for Linux`, signed: true });
 const voiceList = (v) => ({ url: `/checksums/voice-${v}/SHA256SUMS`, label: `Scorpion Voice ${v}`, signed: false });
 
 // Every list of one version, when only the version is known (a pasted fingerprint).
-export const listsForVersion = (v) => [appList(v), voiceList(v)];
+export const listsForVersion = (v) => [appList(v), linuxList(v), voiceList(v)];
 
-// Where the published fingerprints for a file are: Scorpion's list for its version, Scorpion Voice's, or an OS image's own.
+// Where the published fingerprints for a file are: Scorpion's list for its version, the one for Linux, Scorpion Voice's, or an OS image's own.
 // The version comes from the file's name; a renamed file is looked up in the newest lists (latest: { app, voice }).
 export function listsFor(fileName, latest = {}) {
   const name = String(fileName || '').replace(/\s*\(\d+\)(?=\.[a-z0-9]+$)/i, '');
   if (/\.(iso|img|img\.xz|qcow2)$/i.test(name)) return [{ url: `/checksums/os/${encodeURIComponent(name)}.sha256`, label: 'Scorpion OS', signed: true }];
   const version = versionFromName(name);
-  if (version) return [/scorpion[\s_-]*voice/i.test(name) ? voiceList(version) : appList(version)];
-  return [latest.app && appList(latest.app), latest.voice && voiceList(latest.voice)].filter(Boolean);
+  const linux = /\.(deb|appimage)$/i.test(name);
+  if (version) return [/scorpion[\s_-]*voice/i.test(name) ? voiceList(version) : linux ? linuxList(version) : appList(version)];
+  if (linux) return latest.app ? [linuxList(latest.app)] : [];
+  return [latest.app && appList(latest.app), latest.app && linuxList(latest.app), latest.voice && voiceList(latest.voice)].filter(Boolean);
 }
 
 // A fingerprint against the lists that could be read (entries is null for one that could not):
 //   match     it is in a list, so the file is exactly one we published, whatever it is called now
 //   mismatch  a list has a file of this name with another fingerprint: the only case that says "do not install"
-//   unlisted  lists were read, but have neither: an older file that was renamed, or one we publish no fingerprint for
+//   unlisted  lists were read, but have neither: an older file that was renamed, for example
 //   unknown   no list could be read
 export function judge(hash, lists, fileName = '') {
   const read = lists.filter((l) => l.entries);

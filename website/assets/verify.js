@@ -103,12 +103,12 @@ function start() {
     } else if (v.state === 'unlisted') {
       show('warn', 'We cannot confirm this file.', [
         `Its fingerprint is not in the list for ${v.lists.map((l) => l.label).join(' or ')}.`,
-        /\.(deb|appimage|rpm)$/i.test(who) ? 'We do not publish fingerprints for the Linux packages yet, so this says nothing bad about the file.'
-          : who ? 'If you renamed it, give it back its original name (the version is read from it) and try again. Otherwise download it again from our Download page.'
+        who
+            ? 'If you renamed it, give it back its original name (the version is read from it) and try again. Otherwise download it again from our Download page.'
             : 'If it belongs to another version, fill in the version and compare again.',
       ], hash);
     } else {
-      show('warn', 'We could not read the published list.', [items.length ? `Check that you are online. If you are, there may be no list for ${items.map((l) => l.label).join(' or ')}.` : 'Check that you are online and try again.'], hash);
+      show('warn', 'We could not read the published list.', [items.length ? `Check that you are online. If you are, there may be no list for ${items.map((l) => l.label).join(' or ')}${/\.(deb|appimage)$/i.test(who) ? ' (older Linux versions have none)' : ''}.` : 'Check that you are online and try again.'], hash);
     }
   }
 
