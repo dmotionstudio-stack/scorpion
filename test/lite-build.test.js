@@ -332,3 +332,35 @@ test('the small orb keeps its shape at every size: drawn at one height and scale
   const css = read('../src/renderer/styles.css').split('\n').filter((l) => /^body\.lite-compact.*(listening|thinking|acting)"\] \.ix-stage::(before|after)/.test(l)).join('\n');
   assert.doesNotMatch(css, /border: \dpx|100% - \dpx/, 'ring widths follow the orb');
 });
+
+test('a Voice release does not wait for GitHub\'s Apple-chip machines, and a trial branch publishes nothing', () => {
+  const wf = read('../.github/workflows/voice-release.yml');
+  assert.doesNotMatch(wf, /- os: macos-latest/);
+  assert.match(wf, /npm ci --ignore-scripts --os=darwin --cpu=\$\{\{ matrix\.cpu \}\}/);
+  assert.match(wf, /node scripts\/check-mac-app\.mjs \$\{\{ matrix\.chip \}\}/);
+  assert.match(wf, /branches: \['voice-trial\/\*\*'\]/);
+  assert.match(wf, /if: startsWith\(github\.ref, 'refs\/tags\/'\) \|\| inputs\.publish/);
+});
+
+test('the Mac check finds a library that is for the wrong chip', async () => {
+  const { chipsOf, problems } = await import('../scripts/check-mac-app.mjs');
+  const app = fs.mkdtempSync(path.join(os.tmpdir(), 'macapp-'));
+  const mach = (cpu) => { const b = Buffer.alloc(32); b.writeUInt32LE(0xfeedfacf, 0); b.writeUInt32LE(cpu, 4); return b; };
+  const ARM = 0x0100000c, INTEL = 0x01000007;
+  const put = (p, b) => { const f = path.join(app, p); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, b); return f; };
+  const lib = 'Contents/Resources/app.asar.unpacked/node_modules';
+  put('Contents/MacOS/Scorpion Voice', mach(ARM));
+  put('Contents/Frameworks/Electron Framework.framework/Versions/A/Electron Framework', mach(ARM));
+  put(`${lib}/@node-llama-cpp/mac-arm64-metal/bins/mac-arm64-metal/llama-addon.node`, mach(ARM));
+  put(`${lib}/onnxruntime-node/bin/napi-v3/darwin/arm64/onnxruntime_binding.node`, mach(ARM));
+  put(`${lib}/onnxruntime-node/bin/napi-v3/darwin/x64/onnxruntime_binding.node`, mach(INTEL));
+  const sharp = put(`${lib}/@img/sharp-darwin-x64/lib/sharp-darwin-x64.node`, mach(INTEL));
+  assert.deepEqual(problems(app, 'arm64'), ['the pictures library is not there for arm64']);
+  fs.writeFileSync(sharp, mach(ARM));
+  assert.deepEqual(problems(app, 'arm64'), []);
+  assert.equal(problems(app, 'x64').length, 4);
+  assert.deepEqual(chipsOf(put('a.txt', 'just some text')), []);
+  const fat = Buffer.alloc(48); fat.writeUInt32BE(0xcafebabe, 0); fat.writeUInt32BE(2, 4); fat.writeUInt32BE(INTEL, 8); fat.writeUInt32BE(ARM, 28);
+  assert.deepEqual(chipsOf(put('fat', fat)), ['x64', 'arm64']);
+  fs.rmSync(app, { recursive: true, force: true });
+});

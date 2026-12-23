@@ -3,6 +3,7 @@
 #   - Push a tag scorpion-voice-v<version> (the version in package.json) and the installers are built and published.
 #   - Or run it from the Actions tab: it builds the installers and keeps them as downloads of the run; tick "publish"
 #     to also publish them as the release scorpion-voice-v<version>.
+#   - Push a branch voice-trial/<anything> to try a change to this file: it builds everything and publishes nothing.
 # The tag does not start with "v", so Scorpion's Release workflow (tags v*) never runs for it. The release is made
 # "not latest": Scorpion's own updater follows the latest release, so it never sees this one. Scorpion Voice updates itself from
 # its own release: a Windows copy reads latest.yml and the installer's blockmap from the release it finds (app-updates.js voice);
@@ -18,6 +19,7 @@ on:
         default: false
   push:
     tags: ['scorpion-voice-v*']
+    branches: ['voice-trial/**']
 
 jobs:
   build:
@@ -28,12 +30,18 @@ jobs:
           - os: windows-latest
             script: dist:lite:win
             name: windows-x64
-          - os: macos-latest
+          # Built on an Intel Mac too: GitHub's Apple-chip machines (macos-latest) are often all taken, which cancelled whole releases.
+          # Only the libraries depend on the chip, so they are installed for Apple chips (cpu). Those cannot run here: the Intel build
+          # runs the tests on a Mac, and test.yml runs them on an Apple chip.
+          - os: macos-15-intel
             script: dist:lite:mac -- --arm64
             name: mac-arm64
+            chip: arm64
+            cpu: arm64
           - os: macos-15-intel
             script: dist:lite:mac -- --x64
             name: mac-x64
+            chip: x64
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -47,14 +55,23 @@ jobs:
         run: |
           want="scorpion-voice-v$(node -p "require('./package.json').version")"
           [ "$GITHUB_REF_NAME" = "$want" ] || { echo "The tag is $GITHUB_REF_NAME but package.json says $want"; exit 1; }
-      - run: npm ci
-      - run: npm test
+      - if: ${{ !matrix.cpu }}
+        run: npm ci
+      - if: ${{ !matrix.cpu }}
+        run: npm test
+      # Without install scripts: they would look for, or build, libraries for this machine instead.
+      - name: Libraries for another chip
+        if: matrix.cpu
+        run: npm ci --ignore-scripts --os=darwin --cpu=${{ matrix.cpu }}
       - name: Build Scorpion Voice
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false
         run: npm run ${{ matrix.script }}
       # Its in-app update: only Scorpion's own code, under 1 MB (src/main/code-update.js). The Windows build has made its own already.
       - run: node scripts/make-update-pack.mjs
+      - name: The Mac app is for the right chip
+        if: matrix.chip
+        run: node scripts/check-mac-app.mjs ${{ matrix.chip }}
       - uses: actions/upload-artifact@v7
         with:
           name: scorpion-voice-${{ matrix.name }}
