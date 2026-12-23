@@ -12,7 +12,7 @@ test('the tests run on every push to main and on pull requests, on Windows, macO
   assert.deepEqual(w.on.push.branches, ['main']);
   assert.ok('pull_request' in w.on);
   const job = w.jobs.test;
-  assert.deepEqual([...job.strategy.matrix.os].sort(), ['macos-latest', 'ubuntu-latest', 'windows-latest']);
+  assert.deepEqual([...job.strategy.matrix.os].sort(), ['macos-15-intel', 'ubuntu-latest', 'windows-latest'], 'not macos-latest: those machines are often all taken');
   assert.equal(job.strategy['fail-fast'], false, 'one system failing does not hide the others');
   const runs = job.steps.map((s) => s.run).filter(Boolean);
   assert.deepEqual(runs, ['npm ci', 'npm test']);

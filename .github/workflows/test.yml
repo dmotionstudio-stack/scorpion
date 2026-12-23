@@ -27,7 +27,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest, ubuntu-latest]
+        # An Intel Mac: the Apple-chip ones (macos-latest) are often all taken, and a run that got none in 15 minutes counted as failed.
+        os: [windows-latest, macos-15-intel, ubuntu-latest]
     env:
       # The tests do not start Electron: no need to download its 100+ MB binary.
       ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
