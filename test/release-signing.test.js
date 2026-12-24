@@ -21,3 +21,18 @@ test('the release signs the Windows installer when an account is set up, checks 
   // the build step still runs with no signing account at all
   assert.match(wf, /npx electron-builder \$\{\{ matrix\.target \}\} --publish never \$extra/);
 });
+
+test('a release does not wait for GitHub\'s Apple-chip machines, but an Apple-chip app that does not start still stops it', () => {
+  assert.doesNotMatch(wf, /- os: macos-latest/);
+  assert.match(wf, /npm ci --ignore-scripts --os=darwin --cpu=\$\{\{ matrix\.cpu \}\}/);
+  assert.match(wf, /node scripts\/check-mac-app\.mjs \$\{\{ matrix\.arch \}\} release/);
+  const start = wf.slice(wf.indexOf('  start-apple-chip:'), wf.indexOf('  publish:'));
+  assert.match(start, /runs-on: macos-latest/);
+  assert.match(start, /timeout-minutes: 8\r?\n        run: node scripts\/smoke-test\.mjs release/, 'the limit is on the step: a job out of time counts as cancelled');
+  assert.match(wf, /needs: \[build, start-apple-chip\]/);
+  assert.match(wf, /!cancelled\(\) && startsWith\(github\.ref, 'refs\/tags\/v'\) && needs\.build\.result == 'success' && needs\.start-apple-chip\.result != 'failure'/);
+  // The two Mac builds run on the same kind of machine: their downloads need names of their own.
+  const names = [...wf.matchAll(/^            name: (\S+)\r?$/gm)].map((m) => m[1]);
+  assert.deepEqual(names, ['windows-latest', 'macos-apple-silicon', 'macos-15-intel']);
+  assert.match(wf, /name: scorpion-\$\{\{ matrix\.name \}\}/);
+});

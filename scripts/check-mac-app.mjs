@@ -1,7 +1,7 @@
 // After a Mac build: is the app really for the chip it is meant for? The Apple-chip app is built on an Intel Mac (GitHub has more of
 // those free), so a library for the wrong chip would only show when someone starts it. Prints the "base" of its in-app update too:
 // the same base as the last release means the same engine and libraries, so copies already installed get the small update.
-//   node scripts/check-mac-app.mjs arm64 [folder]
+//   node scripts/check-mac-app.mjs arm64 [folder]      (release-lite: Scorpion Voice; release: the full Scorpion)
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -48,10 +48,13 @@ export function problems(app, arch) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const arch = process.argv[2];
   const out = path.resolve(process.argv[3] || path.join(import.meta.dirname, '..', 'release-lite'));
-  const app = path.join(out, arch === 'arm64' ? 'mac-arm64' : 'mac', 'Scorpion Voice.app');
+  const dir = path.join(out, arch === 'arm64' ? 'mac-arm64' : 'mac');
+  const name = fs.readdirSync(dir).find((f) => f.endsWith('.app'));
+  if (!name) { console.log(`::error::No app in ${dir}`); process.exit(1); }
+  const app = path.join(dir, name);
   const bad = problems(app, arch);
   if (bad.length) { console.log(`::error::${bad.join('; ')}`); process.exit(1); }
   const pack = fs.readdirSync(out).find((f) => f.endsWith(`-code-darwin-${arch}.json`));
-  const { version, base } = JSON.parse(fs.readFileSync(path.join(out, pack), 'utf8'));
-  console.log(`::notice::Scorpion Voice ${version} for ${arch}: every part is for this chip. Update base ${base}`);
+  const base = pack ? ` Update base ${JSON.parse(fs.readFileSync(path.join(out, pack), 'utf8')).base}` : ''; // only Scorpion Voice has these updates
+  console.log(`::notice::${name} for ${arch}: every part is for this chip.${base}`);
 }

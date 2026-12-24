@@ -364,7 +364,7 @@ For the newest build between versions, or for Linux and Scorpion OS:
 | Your computer | Download | File inside the zip |
 |---|---|---|
 | Windows 10 or 11 (64-bit) | `scorpion-windows-latest` | `Scorpion Setup x.y.z.exe` |
-| Mac with Apple Silicon (M1, M2, M3, M4) | `scorpion-macos-latest` | `Scorpion-x.y.z-arm64.dmg` |
+| Mac with Apple Silicon (M1, M2, M3, M4) | `scorpion-macos-apple-silicon` | `Scorpion-x.y.z-arm64.dmg` |
 | Mac with an Intel processor | `scorpion-macos-15-intel` | `Scorpion-x.y.z.dmg` |
 | Linux (64-bit) | `scorpion-linux`, from a **Scorpion OS** run | `scorpion_x.y.z_amd64.deb`, `Scorpion-x.y.z.AppImage` |
 | A USB stick to boot or install Scorpion OS | `scorpion-os-iso`, from a **Scorpion OS** run | `scorpion-os-x.y-amd64.iso` |

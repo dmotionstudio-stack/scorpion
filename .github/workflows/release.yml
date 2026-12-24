@@ -1,6 +1,7 @@
 # Builds installers for Windows (.exe) and macOS (.dmg + .zip, Apple Silicon + Intel).
 # Run it from the Actions tab, or push a tag like v0.1.0: a tag also publishes
 # them as a GitHub release, with docs/releases/<tag>.md as its notes.
+# Push a branch release-trial/<anything> to try a change to this file: it builds and checks everything and publishes nothing.
 # Set the input "bundle_model" to ship a model inside the installer (fully offline install).
 # The release also carries latest.yml and the installer's .blockmap: installed
 # Windows copies read them to update themselves (src/main/app-updates.js). So does the Mac, once its builds
@@ -16,6 +17,7 @@ on:
         default: ''
   push:
     tags: ['v*']
+    branches: ['release-trial/**']
 
 jobs:
   build:
@@ -26,14 +28,20 @@ jobs:
           - os: windows-latest
             target: --win --x64
             arch: x64
-          # npm installs only the llama.cpp binary for the runner's CPU, so each
-          # Mac architecture is built on its own runner.
-          - os: macos-latest
+            name: windows-latest
+          # npm installs only the libraries for one CPU, so each Mac architecture is built on its own runner.
+          # The Apple-chip one is built on an Intel Mac too: GitHub's Apple-chip machines (macos-latest) are often all taken, which
+          # cancels the whole release. Its libraries are installed for Apple chips (cpu); they cannot run on this machine, so the
+          # tests run in the Intel job and the app is started in the job "start-apple-chip".
+          - os: macos-15-intel
             target: --mac --arm64
             arch: arm64
+            cpu: arm64
+            name: macos-apple-silicon
           - os: macos-15-intel
             target: --mac --x64
             arch: x64
+            name: macos-15-intel
     runs-on: ${{ matrix.os }}
     env:
       # True when a Windows signing account is set up (docs/signing-windows.md): Azure Trusted Signing, or a certificate file.
@@ -46,8 +54,14 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
-      - run: npm test
+      - if: ${{ !matrix.cpu }}
+        run: npm ci
+      - if: ${{ !matrix.cpu }}
+        run: npm test
+      # Without install scripts: they would look for, or build, libraries for this machine instead.
+      - name: Libraries for another chip
+        if: matrix.cpu
+        run: npm ci --ignore-scripts --os=darwin --cpu=${{ matrix.cpu }}
       - name: Bundle models
         if: ${{ github.event.inputs.bundle_model != '' }}
         run: node scripts/fetch-models.mjs resources/models ${{ github.event.inputs.bundle_model }}
@@ -135,14 +149,18 @@ jobs:
         if: ${{ runner.os == 'macOS' }}
         run: |
           if [ -f release/latest-mac.yml ]; then mv release/latest-mac.yml "release/latest-mac-${{ matrix.arch }}.yml"; else echo "::warning::No latest-mac.yml was built"; fi
+      - name: The Mac app is for the right chip
+        if: ${{ runner.os == 'macOS' }}
+        run: node scripts/check-mac-app.mjs ${{ matrix.arch }} release
       # The app as people get it: it starts, its model engine runs in a process
       # of its own, the Windows helper builds, older settings are brought up to
       # date (scripts/smoke-test.mjs). A failure here stops the release.
       - name: Check the packaged app
+        if: ${{ !matrix.cpu }}
         run: node scripts/smoke-test.mjs release
       - uses: actions/upload-artifact@v7
         with:
-          name: scorpion-${{ matrix.os }}
+          name: scorpion-${{ matrix.name }}
           # Windows also: latest.yml and the blockmap, for its updater. The Mac: the zips and update file, for the same.
           path: |
             release/*.exe
@@ -154,10 +172,31 @@ jobs:
             release/latest-mac-*.yml
           if-no-files-found: error
 
+  # The Apple-chip app, started on an Apple chip, from the zip people get. A failure here stops the release. When GitHub has no such
+  # machine free it gives up after about 15 minutes ("cancelled", not "failure"): the release goes on, with a warning.
+  start-apple-chip:
+    needs: build
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v8
+        with:
+          name: scorpion-macos-apple-silicon
+          path: dist
+      - name: Unpack the app
+        run: ditto -xk dist/*arm64*.zip release/mac-arm64
+      # The time limit is on the step: a job that runs out of time counts as cancelled, a step as failed.
+      - name: Check the packaged app
+        timeout-minutes: 8
+        run: node scripts/smoke-test.mjs release
+
   # A tag (v0.1.8): the three installers become a GitHub release.
   publish:
-    needs: build
-    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build, start-apple-chip]
+    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/v') && needs.build.result == 'success' && needs.start-apple-chip.result != 'failure' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -166,6 +205,9 @@ jobs:
       # True once the Cloudflare R2 secrets are set (docs/cloudflare-downloads.md).
       HAS_R2: ${{ secrets.R2_BUCKET != '' && secrets.R2_ACCOUNT_ID != '' && secrets.R2_ACCESS_KEY_ID != '' && secrets.R2_SECRET_ACCESS_KEY != '' }}
     steps:
+      - name: The Apple-chip app was not started
+        if: needs.start-apple-chip.result != 'success'
+        run: echo "::warning title=Apple-chip app not started::GitHub had no Apple-chip Mac free, so this release's Apple-chip app was built and checked but never started. Open it on a Mac."
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
