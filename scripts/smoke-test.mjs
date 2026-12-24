@@ -10,6 +10,7 @@
 //   - Windows and macOS: updates from GitHub are on (and on Windows the
 //     updater's app-update.yml is in the build)
 // Then stops it. Exits 1 with what failed.
+// The folder release-lite holds Scorpion Voice: the same checks, without the Windows helper and the edge rail it does not have.
 import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -17,14 +18,16 @@ import path from 'node:path';
 
 const releaseDir = path.resolve(process.argv[2] || 'release');
 const { version } = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+const VOICE = path.basename(releaseDir) === 'release-lite';
+const NAME = VOICE ? 'Scorpion Voice' : 'Scorpion';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // The built app's program.
 function findApp() {
-  if (process.platform === 'win32') return path.join(releaseDir, 'win-unpacked', 'Scorpion.exe');
+  if (process.platform === 'win32') return path.join(releaseDir, 'win-unpacked', `${NAME}.exe`);
   if (process.platform === 'darwin') {
     for (const d of fs.readdirSync(releaseDir)) {
-      const exe = path.join(releaseDir, d, 'Scorpion.app', 'Contents', 'MacOS', 'Scorpion');
+      const exe = path.join(releaseDir, d, `${NAME}.app`, 'Contents', 'MacOS', NAME);
       if (d.startsWith('mac') && fs.existsSync(exe)) return exe;
     }
   }
@@ -48,7 +51,7 @@ fs.writeFileSync(path.join(data, 'settings.json'), JSON.stringify({
   handsAlwaysOn: false, appsFull: false, taskbar: { layout: 'gravity' },
 }));
 const PORT = 9333;
-const proc = spawn(app, [`--remote-debugging-port=${PORT}`], { env: { ...process.env, SCORPION_DATA_DIR: data }, stdio: ['ignore', 'pipe', 'pipe'] });
+const proc = spawn(app, [`--remote-debugging-port=${PORT}`], { env: { ...process.env, SCORPION_DATA_DIR: data, SCORPION_NO_DOWNLOADS: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
 let log = '';
 proc.stdout.on('data', (d) => { log += d; });
 proc.stderr.on('data', (d) => { log += d; });
@@ -96,14 +99,14 @@ try {
     const uu = typeof u === 'string' ? JSON.parse(u) : {};
     check(uu.supported === true && uu.current === version && uu.installs === (process.platform === 'win32'), `updates from GitHub are on (${u && JSON.stringify(u)})`);
   }
-  if (process.platform === 'win32') {
-    const yml = path.join(path.dirname(app), 'resources', 'app-update.yml');
+  if (process.platform === 'win32' || (VOICE && process.platform === 'darwin')) {
+    const yml = path.join(path.dirname(app), process.platform === 'darwin' ? '../Resources' : 'resources', 'app-update.yml');
     const text = fs.existsSync(yml) ? fs.readFileSync(yml, 'utf8') : '';
     check(/provider: github/.test(text) && /owner: dmotionstudio-stack/.test(text) && /repo: scorpion/.test(text), `the updater knows where releases are (${yml})`);
   }
 
   // Windows: the native helper.
-  if (process.platform === 'win32') {
+  if (process.platform === 'win32' && !VOICE) {
     const wins = await run('window.scorpion.shellWindows().then((l) => l.length)');
     const bin = path.join(data, 'bin');
     const built = fs.existsSync(bin) && fs.readdirSync(bin).some((f) => /^scorpion-helper-[0-9a-f]+\.exe$/.test(f));
