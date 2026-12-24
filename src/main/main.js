@@ -2442,7 +2442,10 @@ function registerIpc() {
     return lock.lockStatus();
   });
   h('lock:now', () => lock.lockNow());
+  // A test start (scripts/smoke-test.mjs): Scorpion Voice fetches its voice and model by itself the first time, over 1 GB.
+  const mayDownload = () => { if (process.env.SCORPION_NO_DOWNLOADS) throw new Error('Downloads are off for this start.'); };
   h('voice:install', async () => {
+    mayDownload();
     await voice.installVoice((p) => send('voice:download', p));
     return voice.voiceStatus();
   });
@@ -2573,6 +2576,7 @@ function registerIpc() {
 
   h('model:load', () => loadChat());
   h('model:download', async (id) => {
+    mayDownload();
     const file = await models.downloadModel(id, (p) => send('model:download', p));
     const item = models.CATALOG.find((m) => m.id === id);
     const s = store.getSettings();

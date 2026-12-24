@@ -15,7 +15,8 @@ export const LITE_EXCLUDES = ['!release/**', '!release-lite/**', '!docs/**', '!t
 // its prompt about 10 times faster on a graphics card than on the processor alone (7 against 32 tokens a second on a laptop RTX 3050 Ti).
 const WIN_ONLY_EXCLUDES = [];
 
-export function liteConfig(pkg) {
+// notarize: the Mac app is sent to Apple's check (the Voice release, when it is signed with a Developer ID: docs/signing-mac.md).
+export function liteConfig(pkg, { notarize = false } = {}) {
   const base = JSON.parse(JSON.stringify(pkg.build));
   const c = { ...base };
   c.appId = 'app.scorpion.voice';
@@ -33,6 +34,7 @@ export function liteConfig(pkg) {
     files: [...(base.mac?.files || []), ...LITE_EXCLUDES],
     artifactName: 'Scorpion-Voice-${version}-${arch}.${ext}',
     extendInfo: { ...(base.mac?.extendInfo || {}), NSCameraUsageDescription: 'Scorpion Voice does not use the camera.' },
+    ...(notarize ? { notarize: true } : {}),
   };
   delete c.linux; // Windows and macOS only for now
   return c;
@@ -41,6 +43,6 @@ export function liteConfig(pkg) {
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
   const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
-  fs.writeFileSync(path.join(root, 'electron-builder.lite.json'), `${JSON.stringify(liteConfig(pkg), null, 2)}\n`);
+  fs.writeFileSync(path.join(root, 'electron-builder.lite.json'), `${JSON.stringify(liteConfig(pkg, { notarize: process.env.VOICE_NOTARIZE === 'true' }), null, 2)}\n`);
   console.log('Wrote electron-builder.lite.json');
 }

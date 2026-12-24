@@ -45,6 +45,12 @@ With any of the five missing, the workflow warns and builds the ad-hoc copy as b
 - Each Mac build also makes a `.zip` (what the updater downloads) and a `latest-mac.yml`. The two architectures write their own, so the
   publish job renames them and `scripts/merge-mac-yml.mjs` merges them into the one `latest-mac.yml` on the release.
 
+## Scorpion Voice
+
+`.github/workflows/voice-release.yml` uses the same five secrets: both of Voice's Mac apps are signed, notarized and checked the same way,
+and the release carries a merged `latest-mac.yml`. Its small in-app update (`src/main/code-update.js`) is kept in Voice's own data folder and never changes
+the installed app, so the signature stays valid. `latest-mac.yml` is only used when the engine or a library changed.
+
 ## One manual step for current Mac users
 
 An installed copy that was signed ad hoc cannot update itself into a signed one: the first Developer-ID release has to be downloaded

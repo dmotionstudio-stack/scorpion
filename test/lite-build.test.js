@@ -243,12 +243,11 @@ test('Scorpion Voice has its own GitHub release workflow that can never touch Sc
   assert.equal(tag.startsWith('v'), false);
   assert.match(wf, /--latest=false/, 'Scorpion\'s updater reads the latest release');
   assert.match(wf, /release-lite\/latest\.yml/, 'the Windows copies update from this release\'s latest.yml');
-  assert.doesNotMatch(wf, /latest-mac\.yml/, 'an unsigned Mac copy cannot replace itself: no Mac update file');
   assert.match(wf, /scorpion-voice-v\$\{version\}/);
   assert.match(wf, /Scorpion-Voice-Setup-\$\{version\}\.exe/);
   assert.match(wf, /-arm64\.dmg/);
   assert.match(wf, /-x64\.dmg/);
-  assert.match(wf, /if: startsWith\(github\.ref, 'refs\/tags\/'\) \|\| inputs\.publish/);
+  assert.match(wf, /&& \(startsWith\(github\.ref, 'refs\/tags\/'\) \|\| inputs\.publish\) && needs\.build\.result == 'success' && needs\.start-apple-chip\.result != 'failure'/);
   assert.match(wf, /contents: write/);
 });
 
@@ -339,7 +338,7 @@ test('a Voice release does not wait for GitHub\'s Apple-chip machines, and a tri
   assert.match(wf, /npm ci --ignore-scripts --os=darwin --cpu=\$\{\{ matrix\.cpu \}\}/);
   assert.match(wf, /node scripts\/check-mac-app\.mjs \$\{\{ matrix\.chip \}\}/);
   assert.match(wf, /branches: \['voice-trial\/\*\*'\]/);
-  assert.match(wf, /if: startsWith\(github\.ref, 'refs\/tags\/'\) \|\| inputs\.publish/);
+  assert.match(wf, /&& \(startsWith\(github\.ref, 'refs\/tags\/'\) \|\| inputs\.publish\) && needs\.build\.result == 'success' && needs\.start-apple-chip\.result != 'failure'/);
 });
 
 test('the Mac check finds a library that is for the wrong chip', async () => {
@@ -363,4 +362,34 @@ test('the Mac check finds a library that is for the wrong chip', async () => {
   const fat = Buffer.alloc(48); fat.writeUInt32BE(0xcafebabe, 0); fat.writeUInt32BE(2, 4); fat.writeUInt32BE(INTEL, 8); fat.writeUInt32BE(ARM, 28);
   assert.deepEqual(chipsOf(put('fat', fat)), ['x64', 'arm64']);
   fs.rmSync(app, { recursive: true, force: true });
+});
+
+test('Scorpion Voice is signed for the Mac with the same secrets as Scorpion, checked, started, and carries a Mac update file', async () => {
+  const wf = read('../.github/workflows/voice-release.yml').replace(/\r\n/g, '\n');
+  const guide = read('../docs/signing-mac.md');
+  const step = (name) => { const at = wf.indexOf(`- name: ${name}\n`); assert.ok(at > 0, name); return wf.slice(at, wf.indexOf('\n      - ', at + 5)); };
+  const signed = step('Build Scorpion Voice, signed and notarized');
+  for (const name of ['MAC_CSC_LINK', 'MAC_CSC_KEY_PASSWORD', 'APPLE_ID', 'APPLE_APP_SPECIFIC_PASSWORD', 'APPLE_TEAM_ID']) {
+    assert.ok(guide.includes(name));
+    assert.ok(signed.includes(`${name}: \${{ secrets.${name} }}`), name);
+    assert.equal(wf.split(`${name}: \${{ secrets.`).length, 2, `${name} is given to the signing step only`);
+  }
+  assert.match(signed, /if: \$\{\{ runner\.os == 'macOS' && env\.MAC_SIGNING == 'true' \}\}/, 'never on Windows');
+  assert.match(step('Build Scorpion Voice'), /runner\.os != 'macOS' \|\| env\.MAC_SIGNING != 'true'/, 'still builds without an account');
+  const check = step('Check the Mac signature');
+  for (const re of [/codesign --verify --deep --strict/, /stapler validate/, /spctl -a -t exec/]) assert.match(check, re);
+  // the update file of installed signed copies: only from a signed build
+  assert.match(step('The Mac update file'), /if \[ "\$MAC_SIGNING" = "true" \]; then mv release-lite\/latest-mac\.yml/);
+  assert.match(wf, /merge-mac-yml\.mjs dist\/latest-mac-arm64\.yml dist\/latest-mac-x64\.yml dist\/latest-mac\.yml/);
+  assert.match(wf.slice(wf.indexOf('\n  start-apple-chip:'), wf.indexOf('\n  publish:')), /runs-on: macos-latest[\s\S]*smoke-test\.mjs release-lite/);
+  // the build settings: notarized only when asked for
+  const { liteConfig } = await import('../scripts/make-lite-config.mjs');
+  const pkg = JSON.parse(read('../package.json'));
+  assert.equal(liteConfig(pkg).mac.notarize, undefined);
+  assert.equal(liteConfig(pkg, { notarize: true }).mac.notarize, true);
+  // a test start of the packaged app downloads nothing
+  const main = read('../src/main/main.js');
+  assert.match(main, /h\('voice:install', async \(\) => \{\s+mayDownload\(\);/);
+  assert.match(main, /h\('model:download', async \(id\) => \{\s+mayDownload\(\);/);
+  assert.match(read('../scripts/smoke-test.mjs'), /SCORPION_NO_DOWNLOADS: '1'/);
 });
