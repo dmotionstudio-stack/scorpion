@@ -460,7 +460,10 @@ export function compactHistory(history, { hard = false } = {}) {
     if (item.type !== 'model') continue;
     for (const part of item.response) if (part && typeof part === 'object' && part.type === 'functionCall') calls.push(part);
   }
+  // A skill's instructions are followed over many steps: the latest copy of each stays whole, or the model has to read it again and again.
+  const guides = new Map(calls.filter((c) => c.name === 'use_skill').map((c) => [String(c.params?.name), c]));
   for (const call of calls.slice(0, Math.max(0, calls.length - keep))) {
+    if (!hard && guides.get(String(call.params?.name)) === call) continue;
     const text = typeof call.result === 'string' ? call.result : JSON.stringify(call.result ?? '');
     if (text.length > resultChars) call.result = `${text.slice(0, resultChars)}… [older output trimmed to save memory]`;
   }
@@ -510,7 +513,19 @@ function fixedTokens(chat, systemPrompt, functions) {
   try { return chat.model.tokenize(`${systemPrompt}\n${tools}`).length; } catch { return Math.ceil((systemPrompt.length + tools.length) / 3.5); }
 }
 
-const MAX_SEGMENTS = 8;
+// When tool calls fill the context, a reply is stopped right after a call to make room. node-llama-cpp then leaves that call and its
+// result out of the history, so the model would go on without knowing what it did or read, and do it again. Put them back: `made` is
+// every call of this reply in order; the ones already in the history (all but the last batch) are not added twice.
+export function keepPausedCalls(history, made) {
+  const out = structuredClone(history);
+  const last = out.at(-1);
+  if (last?.type !== 'model') return out;
+  const kept = last.response.filter((p) => p && typeof p === 'object' && p.type === 'functionCall').length;
+  made.slice(kept).forEach((c, i) => last.response.push({ type: 'functionCall', name: c.name, description: c.description, params: c.params, result: c.result, startsNewChunk: i === 0 }));
+  return out;
+}
+
+const MAX_SEGMENTS = 24; // with a small context every call can end a reply; the step budget (agent.js) is the real limit
 const MAX_TEXT_TOOL_RESCUES = 6;
 
 // Text of the model's most recent reply in a chat history.
@@ -565,6 +580,7 @@ async function runTurnUnlocked({ threadId, history, systemPrompt, text, function
     // continue in a fresh one; older responses can then be dropped to make room.
     let prompt = text;
     let stalled = 0;
+    let lastCalls = null;
     let recoveries = 0;
     let textToolRescues = 0;
     for (let segment = 0; segment < MAX_SEGMENTS; segment++) {
@@ -573,13 +589,18 @@ async function runTurnUnlocked({ threadId, history, systemPrompt, text, function
       const relay = () => segmentStop.abort();
       signal?.addEventListener('abort', relay, { once: true });
       let pausedForRoom = false;
-      let calls = 0;
+      const made = []; // the calls of this reply, in the order they were made
+      const running = new Set();
       let baseline = null;
       const watched = functions && Object.fromEntries(Object.entries(functions).map(([name, fn]) => [name, {
         ...fn,
         async handler(params) {
-          const result = await fn.handler(params);
-          calls++;
+          const call = { name, description: fn.description, params, result: undefined };
+          made.push(call);
+          const work = Promise.resolve().then(() => fn.handler(params));
+          running.add(work);
+          let result;
+          try { result = call.result = await work; } catch (err) { call.result = `Error: ${err?.message || err}`; throw err; } finally { running.delete(work); }
           const used = session.sequence.nextTokenIndex;
           const size = chat.context.contextSize;
           baseline ??= used;
@@ -608,7 +629,7 @@ async function runTurnUnlocked({ threadId, history, systemPrompt, text, function
         signal?.removeEventListener('abort', relay);
       }
       if (overflowed) {
-        if (said || calls) {
+        if (said || made.length) {
           // A reply outgrew the context before any tool call let us pause. Compact hard and continue; files already written stay on
           // disk and the plan status is carried into the continuation.
           session.setChatHistory(compactHistory(session.getChatHistory(), { hard: true }));
@@ -629,6 +650,11 @@ async function runTurnUnlocked({ threadId, history, systemPrompt, text, function
         continue;
       }
       if (signal?.aborted) break;
+      if (pausedForRoom) {
+        await Promise.allSettled([...running]); // calls made side by side: the others finish first, so none is forgotten
+        if (signal?.aborted) break;
+        session.setChatHistory(keepPausedCalls(session.getChatHistory(), made));
+      }
       // write_file was called before its code block: save the block the model
       // wrote afterwards, then let it carry on (e.g. run what it just wrote).
       if (!pausedForRoom && functions?.flushPending) {
@@ -658,9 +684,11 @@ async function runTurnUnlocked({ threadId, history, systemPrompt, text, function
         }
       }
       if (!pausedForRoom) break;
-      // A segment that only managed a single tool call made no real progress;
-      // twice in a row means the model is looping, so let it stop there.
-      stalled = calls <= 1 ? stalled + 1 : 0;
+      // The same calls with the same results as the part before: no progress. Twice in a row means the model is looping, so let it
+      // stop there. (One call per part is normal when the instructions and tools fill most of a small context.)
+      const did = JSON.stringify(made.map((c) => [c.name, c.params, c.result]));
+      stalled = did === lastCalls ? stalled + 1 : 0;
+      lastCalls = did;
       if (stalled >= 2) break;
       session.setChatHistory(compactHistory(session.getChatHistory()));
       onText?.('\n\n');

@@ -85,6 +85,7 @@ import { createDaily } from './daily.js';
 import { LITE, LITE_DEFAULTS } from './flavor.js';
 import { compactBounds, expandedBounds, resizedBounds, keepInside, sizeFor } from '../shared/lite-window.js';
 import { buildFunctions, buildSystemPrompt, withDocumentContext, withConversationRecall, isFactualQuestion, thinkingFor, createLoopGuard } from './agent.js';
+import { tidyGuide } from './file-tidy.js';
 import { currentPlan, nextRound, roundMark, endNote } from './plan-runner.js';
 import { raceAbort } from './abort-race.js';
 
@@ -1236,9 +1237,10 @@ function knownFolders() {
   }
   return out;
 }
-function promptFor(settings, agent, { canAskForFolders, spoken = false, speaker = null, mood = null, orb = false }) {
+function promptFor(settings, agent, { canAskForFolders, spoken = false, speaker = null, mood = null, orb = false, tidy = null }) {
   return buildSystemPrompt(settings, {
     orb,
+    tidy,
     folders: settings.fileAccess === 'full' || orb ? knownFolders() : null,
     docNames: rag.listDocuments().map((d) => d.name),
     memoryBlock: settings.memoryEnabled ? memory.memoryPromptBlock() : '',
@@ -1607,6 +1609,8 @@ async function runAgentTurn({ thread, text, displayText = text, approve, workspa
   const guard = createLoopGuard();
   let streamed = '';
   const info = source.remote ? { contextSize: source.contextSize || 32768, maxToolChars: 16000 } : await engine.engineInfo();
+  // "Sort this folder" on a small working memory: only the file tools and the steps for it (file-tidy.js).
+  const tidy = orb || spoken ? null : tidyGuide({ text: displayText, mode: settings.mode, agent, contextSize: info.contextSize });
   const effort = source.remote ? null : orb ? (['low', 'medium'].includes(base.orbThinking) ? base.orbThinking : 'off') : slot === 'voice' && !['low', 'medium', 'high'].includes(settings.thinking) ? 'off' : await thinkingLevel(settings.thinking, { mode: settings.mode, spoken, text }, slot === 'voice' ? await voiceModelPath() : await effectiveChatModel());
   // Questions of fact: the model's most likely answer, not a creative one.
   const baseTemperature = agent.temperature ?? settings.temperature;
@@ -1633,7 +1637,7 @@ async function runAgentTurn({ thread, text, displayText = text, approve, workspa
       // All the model's lanes are busy with other chats: this one waits its turn, and says so.
       onQueued: (n) => status(`Waiting for another chat to finish (this computer answers ${n} at a time)…`),
       history: thread.history,
-      systemPrompt: promptFor(settings, agent, { canAskForFolders: Boolean(requestFolderAccess), spoken: spoken || orb, speaker, mood, orb }),
+      systemPrompt: promptFor(settings, agent, { canAskForFolders: Boolean(requestFolderAccess), spoken: spoken || orb, speaker, mood, orb, tidy }),
       text: [await withDocumentContext(recall, searcher), memory.intentsNote(due)].filter(Boolean).join('\n\n'),
       temperature,
       // Building writes whole files and iterates on errors, so it gets more room; a spoken conversation
@@ -1641,7 +1645,7 @@ async function runAgentTurn({ thread, text, displayText = text, approve, workspa
       maxTokens: LITE && orb ? 1600 : replyTokens({ spoken: spoken || orb, mode: settings.mode, contextSize: info.contextSize || 8192, effort }),
       signal: controller.signal,
       functions: buildFunctions({
-        orb, settings, agent, guard, rag: searcher, memory, threadId, emit, requestApproval, requestFolderAccess, allowedFolders, ...toolFlags(),
+        orb, settings, agent, guard, rag: searcher, tidy, memory, threadId, emit, requestApproval, requestFolderAccess, allowedFolders, ...toolFlags(),
         // Scorpion Voice: asking for something online is the permission for the internet, for this task (never for a scheduled run).
         internetOk: LITE && orb && interactive && asksOnline(displayText),
         services: agentServices(settings, controller.signal), onUnrestricted: logUnrestricted,

@@ -23,6 +23,7 @@ export function controlLabel(name, args = {}) {
     case 'recycle_path': return 'moving a file to the bin';
     case 'copy_path': return 'copying a file';
     case 'move_file': return 'moving a file';
+    case 'move_files': return 'moving files';
     default: return null;
   }
 }

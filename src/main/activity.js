@@ -8,6 +8,7 @@ const ACTIONS = {
   write_file: (a) => `Saved ${a.path}`,
   edit_file: (a) => `Edited ${a.path}`,
   move_file: (a) => `Moved ${a.from} → ${a.to}`,
+  move_files: (a) => `Moved ${[].concat(a.files || []).length} files → ${a.folder}`,
   copy_path: (a) => `Copied ${a.from} → ${a.to}`,
   recycle_path: (a) => `Moved ${a.path} to the Recycle Bin`,
   run_command: (a) => `Ran ${a.command}`,

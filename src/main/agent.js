@@ -14,6 +14,7 @@ import { TOOLS, resolveInside, FolderAccessNeeded, isProtectedPath } from './too
 import { listAgents, findAgentByName, agentAllows } from './agents.js';
 import { languageOf } from './voice.js';
 import { hasSkills, skillsPromptBlock } from './skills.js';
+import { TIDY_TOOLS } from './file-tidy.js';
 import { soulPromptBlock } from './persona.js';
 
 // Tools that work without a workspace folder.
@@ -21,7 +22,7 @@ const NO_WORKSPACE_TOOLS = new Set(['calculator', 'date_time', 'convert_units', 
 // Which arguments of each tool are paths, checked for folder access up front.
 const PATH_ARGS = {
   list_files: ['path'], read_file: ['path'], search_files: ['path'], write_file: ['path'], edit_file: ['path'],
-  run_command: ['subdir'], move_file: ['from', 'to'], read_spreadsheet: ['path'], read_document: ['path'],
+  run_command: ['subdir'], move_file: ['from', 'to'], move_files: ['files', 'folder'], read_spreadsheet: ['path'], read_document: ['path'],
   find_faces: ['path'], group_photos_by_person: ['path'], photos_of_person: ['path'], tag_media: ['path'],
   open_path: ['path'], recycle_path: ['path'], copy_path: ['from', 'to'],
   analyze_faces: ['path'], compare_faces: ['path_a', 'path_b'],
@@ -30,7 +31,8 @@ const PATH_ARGS = {
 // braces ("notes.txt}}<tool_call>…"); keep only the path itself.
 function trimPaths(name, args) {
   const out = { ...args };
-  for (const key of PATH_ARGS[name] || []) if (typeof out[key] === 'string') out[key] = out[key].split('}}')[0];
+  const trim = (v) => (typeof v === 'string' ? v.split('}}')[0] : v);
+  for (const key of PATH_ARGS[name] || []) if (key in out) out[key] = Array.isArray(out[key]) ? out[key].map(trim) : trim(out[key]);
   return out;
 }
 const MAX_HELPER_OUTPUT = 6000;
@@ -185,7 +187,7 @@ const TEAM_RULES = 'ask_agent hands a self-contained subtask to a specialist (in
 // Spoken turns (microphone, conversation, Interact): answer the way a person talks.
 const SPOKEN_RULES = 'SPOKEN CONVERSATION: the user is talking to you out loud and hears your reply as speech. Answer like a person in conversation: one to three short sentences, plain words, no lists, headings, tables, code or links. Get straight to the point; if more detail would help, offer it in one short question.';
 
-export function buildSystemPrompt(settings, { docNames, memoryBlock = '', agent = null, isHelper = false, canAskForFolders = false, spoken = false, speaker = null, mood = null, orb = false, folders = null }) {
+export function buildSystemPrompt(settings, { docNames, memoryBlock = '', agent = null, isHelper = false, canAskForFolders = false, spoken = false, speaker = null, mood = null, orb = false, folders = null, tidy = null }) {
   const windowsTools = (process.platform === 'win32' || process.platform === 'linux' || process.platform === 'darwin') && (!agent || agentAllows(agent, 'open_app'));
   const intro = agent?.instructions?.trim()
     ? `${agent.instructions.trim()}\nYou run privately on the user's own computer as part of Scorpion. Use Markdown, and fenced code blocks for code.`
@@ -203,6 +205,14 @@ export function buildSystemPrompt(settings, { docNames, memoryBlock = '', agent 
   if (speaker && !isHelper) parts.push(`The person talking to you right now is ${speaker} (Scorpion recognized their face on camera). Use their name naturally, not in every reply.`);
   const mode = modeOf(settings);
   if (folders && !isHelper) parts.push(`THIS COMPUTER'S FOLDERS (use these exact paths; "my downloads", "my pictures" and the like mean them): ${Object.entries(folders).map(([k, v]) => `${k} = ${v}`).join('; ')}.`);
+  // Tidying files on a small working memory (file-tidy.js): where the files are, the steps, and nothing about the other tools.
+  if (tidy) {
+    if (settings.workspace) parts.push(`Workspace folder: ${settings.workspace}\nPaths are relative to it ("." is the folder itself). When the user names another folder, use its full path.`);
+    else parts.push(`Use full paths. The user's home folder is ${os.homedir()}.`);
+    parts.push(`TASK: the user wants files tidied. Do it now with your tools, following these steps:\n${tidy}`);
+    if (settings.memoryEnabled && memoryBlock) parts.push(memoryBlock);
+    return parts.join('\n\n');
+  }
   if (mode === 'chat') {
     parts.push(settings.fileAccess === 'full' ? CHAT_RULES_FILES : CHAT_RULES);
   } else if (settings.fileAccess === 'full') {
@@ -347,10 +357,10 @@ export function buildFunctions(ctx) {
   // Make sure every path argument is in a folder the user allowed, asking them
   // when it isn't. Returns null when all is fine, or a message for the model.
   const checkFolders = async (name, args) => {
-    for (const key of PATH_ARGS[name] || []) {
-      if (typeof args[key] !== 'string') continue;
+    for (const one of (PATH_ARGS[name] || []).flatMap((key) => args[key])) {
+      if (typeof one !== 'string') continue;
       try {
-        const resolved = resolveInside(settings.workspace, args[key], allowed);
+        const resolved = resolveInside(settings.workspace, one, allowed);
         const t = TOOLS[name];
         const changes = t?.access === 'write' || t?.access === 'exec' || Boolean(t?.changes);
         if (changes && isProtectedPath(resolved)) return `Refused: ${resolved} is a protected system folder. Scorpion never changes operating-system files. Choose a location in the user's own folders.`;
@@ -385,6 +395,7 @@ export function buildFunctions(ctx) {
   const available = Object.entries(table).filter(([name, tool]) => {
     if (ctx.orb && !(LITE ? LITE_TOOLS : ORB_TOOLS).has(name)) return false;
     if (agent && !agentAllows(agent, name)) return false;
+    if (ctx.tidy && !TIDY_TOOLS.has(name)) return false;
     if (tool.requires === 'voice' && !(LITE && ctx.orb)) return false; // Scorpion Voice's own
     if (tool.access === 'web') return Boolean(settings.online) || (LITE && Boolean(ctx.orb)); // works in every mode, only when online
     if (tool.access === 'ask-web') return !settings.online && !ctx.orb; // internet off: one tool that asks the person first
@@ -558,7 +569,7 @@ export function buildFunctions(ctx) {
 
   // Delegation: run a specialist on its own context sequence, then hand its
   // answer back as this tool's result. Helpers can't delegate further.
-  if (!isHelper && runHelper && modeOf(settings) !== 'chat' && (!agent || agentAllows(agent, 'ask_agent'))) {
+  if (!isHelper && !ctx.tidy && runHelper && modeOf(settings) !== 'chat' && (!agent || agentAllows(agent, 'ask_agent'))) {
     const helpers = listAgents().filter((a) => a.id !== (agent?.id || 'scorpion') && a.id !== 'scorpion');
     if (helpers.length) {
       functions.ask_agent = defineChatSessionFunction({

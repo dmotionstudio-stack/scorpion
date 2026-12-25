@@ -367,7 +367,7 @@ function renderWait(st) {
 const STATUS = { running: 'running', ok: '✓ done', error: '✕ failed' };
 const TOOL_LABEL = {
   remember: 'remembered', forget: 'forgot', search_past_chats: 'past chats', search_documents: 'documents',
-  run_code: 'run code', calculator: 'calculator', read_spreadsheet: 'spreadsheet', read_document: 'document', move_file: 'move',
+  run_code: 'run code', calculator: 'calculator', read_spreadsheet: 'spreadsheet', read_document: 'document', move_file: 'move', move_files: 'move',
   research: 'research', save_document: 'document', web_search: 'web search', read_webpage: 'web page', use_internet: 'internet', install_package: 'install', own_code: 'own code', restart_scorpion: 'restart',
   list_apps: 'apps', open_app: 'open app', list_windows: 'windows', switch_window: 'switch window', close_app: 'close app',
   open_path: 'open', recycle_path: 'Recycle Bin', copy_path: 'copy', windows_settings: 'Windows Settings', system_control: 'PC control', system_info: 'PC info',

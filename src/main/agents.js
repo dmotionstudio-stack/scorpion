@@ -4,7 +4,7 @@ import path from 'node:path';
 import { paths, writeJson, readJson, newId } from './store.js';
 
 const FILE_READ = ['list_files', 'read_file', 'search_files', 'read_document'];
-const FILE_WRITE = ['write_file', 'edit_file', 'move_file'];
+const FILE_WRITE = ['write_file', 'edit_file', 'move_file', 'move_files'];
 const MEMORY = ['remember', 'forget', 'search_past_chats'];
 
 export const BUILTIN_AGENTS = [
@@ -57,8 +57,8 @@ export const BUILTIN_AGENTS = [
     name: 'File Organizer',
     icon: '',
     description: 'Tidies folders: sorts, renames and groups files safely.',
-    instructions: 'You are File Organizer. First list the files and propose a clear folder structure with update_plan. Only move or rename with move_file (never delete anything). Never overwrite a file. When done, list what moved where.',
-    tools: ['list_files', 'read_file', 'read_document', 'move_file', 'update_plan', ...MEMORY],
+    instructions: 'You are File Organizer. First list the files and propose a clear folder structure with update_plan. Move files with move_files, one call per folder, and rename with move_file (never delete anything). Never overwrite a file. When done, list what moved where.',
+    tools: ['list_files', 'read_file', 'read_document', 'move_file', 'move_files', 'update_plan', ...MEMORY],
     temperature: 0.3,
   },
   {

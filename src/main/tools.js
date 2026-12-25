@@ -567,6 +567,48 @@ export const TOOLS = {
     },
   },
 
+  // Sorting a folder one move_file at a time is a step (and a question to the person) per file: slow, and too long for a small model.
+  move_files: {
+    access: 'write',
+    description: 'Move several files into one folder in one step (the folder is created; never overwrites). Use it to sort or tidy: one call per folder.',
+    params: { type: 'object', properties: { files: { type: 'array', items: { type: 'string' } }, folder: { type: 'string' } } },
+    describeAction: ({ files, folder }) => `${[].concat(files || []).length} files → ${folder}: ${[].concat(files || []).join(', ')}`,
+    run({ files, folder }, { workspace, allowed }) {
+      const list = [...new Set([].concat(files || []).map(String).filter((f) => f.trim()))];
+      if (!list.length) throw new Error('files is empty: list the files to move');
+      if (!String(folder || '').trim()) throw new Error('folder is missing: say where to move them');
+      const dir = resolveInside(workspace, folder, allowed);
+      if (fs.existsSync(dir) && !fs.statSync(dir).isDirectory()) throw new Error(`${folder} is a file, not a folder`);
+      const moved = [];
+      const left = [];
+      const from = new Set(); // the folders the files came from
+      for (const f of list) {
+        try {
+          const src = resolveInside(workspace, f, allowed);
+          const dest = path.join(dir, path.basename(src));
+          if (!fs.existsSync(src)) throw new Error('does not exist');
+          if (src === dest) throw new Error('is already there');
+          if (fs.existsSync(dest)) throw new Error('a file with this name is already there');
+          fs.mkdirSync(dir, { recursive: true });
+          fs.renameSync(src, dest);
+          moved.push(f);
+          from.add(path.dirname(src));
+        } catch (err) { left.push(`${f} (${err.message})`); }
+      }
+      if (!moved.length) throw new Error(`Nothing was moved to ${folder}: ${left.join('; ')}`);
+      // What is still loose there, so a file that was overlooked is not forgotten (small models do, and then say all is sorted).
+      let rest = '';
+      if (from.size === 1) {
+        const names = fs.readdirSync([...from][0], { withFileTypes: true }).filter((e) => e.isFile() && !/^(\.|~\$|desktop\.ini$|thumbs\.db$)/i.test(e.name)).map((e) => e.name);
+        rest = names.length ? `\nStill not in a folder (${names.length}): ${names.slice(0, 60).join(', ')}${names.length > 60 ? ', …' : ''}` : '\nNo loose files are left.';
+        const kinds = new Set(moved.map((f) => path.extname(f).toLowerCase()).filter(Boolean));
+        const same = names.filter((n) => kinds.has(path.extname(n).toLowerCase()) && !list.some((f) => path.basename(f) === n));
+        if (same.length) rest += `\nOf the same type as what you just moved: ${same.slice(0, 60).join(', ')}. Move them to ${folder} too, unless they belong somewhere else.`;
+      }
+      return `Moved ${moved.length} to ${folder}: ${moved.join(', ')}${left.length ? `\nNot moved: ${left.join('; ')}` : ''}${rest}`;
+    },
+  },
+
   run_code: {
     access: 'exec',
     description: 'Run a program and return its output (60 s limit). First write it in a ``` code block, then call this. "javascript" always works; "python" only if installed.',

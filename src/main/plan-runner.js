@@ -1,6 +1,6 @@
 // Build mode works through its plan to the end: when an answer stops while steps are still open, Scorpion sends the next step
 // itself ("continue with step 3 of 5") and keeps going until every step is done. It stops when the person presses Stop, says no to
-// an action, an answer fails, a round gets nowhere (no tool used and the plan unchanged), or after MAX_PLAN_ROUNDS rounds.
+// an action, an answer fails, a round gets nowhere (no new tool call and the plan unchanged), or after MAX_PLAN_ROUNDS rounds.
 // Settings → Chat: "Keep going until the plan is done" (autoContinue, on by default).
 
 export const MAX_PLAN_ROUNDS = 12;
@@ -17,7 +17,8 @@ export function currentPlan(messages = [], blocks = []) {
 
 export const openSteps = (steps = []) => steps.filter((s) => s.status !== 'done');
 const signature = (steps = []) => steps.map((s) => `${s.status}:${s.title}`).join('|');
-const toolCount = (blocks = []) => blocks.filter((b) => b.type === 'tool').length;
+// Different tool calls only: the same call with the same result again is not progress (a model reading one file over and over).
+const toolCount = (blocks = []) => new Set(blocks.filter((b) => b.type === 'tool').map((b, i) => (b.name ? JSON.stringify([b.name, b.args, b.output]) : i))).size;
 
 // A snapshot taken before a round, to tell afterwards whether it got anywhere.
 export function roundMark(steps, blocks) {
