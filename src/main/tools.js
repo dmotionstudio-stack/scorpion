@@ -611,11 +611,11 @@ export const TOOLS = {
 
   run_code: {
     access: 'exec',
-    description: 'Run a program and return its output (60 s limit). First write it in a ``` code block, then call this. "javascript" always works; "python" only if installed.',
+    description: 'Run a program and return its output (60 s limit). First write it in a ``` code block, then call this (for a saved file use run_command). "javascript" always works; "python" only if installed.',
     params: { type: 'object', properties: { language: { enum: ['javascript', 'python'] } } },
     prepare(args, { lastCodeBlock }) {
       const code = lastCodeBlock?.();
-      if (code == null) throw new Error('No code block found. Write the program in a fenced code block first, then call run_code again.');
+      if (code == null) throw new Error('No code block found. To run a file that is already saved, use run_command (e.g. node app.mjs). For a new program, write it in a fenced code block first, then call run_code again.');
       return { ...args, code };
     },
     async run({ language, code }, { workspace, allowed, signal }) {

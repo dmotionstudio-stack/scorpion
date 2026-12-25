@@ -117,11 +117,18 @@ export function getSkill(name) {
   return { ...s, description: parsed.description || s.description, body: parsed.body.slice(0, MAX_BODY), truncated: parsed.body.length > MAX_BODY, files };
 }
 
-export function skillsPromptBlock() {
+// short (a small working memory): a bundled skill's name says what it is for; the person's own keep their description.
+export function skillsPromptBlock({ short = false } = {}) {
   const list = listSkills().filter((s) => s.enabled).slice(0, MAX_IN_PROMPT);
   if (!list.length) return '';
+  const line = (s) => `- ${s.name}: ${String(s.description).replace(/\s+/g, ' ').slice(0, 160)}`;
+  if (short) {
+    const own = list.filter((s) => s.source !== 'bundled');
+    const names = list.filter((s) => s.source === 'bundled').map((s) => s.name);
+    return ['SKILLS: step-by-step guides. When a task matches one, call use_skill with its name first and follow it.', names.join(', '), ...own.map(line)].filter(Boolean).join('\n');
+  }
   return `SKILLS: step-by-step guides for certain jobs. When a task matches one, call use_skill with its name first and follow it.\n${list
-    .map((s) => `- ${s.name}: ${String(s.description).replace(/\s+/g, ' ').slice(0, 160)}`).join('\n')}`;
+    .map(line).join('\n')}`;
 }
 
 // ---------- changes (user skills only) ----------

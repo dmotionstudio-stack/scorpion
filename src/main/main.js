@@ -1237,10 +1237,11 @@ function knownFolders() {
   }
   return out;
 }
-function promptFor(settings, agent, { canAskForFolders, spoken = false, speaker = null, mood = null, orb = false, tidy = null }) {
+function promptFor(settings, agent, { canAskForFolders, spoken = false, speaker = null, mood = null, orb = false, tidy = null, contextSize = null }) {
   return buildSystemPrompt(settings, {
     orb,
     tidy,
+    contextSize,
     folders: settings.fileAccess === 'full' || orb ? knownFolders() : null,
     docNames: rag.listDocuments().map((d) => d.name),
     memoryBlock: settings.memoryEnabled ? memory.memoryPromptBlock() : '',
@@ -1303,17 +1304,19 @@ async function warmUp({ spoken = false, orb = false } = {}) {
   if (activeSource().remote || running.size) return false;
   const base = store.getSettings();
   const settings = turnSettings(base, { mode: orb ? 'chat' : spoken ? undefined : base.lastChatMode });
+  if (base.unrestricted === true) Object.assign(settings, { online: true, autoApprove: true }); // as runAgentTurn does
   const agent = agents.getAgent('scorpion');
   const voicePath = spoken || orb ? await voiceModelPath({ orb }) : null;
   const slot = voicePath ? 'voice' : 'main';
   if (voicePath) await loadVoiceModel(voicePath);
   if (!engine.isChatReady(slot)) return false;
+  const { contextSize } = await engine.engineInfo(); // decides the tool list, as in runAgentTurn
   const functions = buildFunctions({
-    orb, settings, agent, rag: rag.createSearcher(settings), memory, threadId: null, emit() {}, requestApproval: async () => false,
+    contextSize, orb, settings, agent, rag: rag.createSearcher(settings), memory, threadId: null, emit() {}, requestApproval: async () => false,
     requestFolderAccess: async () => null, allowedFolders: [], streamedText: () => '', runHelper: async () => '', ...toolFlags(),
   });
   return engine.warmUp({
-    systemPrompt: promptFor(settings, agent, { canAskForFolders: true, spoken: spoken || orb, orb }),
+    systemPrompt: promptFor(settings, agent, { canAskForFolders: true, spoken: spoken || orb, orb, contextSize }),
     functions,
     effort: orb ? (['low', 'medium'].includes(base.orbThinking) ? base.orbThinking : 'off') : await thinkingLevel(base.thinking, { mode: settings.mode, spoken }, voicePath || (await effectiveChatModel())),
     slot,
@@ -1637,7 +1640,7 @@ async function runAgentTurn({ thread, text, displayText = text, approve, workspa
       // All the model's lanes are busy with other chats: this one waits its turn, and says so.
       onQueued: (n) => status(`Waiting for another chat to finish (this computer answers ${n} at a time)…`),
       history: thread.history,
-      systemPrompt: promptFor(settings, agent, { canAskForFolders: Boolean(requestFolderAccess), spoken: spoken || orb, speaker, mood, orb, tidy }),
+      systemPrompt: promptFor(settings, agent, { canAskForFolders: Boolean(requestFolderAccess), spoken: spoken || orb, speaker, mood, orb, tidy, contextSize: info.contextSize }),
       text: [await withDocumentContext(recall, searcher), memory.intentsNote(due)].filter(Boolean).join('\n\n'),
       temperature,
       // Building writes whole files and iterates on errors, so it gets more room; a spoken conversation
@@ -1645,7 +1648,7 @@ async function runAgentTurn({ thread, text, displayText = text, approve, workspa
       maxTokens: LITE && orb ? 1600 : replyTokens({ spoken: spoken || orb, mode: settings.mode, contextSize: info.contextSize || 8192, effort }),
       signal: controller.signal,
       functions: buildFunctions({
-        orb, settings, agent, guard, rag: searcher, tidy, memory, threadId, emit, requestApproval, requestFolderAccess, allowedFolders, ...toolFlags(),
+        contextSize: info.contextSize, orb, settings, agent, guard, rag: searcher, tidy, memory, threadId, emit, requestApproval, requestFolderAccess, allowedFolders, ...toolFlags(),
         // Scorpion Voice: asking for something online is the permission for the internet, for this task (never for a scheduled run).
         internetOk: LITE && orb && interactive && asksOnline(displayText),
         services: agentServices(settings, controller.signal), onUnrestricted: logUnrestricted,

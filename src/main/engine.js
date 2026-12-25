@@ -9,6 +9,7 @@ import path from 'node:path';
 import { getLlama, LlamaChatSession, LlamaLogLevel, HarmonyChatWrapper } from 'node-llama-cpp';
 import { readFit, writeFit, fitKeyFor } from './engine-fit.js';
 import { measureMemoryTrusted, THINK_BUDGET } from './speed.js';
+import { awaitedWrite, stillMissing, isWaiting, askForBlock, MAX_WAITS, MAX_ASKS } from './late-write.js';
 
 let llama = null;
 // Two model slots: "main" answers chats; "voice" is an optional fast model kept
@@ -380,7 +381,7 @@ export async function warmUp({ systemPrompt, functions, effort = null, slot = 'm
   }
 }
 
-function promptOptions({ functions, temperature, signal, onText, onThought, maxTokens = 3072, effort = null }) {
+function promptOptions({ functions, temperature, signal, onText, onThought, maxTokens = 3072, effort = null, responsePrefix = null }) {
   const thoughtTokens = THINK_BUDGET[effort];
   return {
     functions,
@@ -388,6 +389,7 @@ function promptOptions({ functions, temperature, signal, onText, onThought, maxT
     ...(thoughtTokens !== undefined ? { budgets: { thoughtTokens } } : {}),
     temperature,
     signal,
+    ...(responsePrefix ? { responsePrefix } : {}),
     stopOnAbortSignal: true,
     // Small models sometimes loop (e.g. endless whitespace after a tool call);
     // cap each response so a runaway can't fill the whole context.
@@ -544,7 +546,9 @@ export function parseTextToolCalls(text, functions) {
     const name = call?.name;
     let params = call?.arguments ?? call?.parameters ?? {};
     if (typeof params === 'string') { try { params = JSON.parse(params); } catch { continue; } }
-    if (name && functions[name] && params && typeof params === 'object') calls.push({ name, params });
+    if (!name || !params || typeof params !== 'object') continue;
+    if (functions[name]) calls.push({ name, params });
+    else if (functions.more_tools) calls.push({ name: 'more_tools', params: { tool: name, args: params } }); // tool-groups.js: it checks the name and the arguments
   }
   return calls;
 }
@@ -583,12 +587,16 @@ async function runTurnUnlocked({ threadId, history, systemPrompt, text, function
     let lastCalls = null;
     let recoveries = 0;
     let textToolRescues = 0;
+    let begin = null; // how the next reply begins (askForBlock)
+    let begunFor = null; // the write it is for
+    const asks = new Map(); // file -> times its block was asked for
     for (let segment = 0; segment < MAX_SEGMENTS; segment++) {
       if (signal?.aborted) break; // stopped before this part began (while waiting, or between parts)
       const segmentStop = new AbortController();
       const relay = () => segmentStop.abort();
       signal?.addEventListener('abort', relay, { once: true });
       let pausedForRoom = false;
+      let endedToAsk = false; // the reply was ended because the model keeps calling write_file without the file's content
       const made = []; // the calls of this reply, in the order they were made
       const running = new Set();
       let baseline = null;
@@ -607,6 +615,9 @@ async function runTurnUnlocked({ threadId, history, systemPrompt, text, function
           if (used - baseline > size * SEGMENT_GROWTH || used > size * SEGMENT_FULL) {
             pausedForRoom = true;
             segmentStop.abort();
+          } else if (awaitedWrite(made)?.waits >= MAX_WAITS) {
+            endedToAsk = true;
+            segmentStop.abort();
           }
           return result;
         },
@@ -616,7 +627,7 @@ async function runTurnUnlocked({ threadId, history, systemPrompt, text, function
       const before = session.getChatHistory();
       try {
         const clean = thinkTagFilter();
-        await session.prompt(prompt, promptOptions({ functions: watched, temperature, signal: segmentStop.signal, onText: (d) => { said = true; const s = clean.feed(d); if (s) onText?.(s); }, onThought, maxTokens, effort }));
+        await session.prompt(prompt, promptOptions({ functions: watched, temperature, signal: segmentStop.signal, onText: (d) => { said = true; const s = clean.feed(d); if (s) onText?.(s); }, onThought, maxTokens, effort, responsePrefix: begin }));
         const rest = clean.flush();
         if (rest) onText?.(rest);
       } catch (err) {
@@ -635,6 +646,7 @@ async function runTurnUnlocked({ threadId, history, systemPrompt, text, function
           session.setChatHistory(compactHistory(session.getChatHistory(), { hard: true }));
           onText?.('\n\n');
           prompt = (await continuation?.()) || 'Continue where you left off with the next unfinished step.';
+          begin = begunFor = null;
           continue;
         }
         // Nothing was answered yet: the same message again, first with the earlier conversation cut short, then without it and with
@@ -650,25 +662,42 @@ async function runTurnUnlocked({ threadId, history, systemPrompt, text, function
         continue;
       }
       if (signal?.aborted) break;
-      if (pausedForRoom) {
+      const begun = begunFor;
+      begin = begunFor = null;
+      if (pausedForRoom || endedToAsk) {
         await Promise.allSettled([...running]); // calls made side by side: the others finish first, so none is forgotten
         if (signal?.aborted) break;
         session.setChatHistory(keepPausedCalls(session.getChatHistory(), made));
       }
       // write_file was called before its code block: save the block the model
       // wrote afterwards, then let it carry on (e.g. run what it just wrote).
-      if (!pausedForRoom && functions?.flushPending) {
-        const saved = await functions.flushPending();
+      const missing = stillMissing(made, begun);
+      if (functions?.flushPending && (missing || !pausedForRoom)) {
+        let saved = await functions.flushPending();
+        // The block Scorpion began for the model: it is for that file, whatever else the reply went on with.
+        if (!saved && begun && missing === begun && /```[^\n`]*\n[\s\S]*?```/.test(lastModelText(session.getChatHistory()))) saved = await functions[begun.name].handler({ path: begun.path });
+        if (isWaiting(saved)) saved = null;
+        if (saved && pausedForRoom) session.setChatHistory(compactHistory(session.getChatHistory()));
         if (saved) {
           onText?.('\n\n');
           prompt = `(Scorpion saved the code block you wrote after calling write_file: ${saved})\nContinue the task. If everything is done, give a short summary.`;
+          continue;
+        }
+        // Still no content (or the block was cut off before its end): the next reply is begun with the block.
+        const asked = missing ? asks.get(missing.path) || 0 : 0;
+        if (missing && functions[missing.name] && asked < MAX_ASKS) {
+          asks.set(missing.path, asked + 1);
+          begunFor = missing;
+          if (pausedForRoom) session.setChatHistory(compactHistory(session.getChatHistory()));
+          onText?.('\n\n');
+          ({ prompt, prefix: begin } = askForBlock(missing));
           continue;
         }
       }
       // Small models sometimes write a tool call as plain text (e.g. pretty-
       // printed JSON the call detector doesn't recognise), and the task stalls.
       // Run such calls ourselves and continue with their results.
-      if (!pausedForRoom && functions && textToolRescues < MAX_TEXT_TOOL_RESCUES) {
+      if (!pausedForRoom && !endedToAsk && functions && textToolRescues < MAX_TEXT_TOOL_RESCUES) {
         const calls = parseTextToolCalls(lastModelText(session.getChatHistory()), functions);
         if (calls.length) {
           textToolRescues++;
@@ -683,7 +712,7 @@ async function runTurnUnlocked({ threadId, history, systemPrompt, text, function
           continue;
         }
       }
-      if (!pausedForRoom) break;
+      if (!pausedForRoom && !endedToAsk) break;
       // The same calls with the same results as the part before: no progress. Twice in a row means the model is looping, so let it
       // stop there. (One call per part is normal when the instructions and tools fill most of a small context.)
       const did = JSON.stringify(made.map((c) => [c.name, c.params, c.result]));
