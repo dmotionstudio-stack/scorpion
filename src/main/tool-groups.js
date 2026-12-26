@@ -13,6 +13,7 @@ export const CORE_TOOLS = new Set(['list_files', 'read_file', 'search_files', 'f
 const HINTS = {
   ask_agent: 'hand a self-contained subtask to a specialist', date_time: 'exact time or date anywhere, days between dates', convert_units: 'exact unit conversion',
   system_control: 'volume, media keys, brightness, dark mode, screenshot, lock, sleep, restart, shut down', system_info: 'memory, disk space, battery, network, uptime',
+  find_apps: 'find a program to install, gives its id', install_app: 'install a program by the id find_apps gave', remove_app: 'uninstall a program',
   windows_settings: 'open a settings page', list_apps: 'installed apps', list_windows: 'open windows', switch_window: 'focus, minimize, maximize, restore', close_app: 'close a window',
   copy_path: 'copy a file or folder', recycle_path: 'delete to the Recycle Bin', pc_cleaner: 'free disk space: scan or clean junk', music_player: 'play music, pause, next, shuffle',
   screen_read: 'buttons and fields of the app in front', screen_click: 'click a control by name', screen_type: 'type into an app', screen_keys: 'press a shortcut',

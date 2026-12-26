@@ -10,6 +10,7 @@ import { getLlama, LlamaChatSession, LlamaLogLevel, HarmonyChatWrapper } from 'n
 import { readFit, writeFit, fitKeyFor } from './engine-fit.js';
 import { measureMemoryTrusted, THINK_BUDGET } from './speed.js';
 import { awaitedWrite, stillMissing, isWaiting, askForBlock, MAX_WAITS, MAX_ASKS } from './late-write.js';
+import { createPusher } from './unfinished.js';
 
 let llama = null;
 // Two model slots: "main" answers chats; "voice" is an optional fast model kept
@@ -381,7 +382,8 @@ export async function warmUp({ systemPrompt, functions, effort = null, slot = 'm
   }
 }
 
-function promptOptions({ functions, temperature, signal, onText, onThought, maxTokens = 3072, effort = null, responsePrefix = null }) {
+function promptOptions({ functions, temperature, signal, onText, onThought, maxTokens = 3072, effort = null, responsePrefix = null, onCall = null }) {
+  let preparing = -1;
   const thoughtTokens = THINK_BUDGET[effort];
   return {
     functions,
@@ -395,7 +397,11 @@ function promptOptions({ functions, temperature, signal, onText, onThought, maxT
     // cap each response so a runaway can't fill the whole context.
     maxTokens,
     repeatPenalty: { lastTokens: 64, penalty: 1.1 },
-    onFunctionCallParamsChunk: process.env.SCORPION_DEBUG ? (c) => process.stdout.write(`{${c.paramsChunk}}`) : undefined,
+    // Writing a call takes a slow model a while, and nothing of it shows as text: say which tool it is getting ready, once per call.
+    onFunctionCallParamsChunk(c) {
+      if (process.env.SCORPION_DEBUG) process.stdout.write(`{${c.paramsChunk}}`);
+      if (onCall && c.callIndex !== preparing) { preparing = c.callIndex; onCall(c.functionName); }
+    },
     onResponseChunk(chunk) {
       if (chunk.type === 'segment' && chunk.segmentType === 'thought') onThought?.(chunk.text);
       else if (chunk.type !== 'segment') onText?.(chunk.text);
@@ -531,6 +537,7 @@ const MAX_SEGMENTS = 24; // with a small context every call can end a reply; the
 const MAX_TEXT_TOOL_RESCUES = 6;
 
 // Text of the model's most recent reply in a chat history.
+const lastModelResponse = (history) => [...history].reverse().find((i) => i.type === 'model')?.response || [];
 export function lastModelText(history) {
   const item = [...history].reverse().find((i) => i.type === 'model');
   return item ? item.response.filter((p) => typeof p === 'string').join('') : '';
@@ -559,7 +566,7 @@ export function parseTextToolCalls(text, functions) {
 const SEGMENT_GROWTH = 0.3;
 const SEGMENT_FULL = 0.85;
 
-async function runTurnUnlocked({ threadId, history, systemPrompt, text, functions, temperature, signal, onText, onThought, maxTokens, continuation, slot = 'main', effort = null, lane }) {
+async function runTurnUnlocked({ threadId, history, systemPrompt, text, functions, temperature, signal, onText, onThought, onCall, maxTokens, continuation, slot = 'main', effort = null, lane }) {
   const chat = slots[slot];
   if (!lane?.session) throw new Error('No chat model loaded. Pick one in Models.');
   setEffort(chat, lane, effort);
@@ -590,6 +597,7 @@ async function runTurnUnlocked({ threadId, history, systemPrompt, text, function
     let begin = null; // how the next reply begins (askForBlock)
     let begunFor = null; // the write it is for
     const asks = new Map(); // file -> times its block was asked for
+    const pusher = createPusher(); // sends the model on when it announced a step and stopped (unfinished.js)
     for (let segment = 0; segment < MAX_SEGMENTS; segment++) {
       if (signal?.aborted) break; // stopped before this part began (while waiting, or between parts)
       const segmentStop = new AbortController();
@@ -627,7 +635,7 @@ async function runTurnUnlocked({ threadId, history, systemPrompt, text, function
       const before = session.getChatHistory();
       try {
         const clean = thinkTagFilter();
-        await session.prompt(prompt, promptOptions({ functions: watched, temperature, signal: segmentStop.signal, onText: (d) => { said = true; const s = clean.feed(d); if (s) onText?.(s); }, onThought, maxTokens, effort, responsePrefix: begin }));
+        await session.prompt(prompt, promptOptions({ functions: watched, temperature, signal: segmentStop.signal, onText: (d) => { said = true; const s = clean.feed(d); if (s) onText?.(s); }, onThought, onCall, maxTokens, effort, responsePrefix: begin }));
         const rest = clean.flush();
         if (rest) onText?.(rest);
       } catch (err) {
@@ -712,7 +720,15 @@ async function runTurnUnlocked({ threadId, history, systemPrompt, text, function
           continue;
         }
       }
-      if (!pausedForRoom && !endedToAsk) break;
+      if (!pausedForRoom && !endedToAsk) {
+        const goOn = functions && pusher.next(lastModelResponse(session.getChatHistory()), made.length);
+        if (!goOn) break;
+        if (session.sequence.nextTokenIndex > chat.context.contextSize * SEGMENT_FULL) session.setChatHistory(compactHistory(session.getChatHistory()));
+        onText?.('\n\n');
+        prompt = goOn;
+        continue;
+      }
+      pusher.next([], made.length); // a paused reply that used tools counts as progress
       // The same calls with the same results as the part before: no progress. Twice in a row means the model is looping, so let it
       // stop there. (One call per part is normal when the instructions and tools fill most of a small context.)
       const did = JSON.stringify(made.map((c) => [c.name, c.params, c.result]));

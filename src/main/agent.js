@@ -138,7 +138,7 @@ export const ORB_TOOLS = new Set(['list_files', 'read_file', 'search_files', 'fi
 
 // Scorpion Voice (lite): only talking and commands: apps, windows, system controls, files and folders (look, open, move, copy, bin),
 // running commands, the time and sums, the web, and remembering. No library, music player, building, plans, agents or models to download.
-export const LITE_TOOLS = new Set([...ORB_TOOLS].filter((n) => !['search_library', 'music_player'].includes(n)).concat(['run_command', 'move_file', 'count_files', 'copy_path', 'recycle_path', 'find_apps', 'pc_cleaner', 'screen_read', 'screen_click', 'screen_type', 'screen_keys', 'remote_run', 'screen_mouse', 'screen_place',
+export const LITE_TOOLS = new Set([...ORB_TOOLS].filter((n) => !['search_library', 'music_player'].includes(n)).concat(['run_command', 'move_file', 'count_files', 'copy_path', 'recycle_path', 'find_apps', 'install_app', 'pc_cleaner', 'screen_read', 'screen_click', 'screen_type', 'screen_keys', 'remote_run', 'screen_mouse', 'screen_place',
   // Whole tasks: research with a report, Voice's browser, downloads, saving what it wrote, and a plan for long tasks.
   'research', 'save_document', 'download_file', 'browser_open', 'browser_read', 'browser_click', 'browser_type', 'browser_scroll', 'browser_back', 'update_plan']));
 
@@ -176,6 +176,8 @@ const CHAT_RULES = 'CHAT MODE: no file or command tools. To work on files, the u
 const CHAT_RULES_FILES = 'CHAT MODE: you can look through the files on this computer (find_files, list_files, search_files, read_file, read_document, read_spreadsheet, open_path) but not change them or run commands. To change files, the user must switch to Build (below the message box).';
 const FILE_READ_TOOLS = new Set(['list_files', 'read_file', 'search_files', 'find_files', 'read_document', 'read_spreadsheet']);
 
+const FINISH_RULE = 'FINISH WHAT YOU START: a task (install, find, change, build something) is done only when you have the result. Never end your reply by saying what you will do next: call the tool instead, one after another. If one way fails, try another way, not the same one again. Stop only when it is done, when it cannot be done, or when you need an answer from the user.';
+
 const PLAN_RULES = 'PLAN MODE (read only): investigate with read tools, then call update_plan with a complete step-by-step plan and explain it briefly. Tell the user they can press "Build this plan".';
 
 const BUILD_RULES = `BUILD MODE: build what the user asks for, end to end, without stopping for confirmation unless something is truly ambiguous.
@@ -185,7 +187,7 @@ const BUILD_RULES = `BUILD MODE: build what the user asks for, end to end, witho
 4. Finish with a short summary: what you built, which files, how to run it.`;
 
 // Build's instructions for a small working memory (compact, see buildSystemPrompt).
-const COMPACT_COMPUTER = `THIS COMPUTER: you can run it for the user: apps, windows, settings, sound, screen, files${process.platform === 'linux' ? ', Wi-Fi, Bluetooth, installing apps (Windows programs too, through Wine; not all of them work), drivers and snapshots; when something does not work, use diagnose first' : ''}. Use open_app, open_path and the tools in more_tools. Do it when asked, rather than explaining how; things that change something ask the user first.`;
+const COMPACT_COMPUTER = `THIS COMPUTER: you can run it for the user: apps, windows, settings, sound, screen, files${process.platform === 'win32' ? ', installing programs (find_apps with the name, then install_app with its id: no download link needed)' : process.platform === 'linux' ? ', Wi-Fi, Bluetooth, installing apps (Windows programs too, through Wine; not all of them work), drivers and snapshots; when something does not work, use diagnose first' : ''}. Use open_app, open_path and the tools in more_tools. Do it when asked, rather than explaining how; things that change something ask the user first.`;
 const COMPACT_PREVIEW = 'PAGES AND PREVIEW: when you write or edit an .html file, Scorpion opens it in the Preview and puts its text and console errors in the result: no server needed. Fix what it reports with edit_file, one or two rounds. An app that needs its own server (npm run dev, python app.py) goes through start_server, never run_command; then server_logs and check_preview.';
 
 const TEAM_RULES = 'ask_agent hands a self-contained subtask to a specialist (include all context; it cannot see this chat). Use it when one clearly fits.';
@@ -245,7 +247,8 @@ export function buildSystemPrompt(settings, { docNames, memoryBlock = '', agent 
   else if (windowsTools && !isHelper && process.platform === 'darwin') parts.push('THIS MAC: you can run it for the user: open, switch and close apps and windows (list_apps, open_app, list_windows, switch_window, close_app), open files and folders (open_path), copy them or move them to the Trash, open System Settings pages (windows_settings) and use system controls (system_control: volume, mute, dark mode, screenshot, lock, sleep). Do it rather than explaining how. Restart, shut down and emptying the Trash always ask the user first.');
   else if (windowsTools && !isHelper) parts.push(process.platform === 'linux'
     ? 'THIS COMPUTER (Scorpion OS, Linux): you can run it for the user: open, switch and close apps and windows (list_apps, open_app, list_windows, switch_window, close_app), open files and folders (open_path), copy them or move them to the Trash, open settings tools, control volume, media, brightness, dark mode, screenshots, lock, sleep, restart and shut down (system_control), check system_info, join Wi-Fi (wifi), pair Bluetooth devices (bluetooth), find and install apps (find_apps, install_app, remove_app), drivers, and snapshots. Windows programs run here too, through Wine: for a popular one, find_windows_programs and install_windows_program (it asks the user first); otherwise download its installer (download_file, online) and open it with open_path (an .exe or .msi), which asks the user first too. The program then shows in the apps list. The Apps screen also has a Store with Flathub apps and a Windows tab. For a program that needs a component, the user can run scorpion-windows --add vcrun2022 (or dotnet48, corefonts, d3dx9). Wine runs most programs, not all (some games with anti-cheat, and programs that need Windows drivers, do not work): say so plainly when one fails. When something doesn\'t work (sound, network, Wi-Fi, Bluetooth, graphics, battery, storage), use diagnose first, then explain the cause plainly and offer the fix. Do it when asked; things that change something ask the user first.'
-    : 'WINDOWS: you can run this PC for the user: open, switch and close apps and windows (list_apps, open_app, list_windows, switch_window, close_app), open files and folders (open_path), copy them or move them to the Recycle Bin, open Windows Settings pages, control volume, media, brightness, dark mode, screenshots, lock, sleep, restart and shut down (system_control), and check system_info. Do it when asked; things that change something ask the user first.');
+    : 'WINDOWS: you can run this PC for the user: open, switch and close apps and windows (list_apps, open_app, list_windows, switch_window, close_app), open files and folders (open_path), copy them or move them to the Recycle Bin, open Windows Settings pages, control volume, media, brightness, dark mode, screenshots, lock, sleep, restart and shut down (system_control), and check system_info. To install a program ("install Stremio"), call find_apps with its name, then install_app with the id it gives: that works in every mode, needs no download link and asks the user itself. Do it when asked; things that change something ask the user first.');
+  if (!isHelper && mode !== 'plan') parts.push(FINISH_RULE);
   if (mode === 'build' && settings.workspace && !isHelper) {
     parts.push(compact ? COMPACT_PREVIEW : 'PAGES AND PREVIEW: when you write or edit an .html file, Scorpion opens it in the Preview beside the chat by itself and puts what the page shows and its console errors in the result: do not start a server for a plain page. Fix what it reports with edit_file, and stop when it is right (one or two rounds). Only an app that needs its own server (npm run dev, python app.py) goes through start_server, never run_command, which waits for the command to end; read server_logs for its address and errors, and use check_preview to look at it. The preview shows this computer only.');
   }
@@ -381,6 +384,8 @@ function markdownEnd(text, at, start) {
  * ctx: { settings, agent, isHelper, rag, memory, threadId, signal, streamedText(),
  *        emit(event), requestApproval(info) => Promise<boolean>, runHelper(opts) => Promise<string> }
  */
+const SEARCH_DEAD = `The search engine is not answering this computer right now, and other words get the same. Do not search again in this task. ${['win32', 'linux'].includes(process.platform) ? 'To install a program, use find_apps and install_app. ' : ''}Otherwise open the website itself (browser_open or read_webpage), or tell the user what you could not find.`;
+
 export function buildFunctions(ctx) {
   const { settings, rag, emit, requestApproval, requestFolderAccess, signal, streamedText, memory, threadId, agent, isHelper, runHelper, maxToolChars = 16000 } = ctx;
   // Folders the user allowed besides the workspace; shared with helper agents.
@@ -438,6 +443,7 @@ export function buildFunctions(ctx) {
     if (tool.requires === 'winscreen' && (!ctx.windowsReady || !screenSupported)) return false;
     if (tool.requires === 'ssh' && !(settings.sshHosts || []).length) return false; // only once a computer is saved
     if (tool.requires === 'linux' && process.platform !== 'linux') return false;
+    if (tool.requires === 'appstore' && (!ctx.windowsReady || !['linux', 'win32'].includes(process.platform))) return false; // Flathub and apt, or winget
     const mode = modeOf(settings);
     // Scorpion Voice runs commands and changes files by voice (each one asks first, and risky ones are read back and need a spoken yes).
     const liteDoes = LITE && ctx.orb && settings.fileAccess === 'full';
@@ -566,9 +572,14 @@ export function buildFunctions(ctx) {
         try {
           // Scorpion Voice: the search engine refused and Wikipedia answered; once is enough for this task (web.js).
           if (name === 'web_search' && ctx.searchDown) { emit({ type: 'tool-result', id, ok: true, output: SEARCHED }); return SEARCHED; }
+          // The search engine turned this computer away twice: asking again in other words gets the same, and a small model asks for ever.
+          if (name === 'web_search' && (ctx.searchFails || 0) >= 2) throw new Error(SEARCH_DEAD);
+          let lastProgress = 0;
           // Stop: no further tool starts, and a running one is not waited for (commands and downloads are ended by the signal).
           if (signal?.aborted) { emit({ type: 'tool-result', id, ok: false, output: STOPPED_TEXT }); return STOPPED_TEXT; }
           const result = await raceAbort(Promise.resolve().then(() => tool.run(args, {
+            // A line about how far it is, shown under the step while it runs (at most a few a second).
+            progress: (text) => { const now = Date.now(); if (now - lastProgress < 250) return; lastProgress = now; emit({ type: 'tool-progress', id, text: String(text).slice(0, 200) }); },
             workspace: settings.workspace,
             allowed,
             rag,
@@ -593,6 +604,7 @@ export function buildFunctions(ctx) {
             : full) + note;
         } catch (err) {
           let message = err?.message || String(err);
+          if (name === 'web_search' && message !== SEARCH_DEAD) ctx.searchFails = (ctx.searchFails || 0) + 1;
           // macOS asks before an app reads Downloads, Documents, Desktop or other disks: if it was refused, say how to allow it.
           if (process.platform === 'darwin' && /EPERM|EACCES|operation not permitted|permission denied/i.test(message)) message += ' macOS blocked this folder for Scorpion. Tell the user: System Settings → Privacy & Security → Files and Folders (or Full Disk Access) → turn on Scorpion, then ask again.';
           const note = guard.after(name, args, false, message);

@@ -2,6 +2,7 @@ import { createCaptionFader, fadeSeconds } from './caption-fade.js';
 import { marked } from '/vendor/marked.js';
 import DOMPurify from '/vendor/purify.js';
 import { applyEvent } from '/shared/events.js';
+import { stepTitle, stepResult } from '/shared/steps.js';
 import { canReuse, Recorder, Speaker } from './voice.js';
 import { FaceCam, drawFaces } from './facecam.js';
 import { initLibrary } from './library-ui.js';
@@ -283,7 +284,7 @@ function speedLabel(path) {
 
 // Modes are per chat; a chat that hasn't been created yet uses the composer's choice.
 const MODE_HINTS = {
-  chat: 'Just talking. No files or commands.',
+  chat: 'Talks, looks things up, runs your apps. No commands.',
   plan: 'Read-only. Scorpion explores and writes a plan.',
   build: 'Scorpion builds it: writes files, runs and fixes them.',
 };
@@ -364,7 +365,6 @@ function renderWait(st) {
 }
 
 // ---------- messages ----------
-const STATUS = { running: 'running', ok: '✓ done', error: '✕ failed' };
 const TOOL_LABEL = {
   remember: 'remembered', forget: 'forgot', search_past_chats: 'past chats', search_documents: 'documents',
   run_code: 'run code', calculator: 'calculator', read_spreadsheet: 'spreadsheet', read_document: 'document', move_file: 'move', move_files: 'move',
@@ -384,6 +384,9 @@ function approvalHtml(b) {
     : b.name.startsWith('browser_') ? 'Let Scorpion do this in its browser?'
       : b.name === 'use_internet' ? 'Allow Scorpion to use the internet for this?'
       : b.name === 'install_package' ? 'Install this package?'
+      : b.name === 'install_app' ? 'Install this program?'
+      : b.name === 'remove_app' ? 'Remove this program?'
+      : b.name === 'download_file' ? 'Download this file?'
       : b.name === 'restart_scorpion' ? 'Restart Scorpion now?'
       : ['close_app', 'open_path', 'recycle_path', 'copy_path', 'system_control'].includes(b.name) ? 'Let Scorpion do this on your PC?'
       : b.access === 'exec' ? (b.name === 'run_code' ? 'Run this program?' : 'Run this command?') : 'Allow this change?';
@@ -396,14 +399,18 @@ function approvalHtml(b) {
 
 function toolHtml(b, live) {
   const approval = S.pending.get(b.id);
-  const label = b.name === 'ask_agent' ? `asked ${esc(b.args?.agent || 'agent')}` : esc(TOOL_LABEL[b.name] || b.name);
-  const summary = b.name === 'ask_agent' ? b.args?.task : b.summary;
+  const running = b.status === 'running';
+  const title = b.name === 'ask_agent' ? `Asked ${b.args?.agent || 'an agent'}: ${String(b.args?.task || '').slice(0, 160)}` : stepTitle(b.name, b.args);
   // A helper agent's own steps and answer render nested inside its card.
   const inner = b.children?.length
     ? `<div class="helper">${renderBlockList(b.children, live && b.status === 'running', `h${b.id}`)}</div>`
-    : b.output ? `<pre>${esc(b.output)}</pre>` : b.status === 'running' ? `<div class="tool-doing muted small">Working on it: ${esc(JSON.stringify(b.args || {}).slice(0, 240))}</div>` : '';
-  const open = b.status === 'running' || (b.name === 'ask_agent' && hasPending(b.children)) ? ' open' : '';
-  return `<details class="tool ${b.status} ${b.name === 'ask_agent' ? 'delegate' : ''}"${open}><summary><span class="name">${label}</span><span class="sum">${esc(summary)}</span><span class="st">${approval ? 'waiting' : STATUS[b.status] || ''}</span></summary>${inner}</details>${approval ? approvalHtml(b) : ''}`;
+    : `<div class="tool-args muted small">${esc(b.name)} ${esc(JSON.stringify(b.args || {}).slice(0, 400))}</div>${b.output ? `<pre>${esc(b.output)}</pre>` : ''}`;
+  const open = b.children?.length && (running || hasPending(b.children)) ? ' open' : '';
+  // What came out of it (or how far it is) shows without opening the step; a click on it shows everything.
+  const note = approval ? 'Waiting for your OK below' : running ? b.progress || 'Working…' : b.output === 'Denied by user' ? 'You said no' : stepResult(b.output);
+  const took = !running && b.at && b.until - b.at >= 1000 ? fmtSecs(b.until - b.at) : '';
+  const side = approval ? 'waiting' : running ? `<span class="live-t" data-live-since="${b.at || Date.now()}">${fmtSecs(Date.now() - (b.at || Date.now()))}</span>` : `${b.output === 'Denied by user' ? 'not allowed' : b.status === 'error' ? 'did not work' : 'done'}${took ? ` · ${took}` : ''}`;
+  return `<details class="tool ${b.status} ${b.name === 'ask_agent' ? 'delegate' : ''}"${open}><summary><span class="mark" aria-hidden="true">${running ? '<i class="spin"></i>' : b.status === 'error' ? '✕' : '✓'}</span><span class="what"><span class="title">${esc(title)}</span>${note ? `<span class="note">${esc(note)}</span>` : ''}</span><span class="st">${side}</span></summary>${inner}</details>${approval ? approvalHtml(b) : ''}`;
 }
 
 function hasPending(blocks) {
@@ -426,15 +433,19 @@ function liveStatus(msg) {
   const last = blocks.at(-1);
   const waiting = last?.type === 'tool' && S.pending.has(last.id);
   const what = waiting ? 'Waiting for your OK'
-    : last?.type === 'tool' && last.status === 'running' ? `Working: ${TOOL_LABEL[last.name] || last.name}${last.summary ? ` — ${String(last.summary).slice(0, 80)}` : ''}`
-      : last?.type === 'text' && last.text?.trim() ? 'Writing'
-        : blocks.length ? 'Thinking' : msg.status || 'Getting ready';
+    : last?.type === 'tool' && last.status === 'running' ? stepTitle(last.name, last.args)
+      : msg.status && msg.statusAt >= (last?.until || last?.at || 0) ? msg.status // what it is getting ready, newer than the last thing it wrote
+        : last?.type === 'text' && last.text?.trim() ? 'Writing'
+          : last?.type === 'tool' ? 'Deciding the next step' : blocks.length ? 'Thinking' : 'Getting ready';
   const since = msg.startedAt || blocks[0]?.at || Date.now();
   return `<div class="live-status" aria-live="polite"><span class="live-bar" aria-hidden="true"></span><span class="what">${esc(what)}</span><span class="live-t" data-live-since="${since}">${fmtSecs(Date.now() - since)}</span></div>`;
 }
 function renderBlockList(blocks, live, keyPrefix = '') {
   return blocks.map((b, i, arr) => {
-    if (b.type === 'text') return `<div class="md">${md(b.text)}</div>`;
+    const now = live && i === arr.length - 1;
+    if (b.type === 'text') return b.text.trim() || now ? `<div class="md">${md(b.text)}</div>` : '';
+    // (A model that is not meant to think still leaves an empty or one-word thought before each step: nothing to read there.)
+    if (b.type === 'thought' && !now && b.text.trim().length < 12) return '';
     if (b.type === 'thought') return thoughtHtml(b, live && i === arr.length - 1, `${keyPrefix}:${i}`);
     if (b.type === 'plan') return `<div class="plan-block"><div class="title">PLAN</div>${renderPlanSteps(b.steps)}</div>`;
     if (b.type === 'tool') return toolHtml(b, live);
@@ -528,7 +539,7 @@ function backgroundWorkHtml() {
     for (const b of blocks || []) {
       if (b.type !== 'tool' || b.status !== 'running') continue;
       const waiting = S.pending.has(b.id);
-      const what = b.name === 'ask_agent' ? `${esc(b.args?.agent || 'An agent')} is working on: ${esc(String(b.args?.task || '').slice(0, 120))}` : `${esc(TOOL_LABEL[b.name] || b.name)}${b.summary ? ` · ${esc(String(b.summary).slice(0, 120))}` : ''}`;
+      const what = b.name === 'ask_agent' ? `${esc(b.args?.agent || 'An agent')} is working on: ${esc(String(b.args?.task || '').slice(0, 120))}` : `${esc(stepTitle(b.name, b.args))}${b.progress ? ` · ${esc(b.progress)}` : ''}`;
       rows.push(`<li class="work ${waiting ? 'waiting' : 'running'}" style="margin-left:${depth * 12}px"><span class="dot"></span><span>${what}${waiting ? ' <em>(waiting for your OK)</em>' : ''}</span></li>`);
       walk(b.children, depth + 1);
     }
@@ -2680,7 +2691,7 @@ function applyChatEvent(ev) {
   if (S.thread?.id !== ev.threadId) return;
   const msg = S.thread.messages.at(-1);
   if (!msg || msg.role !== 'assistant') return;
-  if (ev.type === 'status') { msg.status = ev.text; scheduleRender(); return; } // what Scorpion is busy with (loading, remembering, reading)
+  if (ev.type === 'status') { msg.status = ev.text; msg.statusAt = Date.now(); scheduleRender(); return; } // what Scorpion is busy with (loading, remembering, reading)
   if (ev.type === 'done') {
     if (ev.error) msg.error = ev.error;
     if (ev.stopped) msg.stopped = true;

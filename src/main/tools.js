@@ -19,6 +19,10 @@ import { describeFaces, insightsStatus } from './face-insights.js';
 import { searchLibrary, itemInfo, tagFile } from './library.js';
 import { getSkill, listSkills, saveSkill } from './skills.js';
 import win from './system.js';
+import * as winget from './winget.js';
+// Where programs come from: Flathub and Ubuntu's packages on Scorpion OS, winget on Windows.
+const appStore = process.platform === 'win32' ? winget : win;
+const ON_WINDOWS = process.platform === 'win32';
 import * as screen from './screen-control.js';
 import * as mouse from './mouse-control.js';
 import { spotOf } from '../shared/voice-mouse.js';
@@ -241,11 +245,11 @@ function withPage(message, file, services) {
   return services.previewPage({ file }).then((note) => (note ? `${message}\n\n${note}` : message)).catch(() => message);
 }
 
-export function runCommand(command, cwd, signal, timeoutMs) {
+export function runCommand(command, cwd, signal, timeoutMs, onOutput) {
   const isWin = process.platform === 'win32';
   return isWin
-    ? runProcess('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', command], { cwd, timeoutMs }, signal)
-    : runProcess(process.env.SHELL || '/bin/bash', ['-lc', command], { cwd, timeoutMs }, signal);
+    ? runProcess('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', command], { cwd, timeoutMs, onOutput }, signal)
+    : runProcess(process.env.SHELL || '/bin/bash', ['-lc', command], { cwd, timeoutMs, onOutput }, signal);
 }
 
 // What installing a package runs. The name is checked first: it goes into a shell command line.
@@ -272,7 +276,8 @@ export function installCommand({ manager, name, scope = 'project' }, python = ['
 
 // Stop (the signal) and the time limit end the command with everything it started: npm starts node, a shell starts the program, and
 // killing only the first one left the rest running and its output pipes open, so the answer never ended.
-export function runProcess(file, args, { timeoutMs = COMMAND_TIMEOUT_MS, ...options } = {}, signal) {
+// onOutput(line): the newest line it wrote, while it runs (shown in the chat under the step).
+export function runProcess(file, args, { timeoutMs = COMMAND_TIMEOUT_MS, onOutput, ...options } = {}, signal) {
   return new Promise((resolve) => {
     if (signal?.aborted) { resolve({ exitCode: -1, output: '[stopped by the user before it ran]' }); return; }
     // (Elsewhere than Windows the command gets its own process group, so the whole group can be ended.)
@@ -280,7 +285,12 @@ export function runProcess(file, args, { timeoutMs = COMMAND_TIMEOUT_MS, ...opti
     let output = '';
     let done = false;
     let why = '';
-    const add = (d) => { output += d.toString(); if (output.length > MAX_OUTPUT_CHARS * 2) output = output.slice(-MAX_OUTPUT_CHARS * 2); };
+    const add = (d) => {
+      output += d.toString();
+      if (output.length > MAX_OUTPUT_CHARS * 2) output = output.slice(-MAX_OUTPUT_CHARS * 2);
+      const line = onOutput && d.toString().split(/[\r\n]+/).map((l) => l.trim()).filter(Boolean).pop();
+      if (line) onOutput(line);
+    };
     child.stdout.on('data', add);
     child.stderr.on('data', add);
     const timers = [];
@@ -434,9 +444,9 @@ export const TOOLS = {
     access: 'exec',
     description: `Run a shell command (${process.platform === 'win32' ? 'PowerShell' : 'bash'}) in the workspace and return its output. Times out after 120 seconds. Use subdir "." for the workspace root.`,
     params: { type: 'object', properties: { command: { type: 'string' }, subdir: { type: 'string' } } },
-    async run({ command, subdir }, { workspace, allowed, signal }) {
+    async run({ command, subdir }, { workspace, allowed, signal, progress }) {
       const cwd = resolveInside(workspace, subdir, allowed);
-      const { exitCode, output } = await runCommand(command, cwd, signal);
+      const { exitCode, output } = await runCommand(command, cwd, signal, undefined, progress);
       return `exit code ${exitCode}\n${output}`;
     },
   },
@@ -447,11 +457,11 @@ export const TOOLS = {
     describeAction: ({ manager, name, scope }) => `install ${name} with ${manager}${scope === 'user' ? ' (for your account)' : ''}`,
     description: `Install a package with a package manager (${PACKAGE_MANAGERS.join(', ')}) and return the output. Use it when a program needs a library or tool that is missing. scope "project" installs in the workspace (npm) and "user" for the user's account. It uses the internet and may take several minutes.`,
     params: { type: 'object', properties: { manager: { enum: PACKAGE_MANAGERS }, name: { type: 'string' }, scope: { enum: ['project', 'user'] } } },
-    async run({ manager, name, scope }, { workspace, allowed, signal }) {
+    async run({ manager, name, scope }, { workspace, allowed, signal, progress }) {
       const command = installCommand({ manager, name, scope }, manager === 'pip' ? (findPython() || ['python', []]) : undefined);
       if (manager === 'npm' && scope !== 'user' && !workspace) throw new Error('Choose a workspace folder first (the folder button in the top bar), or install with scope "user".');
       const cwd = workspace ? resolveInside(workspace, '.', allowed) : os.homedir();
-      const { exitCode, output } = await runCommand(command, cwd, signal, 600_000);
+      const { exitCode, output } = await runCommand(command, cwd, signal, 600_000, progress);
       return `${command}\nexit code ${exitCode}\n${output}`;
     },
   },
@@ -746,9 +756,13 @@ export const TOOLS = {
     describeAction: ({ url }) => `download ${String(url).slice(0, 200)}`,
     description: 'Download a file from a web address (http or https) into the workspace folder (or Downloads). Gives back where it was saved, its size and its SHA-256, so it can be checked. To run what was downloaded (an installer, a script) use run_command next.',
     params: { type: 'object', properties: { url: { type: 'string' }, name: { type: 'string', description: 'Optional file name' } } },
-    async run({ url, name }, { services }) {
+    async run({ url, name }, { services, progress }) {
       if (!services?.downloadFile) throw new Error('Downloads are not available here.');
-      return services.downloadFile({ url, name });
+      try { return await services.downloadFile({ url, name, progress }); } catch (err) {
+        // A guessed address: small models then try one made-up link after another.
+        if (/answered 4\d\d|fetch failed|ENOTFOUND/i.test(err?.message || '')) throw new Error(`${err.message}. There is no such file at that address. Do not guess another one: ${process.platform === 'darwin' ? '' : 'for a program, use find_apps and then install_app; for anything else, '}open the publisher's page and use a link that is really on it.`);
+        throw err;
+      }
     },
   },
   download_model: {
@@ -1289,21 +1303,25 @@ export const TOOLS = {
     },
   },
   find_apps: {
-    access: 'system', requires: 'linux', noWorkspace: true,
-    description: 'Search the apps that can be installed: Flathub (most desktop apps, e.g. Spotify, Discord, GIMP) and Ubuntu\'s packages. Returns source and id for install_app.',
+    access: 'system', requires: 'appstore', noWorkspace: true,
+    description: ON_WINDOWS ? 'Find a program that can be installed on this PC (Stremio, VLC, Chrome, Spotify, most others). The first step of "install X": it gives the id for install_app, so no download link is needed.'
+      : 'Search the apps that can be installed: Flathub (most desktop apps, e.g. Spotify, Discord, GIMP) and Ubuntu\'s packages. Returns source and id for install_app.',
     params: { type: 'object', properties: { query: { type: 'string' } } },
     async run({ query }) {
-      const found = await win.findApps(query);
+      const found = await appStore.findApps(query);
+      if (ON_WINDOWS && found.length) return `${found.map((a, i) => `${i + 1}. ${a.name} (id: ${a.id}, ${a.description})`).join('\n')}\nThe best match is first. Now call install_app with its id.`;
       return found.length ? found.map((a) => `[${a.source}] ${a.name} (id: ${a.id}): ${a.description}`).join('\n') : `Nothing called "${query}" to install.`;
     },
   },
   install_app: {
-    access: 'system', requires: 'linux', noWorkspace: true, changes: true,
+    access: 'system', requires: 'appstore', noWorkspace: true, changes: true,
     approve: () => 'always',
-    describeAction: ({ source, id }) => `install ${id} from ${source === 'flathub' ? 'Flathub' : 'Ubuntu'}`,
-    description: 'Install an app found with find_apps (source: flathub or apt, and its id). Ubuntu packages ask for the password. A snapshot is taken first where the system supports it.',
-    params: { type: 'object', properties: { source: { enum: ['flathub', 'apt'] }, id: { type: 'string' } } },
-    async run({ source, id }) {
+    describeAction: ({ source, id }) => (ON_WINDOWS ? `install ${id} on this PC (its own installer, from winget; this accepts its licence)` : `install ${id} from ${source === 'flathub' ? 'Flathub' : 'Ubuntu'}`),
+    description: ON_WINDOWS ? 'Install a program on this PC by the id find_apps gave. It downloads the real installer, checks it, runs it, and says whether Windows now has the program. It asks the user first and can take a few minutes.'
+      : 'Install an app found with find_apps (source: flathub or apt, and its id). Ubuntu packages ask for the password. A snapshot is taken first where the system supports it.',
+    params: { type: 'object', properties: ON_WINDOWS ? { id: { type: 'string' } } : { source: { enum: ['flathub', 'apt'] }, id: { type: 'string' } } },
+    async run({ source, id }, { signal, progress } = {}) {
+      if (ON_WINDOWS) return winget.installApp({ id }, { signal, progress });
       await win.snapshot(`before installing ${id}`);
       return win.installApp({ source, id });
     },
@@ -1332,12 +1350,13 @@ export const TOOLS = {
     },
   },
   remove_app: {
-    access: 'system', requires: 'linux', noWorkspace: true, changes: true,
+    access: 'system', requires: 'appstore', noWorkspace: true, changes: true,
     approve: () => 'always',
     describeAction: ({ id }) => `remove ${id}`,
-    description: 'Uninstall an app (source: flathub or apt, and its id).',
-    params: { type: 'object', properties: { source: { enum: ['flathub', 'apt'] }, id: { type: 'string' } } },
-    async run({ source, id }) {
+    description: ON_WINDOWS ? 'Uninstall a program from this PC by its id (find_apps gives it).' : 'Uninstall an app (source: flathub or apt, and its id).',
+    params: { type: 'object', properties: ON_WINDOWS ? { id: { type: 'string' } } : { source: { enum: ['flathub', 'apt'] }, id: { type: 'string' } } },
+    async run({ source, id }, { signal, progress } = {}) {
+      if (ON_WINDOWS) return winget.removeApp({ id }, { signal, progress });
       await win.snapshot(`before removing ${id}`);
       return win.removeApp({ source, id });
     },

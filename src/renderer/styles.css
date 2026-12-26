@@ -164,9 +164,19 @@ code, pre { font-family: var(--mono); }
 .tool { border: 1px solid var(--border); border-radius: var(--radius); margin: 8px 0; background: var(--panel); overflow: hidden; }
 .tool summary { display: flex; gap: 8px; align-items: center; padding: 7px 12px; cursor: pointer; list-style: none; }
 .tool summary::-webkit-details-marker { display: none; }
-.tool .name { font-family: var(--mono); font-size: 12px; font-weight: 600; }
-.tool .sum { color: var(--muted); font-family: var(--mono); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; }
-.tool .st { font-size: 12px; }
+/* A step: a mark, what it does in plain words, what came out of it, and how long it took. */
+.tool summary > .mark { flex: none; width: 18px; text-align: center; font-weight: 700; }
+.tool.ok .mark { color: var(--accent); }
+.tool.error .mark { color: var(--danger); }
+.tool .what { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.tool .title { font-weight: 600; font-size: 13.5px; overflow-wrap: anywhere; }
+.tool .note { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tool.running { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
+.tool .spin { display: inline-block; width: 12px; height: 12px; border: 2px solid color-mix(in srgb, var(--accent) 30%, transparent); border-top-color: var(--accent); border-radius: 50%; animation: tool-spin 0.8s linear infinite; vertical-align: -2px; }
+@keyframes tool-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .tool .spin { animation-duration: 3s; } }
+.tool .tool-args { padding: 8px 12px; border-top: 1px solid var(--border); font-family: var(--mono); overflow-wrap: anywhere; }
+.tool .st { font-size: 12px; flex: none; }
 .tool.running .st { color: var(--warn); }
 .tool.ok .st { color: var(--accent); }
 .tool.error .st { color: var(--danger); }

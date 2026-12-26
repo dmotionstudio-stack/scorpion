@@ -79,6 +79,7 @@ import { describeSettings, settingPatch, hideSecrets, findModel, describeModels 
 import * as macControl from './mac-control.js';
 import { TOOLS, fileSystemRoots } from './tools.js';
 import { applyEvent } from '../shared/events.js';
+import { stepTitle } from '../shared/steps.js';
 import { findIntent, MAIN_CONTROLS } from '../shared/intents.js';
 import { asksOnline } from '../shared/online-ask.js';
 import { createDaily } from './daily.js';
@@ -1494,9 +1495,9 @@ function agentServices(settings, signal) {
       shell.openPath(file).catch(() => {});
       return file;
     },
-    async downloadFile({ url, name }) {
+    async downloadFile({ url, name, progress }) {
       const dir = LITE ? app.getPath('downloads') : settings.workspace && fs.existsSync(settings.workspace) ? settings.workspace : app.getPath('downloads');
-      const r = await downloadFile(url, dir, { signal, name });
+      const r = await downloadFile(url, dir, { signal, name, onProgress: progress && (({ done, total }) => progress(total ? `Downloaded ${humanSize(done)} of ${humanSize(total)} (${Math.floor(done / total * 100)}%)` : `Downloaded ${humanSize(done)}`)) });
       logUnrestricted({ name: 'downloaded', summary: `${r.url} -> ${r.path} (${humanSize(r.bytes)}, sha256 ${r.sha256})`, args: {} });
       return `Saved ${r.path}: ${humanSize(r.bytes)}, SHA-256 ${r.sha256}. Compare the checksum with the publisher's before running it.`;
     },
@@ -1639,6 +1640,7 @@ async function runAgentTurn({ thread, text, displayText = text, approve, workspa
       effort,
       // All the model's lanes are busy with other chats: this one waits its turn, and says so.
       onQueued: (n) => status(`Waiting for another chat to finish (this computer answers ${n} at a time)…`),
+      onCall: (name) => status(name === 'more_tools' ? 'Choosing the next step…' : `Next: ${stepTitle(name).toLowerCase()}…`),
       history: thread.history,
       systemPrompt: promptFor(settings, agent, { canAskForFolders: Boolean(requestFolderAccess), spoken: spoken || orb, speaker, mood, orb, tidy, contextSize: info.contextSize }),
       text: [await withDocumentContext(recall, searcher), memory.intentsNote(due)].filter(Boolean).join('\n\n'),

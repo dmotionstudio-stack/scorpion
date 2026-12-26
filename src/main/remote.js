@@ -6,6 +6,7 @@
 // Chats keep node-llama-cpp's history format either way, so a chat can switch
 // between the local model and a server at any time.
 
+import { createPusher } from './unfinished.js';
 export const PRESETS = {
   ollama: { name: 'Ollama', baseUrl: 'http://localhost:11434/v1', needsKey: false },
   lmstudio: { name: 'LM Studio', baseUrl: 'http://localhost:1234/v1', needsKey: false },
@@ -148,6 +149,8 @@ export async function runRemoteTurn({ provider, apiKey, history, systemPrompt, t
   const model = { type: 'model', response: [] };
   const messages = toMessages([...base, user], systemPrompt);
   let tools = toolsFor(functions);
+  const pusher = createPusher(); // sends the model on when it announced a step and stopped (unfinished.js)
+  let calls = 0; // since the last time it was sent on
   for (let round = 0; round < MAX_ROUNDS; round++) {
     const body = { model: provider.model, messages, stream: true, temperature, ...(maxTokens ? { max_tokens: maxTokens } : {}), ...(tools.length ? { tools } : {}) };
     const res = await fetchImpl(join(provider.baseUrl, 'chat/completions'), { method: 'POST', headers: headers(apiKey), body: JSON.stringify(body), signal });
@@ -164,7 +167,16 @@ export async function runRemoteTurn({ provider, apiKey, history, systemPrompt, t
       const saved = await functions.flushPending();
       if (saved) model.response.push({ type: 'functionCall', name: 'write_file', params: {}, result: saved });
     }
-    if (!out.toolCalls.length || signal?.aborted) break;
+    if (signal?.aborted) break;
+    if (!out.toolCalls.length) {
+      const goOn = tools.length ? pusher.next(out.content ? [out.content] : calls ? [{ type: 'functionCall' }] : [], calls) : null;
+      if (!goOn) break;
+      calls = 0;
+      onText?.('\n\n');
+      messages.push({ role: 'assistant', content: out.content || '' }, { role: 'user', content: goOn });
+      continue;
+    }
+    calls += out.toolCalls.length;
     messages.push({ role: 'assistant', content: out.content || null, tool_calls: out.toolCalls.map((c) => ({ id: c.id, type: 'function', function: { name: c.name, arguments: c.arguments || '{}' } })) });
     for (const call of out.toolCalls) {
       const params = parseArgs(call.arguments);

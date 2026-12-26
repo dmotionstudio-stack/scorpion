@@ -22,7 +22,12 @@ export function applyEvent(blocks, ev) {
       break;
     case 'tool-result': {
       const b = blocks.find((x) => x.type === 'tool' && x.id === ev.id);
-      if (b) Object.assign(b, { status: ev.ok ? 'ok' : 'error', output: ev.output });
+      if (b) { Object.assign(b, { status: ev.ok ? 'ok' : 'error', output: ev.output, until: Date.now() }); delete b.progress; }
+      break;
+    }
+    case 'tool-progress': { // how far a running step is (a download, an installer, a command's newest line)
+      const b = blocks.find((x) => x.type === 'tool' && x.id === ev.id);
+      if (b?.status === 'running') b.progress = ev.text;
       break;
     }
     case 'plan': {

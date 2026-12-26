@@ -4,66 +4,8 @@
 // control. It never takes a click: the window lets the mouse through, and it fades out a few seconds after the last action.
 // Settings → General → "Show when the PC is being controlled" (showControl, on by default).
 
-// What a PC tool is doing, in words (null: a tool that doesn't act on the PC, nothing shown).
-const q = (v) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, 60);
-export function controlLabel(name, args = {}) {
-  const a = args || {};
-  switch (name) {
-    case 'open_app': return `opening ${q(a.name || a.app) || 'an app'}`;
-    case 'close_app': return `closing ${q(a.window || a.name) || 'an app'}`;
-    case 'switch_window': return `switching to ${q(a.window || a.name) || 'a window'}`;
-    case 'open_path': return `opening ${q(String(a.path || '').split(/[\\/]/).pop()) || 'a file'}`;
-    case 'windows_settings': return `opening settings${a.page ? `: ${q(a.page)}` : ''}`;
-    case 'system_control': return `${q(String(a.action || '').replace(/_/g, ' ')) || 'changing a setting'}${a.amount !== undefined && a.amount !== '' ? ` ${q(a.amount)}` : ''}`;
-    case 'wifi': return 'changing Wi-Fi';
-    case 'bluetooth': return 'changing Bluetooth';
-    case 'install_app': case 'install_windows_program': return `installing ${q(a.name || a.id) || 'an app'}`;
-    case 'remove_app': return `removing ${q(a.name || a.id) || 'an app'}`;
-    case 'music_player': return `music: ${q(a.action) || 'playing'}`;
-    case 'recycle_path': return 'moving a file to the bin';
-    case 'copy_path': return 'copying a file';
-    case 'move_file': return 'moving a file';
-    case 'move_files': return 'moving files';
-    default: return null;
-  }
-}
-
-// Scorpion Voice shows every step of a task, not only the ones that act on the PC.
-export function taskLabel(name, args = {}) {
-  const a = args || {};
-  const where = a.window ? ` in ${q(a.window)}` : '';
-  switch (name) {
-    case 'screen_read': return `looking at the screen${where}`;
-    case 'screen_click': return `clicking ${q(a.name) || 'a button'}${where}`;
-    case 'screen_type': return `typing "${q(a.text)}"${where}`;
-    case 'screen_keys': return `pressing ${q(a.keys)}${where}`;
-    case 'screen_mouse': {
-      const on = a.target ? ` ${q(a.target)}` : '';
-      return ({ scroll: `scrolling ${q(a.direction) || 'down'}`, move: `moving the mouse${a.target ? ` to${on}` : ` ${q(a.direction)}`}`.trimEnd(), double_click: `double-clicking${on}`, right_click: `right-clicking${on}`, drag: `dragging${on} to ${q(a.to)}` }[a.action] || `clicking${on}`) + where;
-    }
-    case 'screen_place': return `moving ${q(a.window) || 'the window'} to the ${a.where === 'other_screen' ? 'other screen' : `${q(a.where)} half`}`;
-    case 'run_command': return `running ${q(a.command) || 'a command'}`;
-    case 'remote_run': return `running ${q(a.command)} on ${q(a.host) || 'the other computer'}`;
-    case 'list_windows': return 'looking at the open windows';
-    case 'web_search': return `searching the web: ${q(a.query)}`;
-    case 'research': return `researching: ${q(a.question)}`;
-    case 'read_webpage': return 'reading a web page';
-    case 'browser_open': return `opening ${q(a.url) || 'a website'}`;
-    case 'browser_read': return 'reading the website';
-    case 'browser_click': return 'clicking on the website';
-    case 'browser_type': return 'typing on the website';
-    case 'browser_scroll': return 'scrolling the website';
-    case 'browser_back': return 'going back a page';
-    case 'download_file': return 'downloading a file';
-    case 'save_document': return `writing ${q(a.title) || 'a document'}`;
-    case 'count_files': return 'counting your files';
-    case 'list_files': case 'search_files': case 'read_file': return 'looking in your files';
-    case 'find_apps': return 'looking for the app';
-    case 'pc_cleaner': return 'checking what can be cleaned up';
-    case 'update_plan': case 'calculator': case 'date_time': case 'convert_units': case 'remember': case 'use_internet': return null;
-    default: return controlLabel(name, a) || q(String(name || '').replace(/_/g, ' '));
-  }
-}
+import { controlLabel, taskLabel, shortText as q } from '../shared/steps.js'; // what a tool is doing, in words
+export { controlLabel, taskLabel };
 
 // What an input command is, in words (remote control's { type, button, count, name } and the hands' { click }).
 export function inputLabel(c = {}) {
