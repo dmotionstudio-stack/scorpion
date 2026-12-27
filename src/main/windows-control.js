@@ -24,12 +24,21 @@ export function setFolderOpener(fn) { folderOpener = fn; }
 // A PowerShell single-quoted literal: nothing inside it is interpreted.
 export const psQuote = (s) => `'${String(s ?? '').replace(/'/g, "''")}'`;
 
+// What went wrong, in words: PowerShell writes its errors as XML ("#< CLIXML") when it is started like this.
+export function psError(stderr, fallback = '') {
+  const s = String(stderr || '');
+  const said = [...s.matchAll(/<S S="Error">([\s\S]*?)<\/S>/g)].map((m) => m[1]).join('')
+    .replace(/_x([0-9A-F]{4})_/gi, (_m, h) => String.fromCharCode(parseInt(h, 16))).replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
+  const text = said || s.replace(/#< CLIXML[\s\S]*/, '') || (/^Command failed/.test(fallback) ? '' : fallback); // never the whole encoded command
+  return text.trim().split(/\r?\n/)[0].slice(0, 400) || 'PowerShell failed';
+}
+
 export function runPs(script, { timeout = 20000 } = {}) {
   const full = `$ProgressPreference = 'SilentlyContinue'; $ErrorActionPreference = 'Stop'; [Console]::OutputEncoding = [Text.Encoding]::UTF8; ${script}`;
   const encoded = Buffer.from(full, 'utf16le').toString('base64');
   return new Promise((resolve, reject) => {
     execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded], { windowsHide: true, timeout, maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
-      if (err) reject(new Error(String(stderr || err.message).replace(/#< CLIXML[\s\S]*/, '').trim().split(/\r?\n/)[0] || 'PowerShell failed'));
+      if (err) reject(new Error(err.killed ? 'Windows took too long to answer.' : psError(stderr, err.message)));
       else resolve(String(stdout).trim());
     });
   });
@@ -209,8 +218,9 @@ const SHOW = { restore: 9, minimize: 6, maximize: 3 };
 export async function windowAction(target, action = 'focus') {
   if (action !== 'focus' && !SHOW[action]) throw new Error('action must be focus, minimize, maximize or restore');
   const { win } = await findWindow(target);
+  if (action === 'focus') { await windowByHandle(win.hwnd, 'focus'); return win; } // through the helper when it is there: at once
   const h = `([IntPtr][long]${psQuote(win.hwnd)})`;
-  await runPs(action === 'focus' ? `${WINAPI} [ScorpionWindows]::Focus(${h})` : `${WINAPI} [ScorpionWindows]::ShowWindowAsync(${h}, ${SHOW[action]}) | Out-Null`);
+  await runPs(`${WINAPI} [ScorpionWindows]::ShowWindowAsync(${h}, ${SHOW[action]}) | Out-Null`);
   return win;
 }
 

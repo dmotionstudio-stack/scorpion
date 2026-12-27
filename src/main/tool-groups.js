@@ -16,7 +16,7 @@ const HINTS = {
   find_apps: 'find a program to install, gives its id', install_app: 'install a program by the id find_apps gave', remove_app: 'uninstall a program',
   windows_settings: 'open a settings page', list_apps: 'installed apps', list_windows: 'open windows', switch_window: 'focus, minimize, maximize, restore', close_app: 'close a window',
   copy_path: 'copy a file or folder', recycle_path: 'delete to the Recycle Bin', pc_cleaner: 'free disk space: scan or clean junk', music_player: 'play music, pause, next, shuffle',
-  screen_read: 'buttons and fields of the app in front', screen_click: 'click a control by name', screen_type: 'type into an app', screen_keys: 'press a shortcut',
+  screen_read: 'what an app or the desktop shows', screen_click: 'click a control or words', screen_type: 'type into an app', screen_keys: 'press a shortcut',
   screen_mouse: 'scroll, drag, right-click', screen_place: 'window to a side or other screen', remote_run: 'command on a saved computer',
   standing_intent: 'when a topic comes up, remind or do something', save_skill: 'create or improve a skill',
   scorpion_settings: "read Scorpion's settings", change_setting: "change one of Scorpion's settings", scorpion_models: 'list or switch chat models',

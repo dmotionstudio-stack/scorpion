@@ -1453,7 +1453,14 @@ function agentServices(settings, signal) {
       return `"${s.name}" is ${s.running ? 'running' : `stopped (exit code ${s.exitCode})`}${s.url ? `, address ${s.url}` : ''}.\n\n${s.output || '(no output yet)'}`;
     },
     openPreview({ url }) {
-      const target = url ? showPreview(url) : (() => { const u = devServers.list().find((x) => x.running && x.url)?.url; if (!u) throw new Error('No running server has printed an address yet. Start one, or give the address.'); return showPreview(u); })();
+      const running = url || devServers.list().find((x) => x.running && x.url)?.url;
+      if (!win || win.isDestroyed() || win.isMinimized() || !win.isVisible()) showWindow();
+      if (!running) { // nothing to load: the Preview itself, with the page it had
+        const had = preview().state().url || '';
+        send('preview:open', { url: had });
+        return had ? `The Preview is open, showing ${had}.` : 'The Preview is open. It is empty: no server is running and no page was opened yet.';
+      }
+      const target = showPreview(running);
       return `Opened ${target} in the preview.`;
     },
     checkPreview: () => preview().snapshot(describePage, SCAN_SCRIPT),
@@ -3503,7 +3510,8 @@ app.whenReady().then(async () => {
   applyPerf();
   powerMonitor.on('on-battery', applyPerf);
   powerMonitor.on('on-ac', applyPerf);
-  if (LITE) { watchRest(); setUpMouse(); }
+  setUpMouse(); // Scorpion's own mouse tool too, not only Voice's
+  if (LITE) watchRest();
   winctl.setFolderOpener((dir, select) => { showView('files', { dir, select }); return dir; });
   // Apps inside the orb (orb-frame.js): the panel is given in CSS pixels of
   // Scorpion's window; Windows wants physical screen pixels.

@@ -58,6 +58,10 @@ export const INTENTS = [
   { id: 'create', label: 'Draw something', group: 'Do', keys: ['create', 'draw', 'paint', 'drawing'], run: { main: 'app', arg: 'create' } },
   { id: 'focus', label: 'Focus timer', group: 'Do', keys: ['focus', 'timer', 'clock', 'stopwatch'], run: { main: 'app', arg: 'focus' } },
 
+  { id: 'preview', label: 'Preview', group: 'Do', keys: ['the preview', 'preview mode', 'preview pane', 'preview panel'], run: { ui: 'preview' } },
+  { id: 'mode-chat', label: 'Chat mode', group: 'Do', keys: ['switch to chat mode', 'just chat'], run: { ui: 'modeChat' } },
+  { id: 'mode-plan', label: 'Plan mode', group: 'Do', keys: ['switch to plan', 'planning mode'], run: { ui: 'modePlan' } },
+  { id: 'mode-build', label: 'Build mode', group: 'Do', keys: ['switch to build', 'building mode'], run: { ui: 'modeBuild' } },
   { id: 'sidebar', label: 'Show or hide the sidebar', group: 'Do', keys: ['sidebar', 'toggle sidebar'], hint: 'Ctrl+B', run: { ui: 'sidebar' } },
   { id: 'welcome', label: 'Show the welcome again', group: 'Do', keys: ['welcome', 'tour', 'first start', 'tutorial'], run: { ui: 'welcome' } },
   // ---- the system ----

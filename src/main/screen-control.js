@@ -1,4 +1,4 @@
-// Scorpion Voice takes the screen: read what is in front, click a control by its name, type, press shortcuts (Windows and Mac).
+// Scorpion and Scorpion Voice take the screen: read what is in front, click a control by its name, type, press shortcuts (Windows and Mac).
 // On a Mac: mac-screen.js. On Windows it goes through Windows' own UI Automation (the names and kinds of the controls an app shows: what a screen reader sees) and SendInput,
 // from PowerShell, with every value passed as a quoted literal or base64, never pasted into a command.
 // Safety: it never types into a password field, never into Scorpion itself (the orb is often the window in front), and what could lose
@@ -6,6 +6,7 @@
 import * as win from './windows-control.js';
 import * as macControl from './mac-control.js';
 import * as macScreen from './mac-screen.js';
+import { windowLines, desktopLines, pickText, SHOT_CS, HITS } from './screen-text.js';
 
 const MAC = process.platform === 'darwin';
 const os = MAC ? macControl : win; // the open windows and bringing one forward
@@ -91,27 +92,73 @@ public static class ScorpionInput {
 
 const UI_TYPES = '$UI = @([Windows.Automation.ControlType]::Button, [Windows.Automation.ControlType]::SplitButton, [Windows.Automation.ControlType]::Edit, [Windows.Automation.ControlType]::CheckBox, [Windows.Automation.ControlType]::RadioButton, [Windows.Automation.ControlType]::ComboBox, [Windows.Automation.ControlType]::MenuItem, [Windows.Automation.ControlType]::TabItem, [Windows.Automation.ControlType]::Hyperlink, [Windows.Automation.ControlType]::ListItem)';
 
-const CONTROLS_PS = `${UI_TYPES}
+// The controls of the window $h ($list). An app made with web technology (Chrome, Edge, Electron) only names its controls once it is asked, a
+// moment later: with next to nothing found, it is asked again.
+const controlsPs = (h = '[ScorpionInput]::GetForegroundWindow()') => `${UI_TYPES}
+$h = ${h}
 $conds = @(); foreach ($t in $UI) { $conds += New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::ControlTypeProperty, $t) }
 $conds += New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::IsKeyboardFocusableProperty, $true)
 $conds += New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::Pane)
-$root = [Windows.Automation.AutomationElement]::FromHandle([ScorpionInput]::GetForegroundWindow())
+$root = [Windows.Automation.AutomationElement]::FromHandle($h)
+foreach ($try in 1, 2, 3) {
 $all = $root.FindAll([Windows.Automation.TreeScope]::Descendants, (New-Object Windows.Automation.OrCondition(,[Windows.Automation.Condition[]]$conds)))
 $list = New-Object System.Collections.ArrayList
-foreach ($e in $all) { try { $c = $e.Current; if ($c.IsOffscreen -or $c.IsPassword) { continue }; $n = [string]$c.Name; $ty = $c.ControlType.ProgrammaticName.Replace('ControlType.', ''); if ($ty -eq 'Pane') { $ty = switch -Regex ([string]$c.ClassName) { '\\bbutton\\b' { 'Button' } '\\bedit\\b|richedit' { 'Edit' } '\\bcombobox\\b' { 'ComboBox' } default { '' } }; if (-not $ty) { continue }; if ($ty -eq 'Edit' -and [ScorpionInput]::IsPassword($c.NativeWindowHandle)) { continue }; if ($ty -eq 'Edit' -and $n.Length -gt 60) { $n = '' } }; if (-not $n -and $ty -ne 'Edit') { continue }; [void]$list.Add([pscustomobject]@{ el = $e; type = $ty; name = $n.Trim() }) } catch {} ; if ($list.Count -ge 250) { break } }`;
+foreach ($e in $all) { try { $c = $e.Current; if ($c.IsOffscreen -or $c.IsPassword) { continue }; $n = [string]$c.Name; $ty = $c.ControlType.ProgrammaticName.Replace('ControlType.', ''); if ($ty -eq 'Pane') { $ty = switch -Regex ([string]$c.ClassName) { '\\bbutton\\b' { 'Button' } '\\bedit\\b|richedit' { 'Edit' } '\\bcombobox\\b' { 'ComboBox' } default { '' } }; if (-not $ty) { continue }; if ($ty -eq 'Edit' -and [ScorpionInput]::IsPassword($c.NativeWindowHandle)) { continue }; if ($ty -eq 'Edit' -and $n.Length -gt 60) { $n = '' } }; if (-not $n -and $ty -ne 'Edit') { continue }; [void]$list.Add([pscustomobject]@{ el = $e; type = $ty; name = $n.Trim() }) } catch {} ; if ($list.Count -ge 250) { break } }
+if ($list.Count -gt 4 -or $try -eq 3) { break }; Start-Sleep -Milliseconds 450 }`;
 
-// What the app in front shows: one line per control ("Button | Save").
-export async function readScreen() {
-  if (MAC) return macScreen.read();
-  const out = await win.runPs(`${INPUT_CS}
-$root0 = [Windows.Automation.AutomationElement]::FromHandle([ScorpionInput]::GetForegroundWindow())
-'WINDOW\t' + $root0.Current.Name
-${CONTROLS_PS}
-foreach ($x in ($list | Select-Object -First 120)) { $x.type + "\`t" + $(if ($x.name.Length -gt 70) { $x.name.Substring(0, 70) } else { $x.name }) }`, { timeout: 30000 });
-  const lines = out.split(/\r?\n/).filter(Boolean);
-  const title = (lines.shift() || '').replace(/^WINDOW\t/, '');
-  const rows = lines.map((l) => l.split('\t')).map(([type, name]) => `${type} | ${name || '(unnamed)'}`);
-  return { title, rows };
+// What an app shows: one line per control ("Button | Save") and the words that can be read on it. It is the app named, or the one in front
+// (behind Scorpion, when Scorpion is). Nothing changes places for it, except that a minimized window is opened first.
+export async function readScreen({ window: target } = {}) {
+  if (MAC) { if (target) await os.windowAction(String(target).slice(0, 80), 'focus'); return { text: [], ...(await macScreen.read()) }; }
+  const w = await meant(target);
+  const [out, lines] = await Promise.all([
+    win.runPs(`${INPUT_CS}
+${controlsPs(`([IntPtr][long]${q(w.hwnd)})`)}
+foreach ($x in ($list | Select-Object -First 120)) { $x.type + "\`t" + $(if ($x.name.Length -gt 70) { $x.name.Substring(0, 70) } else { $x.name }) }`, { timeout: 30000 }).catch(() => ''),
+    windowLines(w.hwnd).catch(() => []), // without text recognition the controls are still there
+  ]);
+  const rows = out.split(/\r?\n/).filter(Boolean).map((l) => l.split('\t')).map(([type, name]) => `${type} | ${name || '(unnamed)'}`);
+  return { title: w.title, front: w.active, rows, text: lines.map((l) => l.text) };
+}
+
+// The whole desktop: the open windows front to back, what the ones that can be seen say, and the icons.
+export async function readDesktop() {
+  const wins = (await os.listWindows()).filter((w) => !ours(w));
+  if (MAC) return { windows: wins.map((w) => ({ title: w.title, app: w.process, minimized: w.minimized, text: [] })), icons: [] };
+  const seen = wins.filter((w) => !w.minimized).slice(0, 4);
+  const { windows, icons } = await desktopLines(seen.map((w) => w.hwnd)).catch(() => ({ windows: new Map(), icons: [] }));
+  return { windows: wins.map((w) => ({ title: w.title, app: w.process, minimized: w.minimized, text: (windows.get(String(w.hwnd)) || []).map((l) => l.text) })), icons };
+}
+
+// The window that is meant for reading: the one named, or the first that is not Scorpion.
+async function meant(target) {
+  const wins = await os.listWindows();
+  if (!target) {
+    const w = wins.find((x) => x.active && !ours(x)) || await behind(wins);
+    if (!w) throw new Error('No other app is open on the screen. Use where "desktop" to see what is there.');
+    return w;
+  }
+  const { best } = os.matchByName(target, wins.filter((w) => !ours(w)), (w) => `${w.title} ${w.process}`);
+  if (!best) throw new Error(`No open window matches "${target}". Open windows: ${wins.filter((w) => !ours(w)).map((w) => w.title).slice(0, 15).join(' | ') || 'none'}`);
+  if (best.minimized) { await os.windowByHandle(best.hwnd, 'focus'); await new Promise((r) => setTimeout(r, 700)); }
+  return best;
+}
+
+// Alt+Tab in one step: the app used before the one in front (or, from Scorpion, the one behind it).
+export async function previousWindow() {
+  const wins = (await os.listWindows()).filter((w) => !w.minimized && !ours(w));
+  const next = wins.find((w) => !w.active) || null;
+  if (!next) throw new Error('There is no other open window to switch to.');
+  await os.windowByHandle(next.hwnd, 'focus');
+  return next;
+}
+// Did it really come to the front? Windows sometimes only flashes the taskbar instead.
+export async function isInFront(hwnd) {
+  for (let i = 0; i < 5; i++) {
+    await new Promise((r) => setTimeout(r, 150));
+    if ((await os.listWindows()).some((w) => w.active && String(w.hwnd) === String(hwnd))) return true;
+  }
+  return false;
 }
 
 // The app window behind Scorpion: when the orb was tapped it is Scorpion that is in front, but the app behind it is meant.
@@ -179,7 +226,7 @@ export async function clickControl(name, { window: target, button = 'left', doub
     return { front, clicked: r.clicked, at: r.at };
   }
   const out = await win.runPs(`${INPUT_CS}
-${CONTROLS_PS}
+${controlsPs()}
 $want = ${q(String(name).trim().toLowerCase())}
 $exact = @($list | Where-Object { $_.name.ToLower() -eq $want })
 $part = @($list | Where-Object { $_.name.ToLower().Contains($want) })
@@ -197,7 +244,14 @@ else {
   if (-not $done) { [ScorpionInput]::Click([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2), $right, $dbl) }
   'OK\t' + $at + '\t' + $pick[0].type + ' | ' + $pick[0].name
 }`, { timeout: 30000 });
-  if (out === 'NONE') throw new Error(`I don't see a control called "${name}" in ${front.title}. Use screen_read to see what is there.`);
+  if (out === 'NONE') { // no control has that name: is it written on the window?
+    const { hit, many } = pickText(await windowLines(front.hwnd, { live: true }).catch(() => []), name);
+    if (many) throw new Error(`"${name}" is written in several places: ${many.slice(0, 6).join('; ')}. Use more of the words.`);
+    if (!hit) throw new Error(`I don't see "${name}" in ${front.title}. Use screen_read to see what is there.`);
+    if (!asked && clickRisk(hit.line.length <= 40 ? hit.line : hit.text)) throw needsFullName(hit.line.length <= 40 ? hit.line : hit.text);
+    if (!find) await win.runPs(`${INPUT_CS}\n${SHOT_CS}\n${HITS(front.hwnd, hit.x, hit.y)}\n[ScorpionInput]::Click(${hit.x}, ${hit.y}, ${button === 'right' ? '$true' : '$false'}, ${double ? '$true' : '$false'})`, { timeout: 20000 });
+    return { front, clicked: `the words "${hit.text}"`, at: { x: hit.x, y: hit.y } };
+  }
   if (out.startsWith('MANY\t')) throw new Error(`Several controls match "${name}": ${out.slice(5)}. Use the exact name.`);
   if (out.startsWith('RISK\t')) throw needsFullName(out.slice(5));
   const [, x, y, ...rest] = out.split('\t');
@@ -213,6 +267,17 @@ export async function typeText(text, { window: target } = {}) {
   const b64 = Buffer.from(s, 'utf8').toString('base64');
   await win.runPs(`${INPUT_CS}
 $f = [Windows.Automation.AutomationElement]::FocusedElement
+$CT = [Windows.Automation.ControlType]
+# The keyboard is on a button, a tab or a list: letters would go nowhere, or press shortcuts. The window's text field is used, when it has just one.
+# (An older app's controls are only told apart by the class of their window.)
+function Kind($e) { $c = $e.Current; $ty = $c.ControlType.ProgrammaticName.Replace('ControlType.', ''); if ($ty -eq 'Pane') { $ty = switch -Regex ([string]$c.ClassName) { '\\bbutton\\b' { 'Button' } '\\bedit\\b|richedit' { 'Edit' } default { 'Pane' } } }; $ty }
+if ($f -ne $null -and @('Button', 'SplitButton', 'MenuItem', 'TabItem', 'Hyperlink', 'CheckBox', 'RadioButton') -contains (Kind $f)) {
+  $c = New-Object Windows.Automation.OrCondition(,[Windows.Automation.Condition[]]@($CT::Edit, $CT::Document, $CT::Pane | ForEach-Object { New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::ControlTypeProperty, $_) }))
+  $fields = @([Windows.Automation.AutomationElement]::FromHandle([ScorpionInput]::GetForegroundWindow()).FindAll([Windows.Automation.TreeScope]::Descendants, $c) | Where-Object { @('Edit', 'Document') -contains (Kind $_) -and -not $_.Current.IsOffscreen -and $_.Current.IsEnabled -and -not $_.Current.IsPassword -and -not [ScorpionInput]::IsPassword($_.Current.NativeWindowHandle) })
+  if ($fields.Count -ne 1) { throw 'No text field is active. Click the field first (screen_click with its name), then type.' }
+  try { $fields[0].SetFocus() } catch { $r = $fields[0].Current.BoundingRectangle; [ScorpionInput]::Click([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2), $false, $false) }
+  Start-Sleep -Milliseconds 150; $f = [Windows.Automation.AutomationElement]::FocusedElement
+}
 if ($f -ne $null -and ($f.Current.IsPassword -or ($f.Current.ClassName -match '\\bedit\\b' -and [ScorpionInput]::IsPassword($f.Current.NativeWindowHandle)))) { throw 'The field in front is a password field: I never type into those.' }
 $t = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(${q(b64)}))
 foreach ($c in $t.ToCharArray()) {

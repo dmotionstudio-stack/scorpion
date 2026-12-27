@@ -17,7 +17,7 @@ test('every entry is complete and points at something that exists', () => {
     ids.add(it.id);
     const { view, ui, main, arg } = it.run;
     if (view) assert.ok(html.includes(`id="view-${view}"`), `no view "${view}"`);
-    else if (ui) assert.ok(['newChat', 'talk', 'sidebar', 'welcome'].includes(ui), `palette.js has no "${ui}"`);
+    else if (ui) assert.ok(['newChat', 'talk', 'sidebar', 'welcome', 'preview', 'modeChat', 'modePlan', 'modeBuild'].includes(ui), `palette.js has no "${ui}"`);
     else if (main === 'settings') {
       assert.ok(arg in win.SETTINGS_PAGES, `Windows has no settings page "${arg}"`);
       if (!it.only) assert.ok(arg in linux.SETTINGS_PAGES, `Scorpion OS has no settings page "${arg}"`);

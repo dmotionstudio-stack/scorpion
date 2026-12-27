@@ -1,4 +1,4 @@
-// Scorpion Voice's hand on the mouse (Windows and Mac): move, click, double and right click, drag and scroll, at a control's name or a place on the screen
+// Scorpion's hand on the mouse, and Scorpion Voice's (Windows and Mac): move, click, double and right click, drag and scroll, at a control's name or a place on the screen
 // ("center", "top right", "30% 60%"), and windows sent to a side or to the other screen. Used by the screen_mouse tool and by plain spoken orders
 // (shared/voice-mouse.js). On Windows it goes through Scorpion's own helper (win-helper.cs), on a Mac through osascript, which needs Accessibility.
 // Safety: it never clicks or drags on Scorpion itself (a click there could answer its own question), and on Windows it looks at what is under a spot
@@ -155,7 +155,7 @@ export function createMouse({ screens, cursor, own = () => [], shown = () => {},
 // The one the tools and the spoken orders use (main.js sets it up).
 let mouse = null;
 export function initMouse(deps) { mouse = createMouse(deps); return mouse; }
-const ready = () => { if (!mouse) throw new Error('The mouse can only be controlled in Scorpion Voice on Windows and Mac.'); return mouse; };
+const ready = () => { if (!mouse) throw new Error('The mouse is not ready yet. Try again in a moment.'); return mouse; };
 export const act = (a) => ready().act(a);
 export const place = (where, window) => ready().place(where, window);
 export const flash = (kind, p) => mouse?.flash(kind, p);

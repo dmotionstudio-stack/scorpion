@@ -210,7 +210,8 @@ test('sleep and spoken orders are wired up on both systems', () => {
   const main = read('../src/main/main.js'), app = read('../src/renderer/app.js'), orb = read('../src/renderer/orb-system.js');
   for (const e of ['suspend', 'resume', 'lock-screen', 'unlock-screen']) assert.ok(main.includes(`powerMonitor.on('${e}'`), e);
   assert.match(main, /NSWorkspaceScreensDidSleepNotification/);
-  assert.match(main, /if \(LITE\) \{ watchRest\(\); setUpMouse\(\); \}/);
+  assert.match(main, /if \(LITE\) watchRest\(\);/);
+  assert.match(main, /\n  setUpMouse\(\);/, "the mouse is set up in Scorpion as well as in Voice");
   assert.match(app, /if \(V\.starting \|\| quietNow\(\)\) return;/, 'the microphone does not open while asleep');
   assert.match(app, /if \(quietNow\(\) \|\| V\.onText !== onText\) recorder\.stop\(\);/, 'nor stay open when sleep came while it was opening');
   assert.match(orb, /function quieten\(\) \{[\s\S]*?ctx\.hush\?\.\(\);/);

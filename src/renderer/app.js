@@ -2980,6 +2980,8 @@ function wire() {
     ask: (text) => { setView('chat'); sendMessage(text); },
     ui: {
       newChat: () => { if (IX.open && !orbSys.away) orbSys.leave(() => newThread()); else newThread(); },
+      preview: () => { const show = () => { setView('chat'); buildDock.open('preview'); }; if (IX.open && !orbSys.away) orbSys.leave(show); else show(); },
+      ...Object.fromEntries(['chat', 'plan', 'build'].map((m) => [`mode${m[0].toUpperCase()}${m.slice(1)}`, async () => { await setMode(m); if (S.newChatMode === m) toast(`${m[0].toUpperCase()}${m.slice(1)} mode is on.`); }])),
       talk: () => onNav({ view: 'orb', talk: true }),
       sidebar: () => $('#sidebar-toggle').click(),
       welcome: () => welcome.start({ force: true }),

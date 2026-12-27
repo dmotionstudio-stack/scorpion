@@ -762,6 +762,9 @@ export function initOrbSystem(ctx) {
   function handleSpoken(text) {
     if (!IX.open) return false;
     if (instant(text)) return true;
+    // "Switch to preview", "build mode": Scorpion's own places that only the person switches, so they never go to the model.
+    const own = !O.approval && !S.lite && ctx.runIntent && matchSpoken(text, intentsFor(PLATFORM).filter((i) => i.id === 'preview' || i.id.startsWith('mode-')));
+    if (own) { $('#ix-you').textContent = text; caption(own.label); ctx.runIntent(own); return true; }
     if (voiceOnly()) return false; // everything said is a question for Scorpion: no opening apps or running intents
     if (O.approval) { answer(O.approval.risky ? parseConfirm(text) : parseYesNo(text)); return true; }
     const m = matchShortcut(text, items());

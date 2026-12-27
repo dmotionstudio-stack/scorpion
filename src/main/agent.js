@@ -134,11 +134,15 @@ export function thinkingFor(setting, { mode, spoken, slow = false, text = '' }) 
 // word, and what is said in a chat stays out of the orb.
 // Exact answers (math, time and dates, units): in every mode, the orb too.
 export const QUICK_TOOLS = new Set(['calculator', 'date_time', 'convert_units']);
-export const ORB_TOOLS = new Set(['list_files', 'read_file', 'search_files', 'find_files', 'read_document', 'read_spreadsheet', 'open_path', 'search_library', 'calculator', 'date_time', 'convert_units', 'scorpion_settings', 'change_setting', 'scorpion_models', 'list_apps', 'open_app', 'list_windows', 'switch_window', 'close_app', 'windows_settings', 'system_control', 'system_info', 'music_player', 'web_search', 'read_webpage', 'remember']);
+// Using the screen: look at it, click, type, shortcuts, the mouse, a window to a side. The first click of a task asks.
+export const SCREEN_TOOLS = ['screen_read', 'screen_click', 'screen_type', 'screen_keys', 'screen_mouse', 'screen_place'];
+const PREVIEW_TOOLS = new Set(['open_preview', 'check_preview']);
+export const ORB_TOOLS = new Set(['list_files', 'read_file', 'search_files', 'find_files', 'read_document', 'read_spreadsheet', 'open_path', 'search_library', 'calculator', 'date_time', 'convert_units', 'scorpion_settings', 'change_setting', 'scorpion_models', 'list_apps', 'open_app', 'list_windows', 'switch_window', 'close_app', 'windows_settings', 'system_control', 'system_info', 'music_player', 'web_search', 'read_webpage', 'remember',
+  ...SCREEN_TOOLS, 'open_preview']);
 
 // Scorpion Voice (lite): only talking and commands: apps, windows, system controls, files and folders (look, open, move, copy, bin),
 // running commands, the time and sums, the web, and remembering. No library, music player, building, plans, agents or models to download.
-export const LITE_TOOLS = new Set([...ORB_TOOLS].filter((n) => !['search_library', 'music_player'].includes(n)).concat(['run_command', 'move_file', 'count_files', 'copy_path', 'recycle_path', 'find_apps', 'install_app', 'pc_cleaner', 'screen_read', 'screen_click', 'screen_type', 'screen_keys', 'remote_run', 'screen_mouse', 'screen_place',
+export const LITE_TOOLS = new Set([...ORB_TOOLS].filter((n) => !['search_library', 'music_player', 'open_preview'].includes(n)).concat(['run_command', 'move_file', 'count_files', 'copy_path', 'recycle_path', 'find_apps', 'install_app', 'pc_cleaner', 'screen_read', 'screen_click', 'screen_type', 'screen_keys', 'remote_run', 'screen_mouse', 'screen_place',
   // Whole tasks: research with a report, Voice's browser, downloads, saving what it wrote, and a plan for long tasks.
   'research', 'save_document', 'download_file', 'browser_open', 'browser_read', 'browser_click', 'browser_type', 'browser_scroll', 'browser_back', 'update_plan']));
 
@@ -195,6 +199,8 @@ const TEAM_RULES = 'ask_agent hands a self-contained subtask to a specialist (in
 // Spoken turns (microphone, conversation, Interact): answer the way a person talks.
 const SPOKEN_RULES = 'SPOKEN CONVERSATION: the user is talking to you out loud and hears your reply as speech. Answer like a person in conversation: one to three short sentences, plain words, no lists, headings, tables, code or links. Get straight to the point; if more detail would help, offer it in one short question.';
 
+const SCREEN_RULES = 'THE SCREEN: you can see and use what is on it. screen_read tells you what the app in front says and which buttons and fields it has (where "desktop": all open windows and the desktop icons); use it whenever the user asks what is on the screen, and before clicking when you are not sure of a name. screen_click clicks a button, link or words; screen_type types into a field (click the field first); screen_keys presses shortcuts; screen_mouse scrolls, drags, right-clicks and double-clicks; switch_window changes to another app (window "" is the one used before); open_preview shows the Preview. Do each step by calling the tool, one after another. Never say you cannot see or control the screen.';
+
 export function buildSystemPrompt(settings, { docNames, memoryBlock = '', agent = null, isHelper = false, canAskForFolders = false, spoken = false, speaker = null, mood = null, orb = false, folders = null, tidy = null, contextSize = null }) {
   const windowsTools = (process.platform === 'win32' || process.platform === 'linux' || process.platform === 'darwin') && (!agent || agentAllows(agent, 'open_app'));
   const intro = agent?.instructions?.trim()
@@ -248,6 +254,7 @@ export function buildSystemPrompt(settings, { docNames, memoryBlock = '', agent 
   else if (windowsTools && !isHelper) parts.push(process.platform === 'linux'
     ? 'THIS COMPUTER (Scorpion OS, Linux): you can run it for the user: open, switch and close apps and windows (list_apps, open_app, list_windows, switch_window, close_app), open files and folders (open_path), copy them or move them to the Trash, open settings tools, control volume, media, brightness, dark mode, screenshots, lock, sleep, restart and shut down (system_control), check system_info, join Wi-Fi (wifi), pair Bluetooth devices (bluetooth), find and install apps (find_apps, install_app, remove_app), drivers, and snapshots. Windows programs run here too, through Wine: for a popular one, find_windows_programs and install_windows_program (it asks the user first); otherwise download its installer (download_file, online) and open it with open_path (an .exe or .msi), which asks the user first too. The program then shows in the apps list. The Apps screen also has a Store with Flathub apps and a Windows tab. For a program that needs a component, the user can run scorpion-windows --add vcrun2022 (or dotnet48, corefonts, d3dx9). Wine runs most programs, not all (some games with anti-cheat, and programs that need Windows drivers, do not work): say so plainly when one fails. When something doesn\'t work (sound, network, Wi-Fi, Bluetooth, graphics, battery, storage), use diagnose first, then explain the cause plainly and offer the fix. Do it when asked; things that change something ask the user first.'
     : 'WINDOWS: you can run this PC for the user: open, switch and close apps and windows (list_apps, open_app, list_windows, switch_window, close_app), open files and folders (open_path), copy them or move them to the Recycle Bin, open Windows Settings pages, control volume, media, brightness, dark mode, screenshots, lock, sleep, restart and shut down (system_control), and check system_info. To install a program ("install Stremio"), call find_apps with its name, then install_app with the id it gives: that works in every mode, needs no download link and asks the user itself. Do it when asked; things that change something ask the user first.');
+  if (windowsTools && !isHelper && !LITE && mode !== 'plan' && screenSupported && (!agent || agentAllows(agent, 'screen_read'))) parts.push(compact ? 'THE SCREEN: you can see it (screen_read) and use it (screen_click, screen_type, screen_keys), all in more_tools.' : SCREEN_RULES);
   if (!isHelper && mode !== 'plan') parts.push(FINISH_RULE);
   if (mode === 'build' && settings.workspace && !isHelper) {
     parts.push(compact ? COMPACT_PREVIEW : 'PAGES AND PREVIEW: when you write or edit an .html file, Scorpion opens it in the Preview beside the chat by itself and puts what the page shows and its console errors in the result: do not start a server for a plain page. Fix what it reports with edit_file, and stop when it is right (one or two rounds). Only an app that needs its own server (npm run dev, python app.py) goes through start_server, never run_command, which waits for the command to end; read server_logs for its address and errors, and use check_preview to look at it. The preview shows this computer only.');
@@ -444,13 +451,14 @@ export function buildFunctions(ctx) {
     if (tool.requires === 'ssh' && !(settings.sshHosts || []).length) return false; // only once a computer is saved
     if (tool.requires === 'linux' && process.platform !== 'linux') return false;
     if (tool.requires === 'appstore' && (!ctx.windowsReady || !['linux', 'win32'].includes(process.platform))) return false; // Flathub and apt, or winget
+    if (PREVIEW_TOOLS.has(name)) return true; // showing the Preview and looking at it changes nothing: every mode
     const mode = modeOf(settings);
     // Scorpion Voice runs commands and changes files by voice (each one asks first, and risky ones are read back and need a spoken yes).
     const liteDoes = LITE && ctx.orb && settings.fileAccess === 'full';
     if (liteDoes && ['write', 'exec', 'plan'].includes(tool.access)) return true;
     if (mode !== 'build' && (tool.access === 'write' || tool.access === 'exec') && !liteDoes) return false;
     // Running Windows works in every mode (talk to it in Chat), but Plan stays read-only.
-    if (tool.access === 'system') return !(mode === 'plan' && tool.changes);
+    if (tool.access === 'system') return !(mode === 'plan' && (tool.changes || tool.session)); // tool.session: clicks and types
     // Looking at files (never changing them) works in Chat too, when the person gave Scorpion the whole computer.
     if (mode === 'chat' && settings.fileAccess === 'full' && FILE_READ_TOOLS.has(name)) return true;
     if (mode === 'chat' && !QUICK_TOOLS.has(name) && tool.access !== 'memory' && tool.access !== 'skill' && name !== 'search_past_chats' && name !== 'search_documents' && tool.requires !== 'library') return false;
