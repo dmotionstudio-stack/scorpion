@@ -141,11 +141,11 @@ export const SCREEN_TOOLS = ['screen_read', 'screen_click', 'screen_type', 'scre
 export const COMMAND_TOOLS = new Set(['run_command', 'command_session']);
 const PREVIEW_TOOLS = new Set(['open_preview', 'check_preview']);
 export const ORB_TOOLS = new Set(['list_files', 'read_file', 'search_files', 'find_files', 'read_document', 'read_spreadsheet', 'open_path', 'search_library', 'calculator', 'date_time', 'convert_units', 'scorpion_settings', 'change_setting', 'scorpion_models', 'list_apps', 'open_app', 'list_windows', 'switch_window', 'close_app', 'windows_settings', 'system_control', 'system_info', 'music_player', 'web_search', 'read_webpage', 'remember',
-  ...SCREEN_TOOLS, 'open_preview', ...COMMAND_TOOLS]);
+  ...SCREEN_TOOLS, 'open_preview', ...COMMAND_TOOLS, 'clipboard', 'processes', 'startup_apps']);
 
 // Scorpion Voice (lite): only talking and commands: apps, windows, system controls, files and folders (look, open, move, copy, bin),
 // running commands, the time and sums, the web, and remembering. No library, music player, building, plans, agents or models to download.
-export const LITE_TOOLS = new Set([...ORB_TOOLS].filter((n) => !['search_library', 'music_player', 'open_preview', 'run_command', 'command_session'].includes(n)).concat(['run_command', 'move_file', 'count_files', 'copy_path', 'recycle_path', 'find_apps', 'install_app', 'pc_cleaner', 'screen_read', 'screen_click', 'screen_type', 'screen_keys', 'remote_run', 'screen_mouse', 'screen_place',
+export const LITE_TOOLS = new Set([...ORB_TOOLS].filter((n) => !['search_library', 'music_player', 'open_preview', 'run_command', 'command_session', 'clipboard', 'processes', 'startup_apps'].includes(n)).concat(['run_command', 'move_file', 'count_files', 'copy_path', 'recycle_path', 'find_apps', 'install_app', 'pc_cleaner', 'screen_read', 'screen_click', 'screen_type', 'screen_keys', 'remote_run', 'screen_mouse', 'screen_place',
   // Whole tasks: research with a report, Voice's browser, downloads, saving what it wrote, and a plan for long tasks.
   'research', 'save_document', 'download_file', 'browser_open', 'browser_read', 'browser_click', 'browser_type', 'browser_scroll', 'browser_back', 'update_plan']));
 
@@ -455,6 +455,8 @@ export function buildFunctions(ctx) {
     if (tool.requires === 'media' && !ctx.mediaReady) return false;
     if (tool.requires === 'windows' && !ctx.windowsReady) return false;
     if (tool.requires === 'winscreen' && (!ctx.windowsReady || !screenSupported)) return false;
+    if (tool.requires === 'pc' && (!ctx.windowsReady || process.platform !== 'win32')) return false; // looking after Windows (pc-manage.js)
+    if (name === 'scheduled_tasks' && settings.fileAccess !== 'full') return false; // a task runs a command, so it needs what commands need
     if (tool.requires === 'ssh' && !(settings.sshHosts || []).length) return false; // only once a computer is saved
     if (tool.requires === 'linux' && process.platform !== 'linux') return false;
     if (tool.requires === 'appstore' && (!ctx.windowsReady || !['linux', 'win32'].includes(process.platform))) return false; // Flathub and apt, or winget

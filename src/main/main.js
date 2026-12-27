@@ -1451,6 +1451,7 @@ function agentServices(settings, signal) {
       return reloadAfterTurn ? `Switched to ${m.name}. It loads as soon as this answer ends (this answer is still from the model before); tell the user.` : `Switched to ${m.name}; it is loading now.`;
     },
     commandSessions,
+    clipboard: { read: () => ({ text: clipboard.readText(), other: clipboard.availableFormats().length > 0 }), write: (t) => clipboard.writeText(t) },
     startServer({ command, name, cwd }) {
       const s = devServers.start({ command, name, cwd });
       logUnrestricted({ name: 'started server', summary: `${s.command} in ${s.cwd}`, args: {} });

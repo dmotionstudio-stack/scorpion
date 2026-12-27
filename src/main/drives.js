@@ -57,7 +57,7 @@ export function parseMacInfo(xml) {
 }
 
 // ---------- the commands ----------
-const psQuote = (s) => `'${String(s).replace(/'/g, "''")}'`;
+const psQuote = (s) => `'${String(s).replace(/['\u2018\u2019\u201a\u201b]/g, (c) => c + c)}'`; // curly quotes too: PowerShell takes them for quotes
 // A drive taken out: Windows' own Eject; Linux unmounts, then powers the disk off; macOS diskutil.
 export function ejectCommands(platform, drive) {
   if (platform === 'win32') {

@@ -21,8 +21,9 @@ let folderOpener = null;
 export function setShellActive(on) { shellActive = Boolean(on); }
 export function setFolderOpener(fn) { folderOpener = fn; }
 
-// A PowerShell single-quoted literal: nothing inside it is interpreted.
-export const psQuote = (s) => `'${String(s ?? '').replace(/'/g, "''")}'`;
+// A PowerShell single-quoted literal: nothing inside it is interpreted. PowerShell takes curly quotes (a name like "Ana’s file") for
+// quotes too, so those are doubled as well: otherwise the text after one would run as a command.
+export const psQuote = (s) => `'${String(s ?? '').replace(/['\u2018\u2019\u201a\u201b]/g, (c) => c + c)}'`;
 
 // What went wrong, in words: PowerShell writes its errors as XML ("#< CLIXML") when it is started like this.
 export function psError(stderr, fallback = '') {
@@ -445,8 +446,7 @@ export async function removeAppBar(hwnd) {
 // fit it (SPI_SETDESKWALLPAPER, saved and announced like Settings does).
 const WALL = `Add-Type -Namespace ScorpionWall -Name W -MemberDefinition '[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern bool SystemParametersInfo(uint a, uint b, string p, uint f);';`;
 export async function setDesktopBackground(file) {
-  const p = String(file).replace(/'/g, "''");
-  const out = await runPs(`${WALL} [ScorpionWall.W]::SystemParametersInfo(0x14, 0, '${p}', 3)`);
+  const out = await runPs(`${WALL} [ScorpionWall.W]::SystemParametersInfo(0x14, 0, ${psQuote(file)}, 3)`);
   if (!/True/i.test(out)) throw new Error("Windows didn't take that picture as the desktop background");
   return true;
 }

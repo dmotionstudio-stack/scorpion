@@ -41,6 +41,12 @@ export function taskLabel(name, args = {}) {
     }
     case 'screen_place': return `moving ${q(a.window) || 'the window'} to the ${a.where === 'other_screen' ? 'other screen' : `${q(a.where)} half`}`;
     case 'run_command': return `running ${q(a.command) || 'a command'}`;
+    case 'processes': return a.action === 'end' ? `ending ${q(a.name)}` : 'looking at the running programs';
+    case 'startup_apps': return a.action === 'list' ? 'looking at what starts with Windows' : `${a.action === 'disable' ? 'turning off' : 'turning on'} ${q(a.name)} at startup`;
+    case 'services': return a.action === 'list' ? 'looking at the services' : `service ${q(a.name)}: ${q(a.action)}`;
+    case 'scheduled_tasks': return a.action === 'list' ? 'looking at the scheduled tasks' : `scheduled task ${q(a.name)}: ${q(a.action)}`;
+    case 'restore_point': return a.action === 'open' ? 'opening System Restore' : 'making a restore point';
+    case 'clipboard': return a.action === 'write' ? 'copying to the clipboard' : 'reading what you copied';
     case 'command_session': return a.action === 'run' ? `running ${q(a.text) || 'a command'}` : a.action === 'type' ? `answering ${q(a.text)}` : a.action === 'stop' ? 'stopping the command' : 'waiting for the command';
     case 'remote_run': return `running ${q(a.command)} on ${q(a.host) || 'the other computer'}`;
     case 'list_windows': return 'looking at the open windows';
