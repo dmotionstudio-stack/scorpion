@@ -116,11 +116,11 @@
               <div class="mode-menu" id="mode-menu">
                 <button type="button" class="mode-trigger" id="mode-trigger" aria-haspopup="menu" aria-expanded="false" title="Chat, Plan or Build, and whether Scorpion asks before it changes anything"><span id="mode-label">Build</span><span class="mode-auto" id="mode-auto" hidden>Auto-approve</span><svg class="ico caret" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
                 <div class="mode-pop hidden" id="modes" role="menu" aria-label="Mode">
-                  <button type="button" role="menuitemradio" data-mode="chat" title="Just talk. No file or command tools."><b>Chat</b><small>Just talk. No file or command tools.</small></button>
+                  <button type="button" role="menuitemradio" data-mode="chat" title="Talk, and use this computer. Every command asks you first; files are not edited."><b>Chat</b><small>Talk, and use this computer. Every command asks you first.</small></button>
                   <button type="button" role="menuitemradio" data-mode="plan" title="Read-only: explore and write a plan. Nothing is changed."><b>Plan</b><small>Read-only: explore and write a plan. Nothing is changed.</small></button>
                   <button type="button" role="menuitemradio" data-mode="build" title="Build it: create files, run and test them, fix errors until it works."><b>Build</b><small>Create files, run and test them, fix errors until it works.</small></button>
                   <div class="mode-sep"></div>
-                  <label class="mode-auto-row" title="Run file edits and commands without asking"><input type="checkbox" id="auto-approve"><span><b>Auto-approve</b><small>Run file edits and commands without asking</small></span></label>
+                  <label class="mode-auto-row" title="Run file edits and commands without asking"><input type="checkbox" id="auto-approve"><span><b>Auto-approve</b><small>Run file edits and commands without asking (in Chat, commands still ask)</small></span></label>
                 </div>
               </div>
               <span class="mode-hint muted small" id="mode-hint"></span>

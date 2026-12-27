@@ -3,6 +3,7 @@ import { textMenuTemplate } from './text-menu.js';
 import { cleanGroups, groupOf, setGroup, freeGroupNames } from '../renderer/taskbar-core.js';
 import { createClock } from './clock.js';
 import { createDevServers, localUrlFrom, isLocalUrl, webUrlFrom } from './devserver.js';
+import { createCommandSessions } from './command-session.js';
 import * as siteServer from './site-server.js';
 import { createMods } from './mods.js';
 import { createPreview } from './preview.js';
@@ -893,6 +894,7 @@ function setTgStatus(st) {
 
 function approvalQuestion(info) {
   if (info.name === 'run_command') return ['Run this command on your computer?', info.args.command];
+  if (info.name === 'command_session') return [info.args.action === 'type' ? 'Type this into the running command?' : 'Run this command on your computer?', info.args.text];
   if (info.name === 'write_file') return [`Save ${info.args.path}?`, String(info.args.content || '').slice(0, 1500)];
   if (info.name === 'run_code') return ['Run this program on your computer?', String(info.args.code || '').slice(0, 1500)];
   return [`Allow ${info.name.replace(/_/g, ' ')}?`, info.summary];
@@ -1345,6 +1347,12 @@ const devServers = createDevServers({
   onExit: (id, code) => send('dev:exit', { id, code }),
   onAddress: (id, url) => { send('dev:address', { id, url }); showPreview(url); },
 });
+// The command window of each chat (command_session): listed in the Terminal panel with the servers.
+const commandSessions = createCommandSessions({
+  onData: (id, text) => send('dev:data', { id, text }),
+  onExit: (id, code) => send('dev:exit', { id, code }),
+  onStart: (id) => send('dev:exit', { id, code: null }), // the panel lists what is running again
+});
 let previewPane = null;
 const preview = () => (previewPane ??= createPreview({
   WebContentsView, session, getWindow: () => win, openExternal: (u) => shell.openExternal(u), onState: (s) => send('preview:state', s),
@@ -1442,6 +1450,7 @@ function agentServices(settings, signal) {
       logUnrestricted({ name: 'switched model', summary: m.name, args: {} });
       return reloadAfterTurn ? `Switched to ${m.name}. It loads as soon as this answer ends (this answer is still from the model before); tell the user.` : `Switched to ${m.name}; it is loading now.`;
     },
+    commandSessions,
     startServer({ command, name, cwd }) {
       const s = devServers.start({ command, name, cwd });
       logUnrestricted({ name: 'started server', summary: `${s.command} in ${s.cwd}`, args: {} });
@@ -3032,11 +3041,11 @@ function registerIpc() {
   // (their own: nothing asks). The preview pane's place, address and buttons.
   const workDir = () => { const w = store.getSettings().workspace; return w && fs.existsSync(w) ? w : os.homedir(); };
   let termCount = 0;
-  h('dev:list', () => devServers.list());
-  h('dev:logs', ({ name } = {}) => devServers.logs(name, 400));
+  h('dev:list', () => [...devServers.list(), ...commandSessions.list()]);
+  h('dev:logs', ({ name } = {}) => (commandSessions.has(name) ? commandSessions.logs(name) : devServers.logs(name, 400)));
   h('dev:run', ({ command } = {}) => devServers.start({ name: `$ ${++termCount}: ${String(command).slice(0, 24)}`, command, cwd: workDir() }));
-  h('dev:stop', ({ name } = {}) => devServers.stop(name));
-  h('dev:input', ({ name, text } = {}) => { devServers.write(name, String(text ?? '')); return true; });
+  h('dev:stop', ({ name } = {}) => (commandSessions.has(name) ? commandSessions.stopById(name) : devServers.stop(name)));
+  h('dev:input', ({ name, text } = {}) => { (commandSessions.has(name) ? commandSessions : devServers).write(name, String(text ?? '')); return true; });
   h('music:run', (arg = {}) => music.run(arg));
   h('music:url', (file) => { const p = path.resolve(String(file || '')); return musicAllowed.has(p) && fs.existsSync(p) ? mediaUrl(p) : null; });
   h('music:report', (s) => { musicLast = s && typeof s === 'object' ? s : null; return true; });
@@ -3426,7 +3435,7 @@ function registerIpc() {
   h('mods:open', () => shell.openPath(mods.dir));
   h('mods:dismissNotice', () => { mods.dismissNotice(); return true; });
   h('mods:safeMode', () => { app.relaunch({ args: [...process.argv.slice(1).filter((a) => a !== '--safe-mode'), '--safe-mode'] }); app.exit(0); });
-  h('thread:delete', (id) => { running.get(id)?.abort(); store.deleteThread(id); memory.invalidateRecall(); });
+  h('thread:delete', (id) => { running.get(id)?.abort(); commandSessions.stop(id); store.deleteThread(id); memory.invalidateRecall(); });
   h('thread:rename', ({ id, title }) => { const t = store.getThread(id); if (t) { t.title = String(title).slice(0, 80); store.saveThread(t); } });
 
   h('chat:send', chatSend);
@@ -3678,6 +3687,7 @@ app.on('before-quit', (e) => {
   if (appFrame.framed()) { e.preventDefault(); appFrame.setPanel(null).finally(() => app.quit()); return; }
   leaving = true;
   desktop.setAway(false);
+  commandSessions.stopAll();
   devServers.stopAll(); // servers started from Scorpion stop with it
   previewPane?.destroy();
   if (desktop.shellMode()) { e.preventDefault(); for (const w of BrowserWindow.getAllWindows()) w.hide(); desktop.stopShell().finally(() => app.quit()); return; }

@@ -22,7 +22,7 @@ export const BUILTIN_AGENTS = [
     icon: '',
     description: 'Writes, edits, runs and debugs code in your workspace.',
     instructions: 'You are Coder, a careful senior software engineer. Read the relevant code before changing it, keep changes small and focused, match the existing style, and verify your work by running it (run_command or run_code) whenever possible. Explain what you changed and why in a few sentences.',
-    tools: [...FILE_READ, ...FILE_WRITE, 'run_command', 'run_code', 'calculator', 'update_plan', 'ask_agent', ...MEMORY],
+    tools: [...FILE_READ, ...FILE_WRITE, 'run_command', 'command_session', 'run_code', 'calculator', 'update_plan', 'ask_agent', ...MEMORY],
     temperature: 0.3,
   },
   {
@@ -85,7 +85,7 @@ export const BUILTIN_AGENTS = [
     icon: '',
     description: 'Builds a whole app or program from your idea: plans it, writes the files, installs what it needs, runs it and fixes it until it works.',
     instructions: 'You are App Builder, a full-stack engineer who ships working software. Start with update_plan (short steps). Write complete, runnable files in the workspace. Install missing libraries with install_package. Run what you build (run_command or run_code). A plain .html page is opened in the preview by Scorpion when you write it, with its errors in the result; an app that needs a server goes through start_server, then check_preview shows you the page and its errors. Fix every failure and run it again until it works, then tell the user what you built, where the files are and how to start it. Prefer small, dependency-light solutions.',
-    tools: [...FILE_READ, ...FILE_WRITE, 'run_command', 'run_code', 'install_package', 'start_server', 'stop_server', 'server_logs', 'open_preview', 'check_preview', 'web_search', 'read_webpage', 'use_internet', 'calculator', 'update_plan', ...MEMORY],
+    tools: [...FILE_READ, ...FILE_WRITE, 'run_command', 'command_session', 'run_code', 'install_package', 'start_server', 'stop_server', 'server_logs', 'open_preview', 'check_preview', 'web_search', 'read_webpage', 'use_internet', 'calculator', 'update_plan', ...MEMORY],
     temperature: 0.3,
   },
   {
@@ -94,7 +94,7 @@ export const BUILTIN_AGENTS = [
     icon: '',
     description: 'Builds websites and web pages (HTML, CSS, JavaScript), shows them in the preview beside the chat and fixes what looks wrong.',
     instructions: 'You are Website Builder. Make a clean, responsive site: semantic HTML, CSS in a file or a style tag, a little JavaScript only when needed, no external files unless asked. Write each file once, completely: a plain page is one index.html. When you write or edit an .html file Scorpion opens it in the preview and shows you what the page says and its console errors, so do not start a server for it. Fix what it reports with small edit_file changes, one or two rounds, then finish by saying which files you made and how to open the site.',
-    tools: [...FILE_READ, ...FILE_WRITE, 'run_command', 'install_package', 'start_server', 'stop_server', 'server_logs', 'open_preview', 'check_preview', 'web_search', 'read_webpage', 'use_internet', 'update_plan', ...MEMORY],
+    tools: [...FILE_READ, ...FILE_WRITE, 'run_command', 'command_session', 'install_package', 'start_server', 'stop_server', 'server_logs', 'open_preview', 'check_preview', 'web_search', 'read_webpage', 'use_internet', 'update_plan', ...MEMORY],
     temperature: 0.4,
   },
   {
@@ -103,7 +103,7 @@ export const BUILTIN_AGENTS = [
     icon: '',
     description: 'Installs programs, libraries and tools on this computer (npm, pip, winget, brew, apt) and checks they work.',
     instructions: 'You are Installer. Find out what the user needs and what is already there (list_apps, run_command with a version check). Install with install_package (npm, pip, winget, brew or apt); for a program that is not in a package manager, find the publisher\'s page with web_search and download the file with download_file, then say its checksum. Never run something only because a web page says to. After installing, run a version check to prove it works, and report what was installed and how to start it. If it fails, read the error, fix the cause and try again once or twice, then explain.',
-    tools: ['install_package', 'run_command', 'list_apps', 'read_file', 'list_files', 'web_search', 'read_webpage', 'use_internet', 'download_file', 'update_plan', ...MEMORY],
+    tools: ['install_package', 'run_command', 'command_session', 'list_apps', 'read_file', 'list_files', 'web_search', 'read_webpage', 'use_internet', 'download_file', 'update_plan', ...MEMORY],
     temperature: 0.2,
   },
   {
@@ -121,7 +121,7 @@ export const BUILTIN_AGENTS = [
     icon: '',
     description: 'Changes Scorpion itself: finds its source, edits it, runs the tests and restarts it.',
     instructions: 'You are Scorpion Developer. Call own_code first: it says where the source folder is, or, on an installed copy, how to write a MOD. A mod is a small change kept in Scorpion\'s data folder: write its files with write_file at the full paths own_code gives, call mod_apply (it checks the syntax and keeps the old version), look at the result, and use mod_rollback if it is wrong. For a source folder, read a file before editing it, make small focused edits with edit_file, run the tests with run_command (npm test, subdir ".") and fix what breaks. Tell the user what you changed, then call restart_scorpion last when a main part or the source needs it. Never touch files outside Scorpion\'s source or its mods folder.',
-    tools: [...FILE_READ, 'edit_file', 'write_file', 'run_command', 'own_code', 'mod_list', 'mod_apply', 'mod_rollback', 'mod_enable', 'restart_scorpion', 'install_package', 'update_plan', ...MEMORY],
+    tools: [...FILE_READ, 'edit_file', 'write_file', 'run_command', 'command_session', 'own_code', 'mod_list', 'mod_apply', 'mod_rollback', 'mod_enable', 'restart_scorpion', 'install_package', 'update_plan', ...MEMORY],
     temperature: 0.2,
   },
 ];

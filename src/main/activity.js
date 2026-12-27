@@ -12,6 +12,7 @@ const ACTIONS = {
   copy_path: (a) => `Copied ${a.from} → ${a.to}`,
   recycle_path: (a) => `Moved ${a.path} to the Recycle Bin`,
   run_command: (a) => `Ran ${a.command}`,
+  command_session: (a) => (a.action === 'run' ? `Ran ${a.text}` : null),
   install_package: (a) => `Installed ${a.name} (${a.manager})`,
   restart_scorpion: () => 'Restarted Scorpion with its own changes',
   run_code: (a) => `Ran a ${a.language || ''} program`.replace('  ', ' '),

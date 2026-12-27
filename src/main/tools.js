@@ -10,6 +10,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { spawn, spawnSync } from 'node:child_process';
+import { sessionText, surelyAsks } from './command-session.js';
+import { LITE } from './flavor.js';
 import { evaluate } from './calc.js';
 import { extractText } from './rag.js';
 import { webSearch, readWebpage, UNTRUSTED, WIKIPEDIA_ONLY } from './web.js';
@@ -248,11 +250,11 @@ function withPage(message, file, services) {
   return services.previewPage({ file }).then((note) => (note ? `${message}\n\n${note}` : message)).catch(() => message);
 }
 
-export function runCommand(command, cwd, signal, timeoutMs, onOutput) {
+export function runCommand(command, cwd, signal, timeoutMs, onOutput, asksMs = 0) {
   const isWin = process.platform === 'win32';
   return isWin
-    ? runProcess('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', command], { cwd, timeoutMs, onOutput }, signal)
-    : runProcess(process.env.SHELL || '/bin/bash', ['-lc', command], { cwd, timeoutMs, onOutput }, signal);
+    ? runProcess('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', command], { cwd, timeoutMs, asksMs, onOutput }, signal)
+    : runProcess(process.env.SHELL || '/bin/bash', ['-lc', command], { cwd, timeoutMs, asksMs, onOutput }, signal);
 }
 
 // What installing a package runs. The name is checked first: it goes into a shell command line.
@@ -280,7 +282,8 @@ export function installCommand({ manager, name, scope = 'project' }, python = ['
 // Stop (the signal) and the time limit end the command with everything it started: npm starts node, a shell starts the program, and
 // killing only the first one left the rest running and its output pipes open, so the answer never ended.
 // onOutput(line): the newest line it wrote, while it runs (shown in the chat under the step).
-export function runProcess(file, args, { timeoutMs = COMMAND_TIMEOUT_MS, onOutput, ...options } = {}, signal) {
+// asksMs: a command that asks a question and then waits this long is ended: nobody can answer it here.
+export function runProcess(file, args, { timeoutMs = COMMAND_TIMEOUT_MS, asksMs = 0, onOutput, ...options } = {}, signal) {
   return new Promise((resolve) => {
     if (signal?.aborted) { resolve({ exitCode: -1, output: '[stopped by the user before it ran]' }); return; }
     // (Elsewhere than Windows the command gets its own process group, so the whole group can be ended.)
@@ -288,7 +291,9 @@ export function runProcess(file, args, { timeoutMs = COMMAND_TIMEOUT_MS, onOutpu
     let output = '';
     let done = false;
     let why = '';
+    let lastAt = Date.now();
     const add = (d) => {
+      lastAt = Date.now();
       output += d.toString();
       if (output.length > MAX_OUTPUT_CHARS * 2) output = output.slice(-MAX_OUTPUT_CHARS * 2);
       const line = onOutput && d.toString().split(/[\r\n]+/).map((l) => l.trim()).filter(Boolean).pop();
@@ -314,6 +319,10 @@ export function runProcess(file, args, { timeoutMs = COMMAND_TIMEOUT_MS, onOutpu
     };
     const stop = () => kill('[stopped by the user]');
     timers.push(setTimeout(() => kill(`[timed out after ${Math.round(timeoutMs / 1000)}s]`), timeoutMs));
+    if (asksMs) {
+      const look = setInterval(() => { if (!why && Date.now() - lastAt >= asksMs && surelyAsks(output)) kill('[ended: it asked a question, and run_command cannot answer. Use command_session instead: action "run" with this command, then "type" with the answer.]'); }, 500);
+      timers.push(look); // clearTimeout ends an interval too
+    }
     signal?.addEventListener('abort', stop, { once: true });
     child.on('error', (err) => finish(-1, String(err)));
     child.on('close', (code) => finish(why ? -1 : code, said()));
@@ -445,12 +454,33 @@ export const TOOLS = {
 
   run_command: {
     access: 'exec',
-    description: `Run a shell command (${process.platform === 'win32' ? 'PowerShell' : 'bash'}) in the workspace and return its output. Times out after 120 seconds. Use subdir "." for the workspace root.`,
+    description: `Run a shell command (${process.platform === 'win32' ? 'PowerShell' : 'bash'}) in the workspace and return its output. Times out after 120 seconds (longer: command_session). Use subdir "." for the workspace root.`,
     params: { type: 'object', properties: { command: { type: 'string' }, subdir: { type: 'string' } } },
     async run({ command, subdir }, { workspace, allowed, signal, progress }) {
       const cwd = resolveInside(workspace, subdir, allowed);
-      const { exitCode, output } = await runCommand(command, cwd, signal, undefined, progress);
+      const { exitCode, output } = await runCommand(command, cwd, signal, undefined, progress, LITE ? 0 : 6000);
       return `exit code ${exitCode}\n${output}`;
+    },
+  },
+
+  // The command window that stays open for this chat (command-session.js). Running and answering ask like run_command; waiting and stopping do not.
+  command_session: {
+    access: 'exec', noWorkspace: true,
+    quiet: ({ action }) => action === 'read' || action === 'stop',
+    describeAction: ({ action, text }) => (action === 'run' ? `run the command ${text}` : action === 'type' ? `answer "${text}" to the running command` : action === 'stop' ? 'stop the running command' : 'wait for the running command'),
+    description: `A ${process.platform === 'win32' ? 'PowerShell' : 'bash'} window that stays open for this chat: it keeps its folder and variables between commands, long commands go on running, and a program's questions can be answered. action "run": run the command in text. "type": answer the running program with text. "read": wait for more output (text ""). "stop": end it (text ""). For one short command run_command is simpler. Never type passwords.`,
+    params: { type: 'object', properties: { action: { enum: ['run', 'type', 'read', 'stop'] }, text: { type: 'string' } } },
+    async run({ action, text }, { workspace, threadId, signal, progress, services }) {
+      const sessions = services?.commandSessions;
+      if (!sessions) throw new Error('Command sessions are not available here. Use run_command.');
+      const key = threadId || 'main';
+      if (action === 'stop') {
+        const s = sessions.stop(key);
+        return !s ? 'Nothing was running.' : s.wasRunning ? `Stopped: ${s.command}` : 'The session is closed.';
+      }
+      if (action === 'type') return sessionText(await sessions.type(key, text, { signal, progress }));
+      if (action === 'read') return sessionText(await sessions.read(key, { signal, progress }));
+      return sessionText(await sessions.run(key, text, { cwd: workspace || os.homedir(), signal, progress }));
     },
   },
 

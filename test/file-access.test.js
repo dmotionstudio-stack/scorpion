@@ -43,18 +43,18 @@ test('"~" is the home folder, and a file that is not text says what it is and wh
 
 const toolsFor = (settings, extra = {}) => Object.keys(buildFunctions({ settings, agent: null, rag: { hasDocuments: () => false }, emit() {}, streamedText: () => '', requestApproval: async () => true, requestFolderAccess: async () => null, windowsReady: true, ...extra }));
 
-test('chat looks at files when the whole computer is allowed, and never changes them', () => {
+test('chat looks at files when the whole computer is allowed, and never edits them', () => {
   const full = toolsFor({ mode: 'chat', workspace: os.homedir(), fileAccess: 'full' });
   for (const t of ['find_files', 'list_files', 'read_file', 'search_files', 'read_document', 'open_path']) assert.ok(full.includes(t), `${t} in Chat with full access`);
-  for (const t of ['write_file', 'run_command', 'edit_file']) assert.ok(!full.includes(t), `${t} stays out of Chat`);
+  for (const t of ['write_file', 'edit_file', 'run_code']) assert.ok(!full.includes(t), `${t} stays out of Chat`);
   const ask = toolsFor({ mode: 'chat', workspace: null, fileAccess: 'ask' });
   assert.ok(!ask.includes('read_file') && !ask.includes('find_files'), 'with "ask" the folders are chosen first, as before');
 });
 
-test('the orb looks through files and runs the computer, but writes nothing and runs no commands', () => {
+test('the orb looks through files and runs the computer, but writes nothing (commands: command-session.test.js)', () => {
   const orb = toolsFor({ mode: 'chat', workspace: os.homedir(), fileAccess: 'full' }, { orb: true });
   for (const t of ['find_files', 'read_file', 'open_path', 'open_app', 'system_control']) assert.ok(orb.includes(t), `${t} in the orb`);
-  for (const t of ['write_file', 'run_command', 'run_code', 'download_file']) assert.ok(!orb.includes(t), `${t} not in the orb`);
+  for (const t of ['write_file', 'run_code', 'download_file']) assert.ok(!orb.includes(t), `${t} not in the orb`);
   assert.ok(!orb.includes('search_past_chats'), 'the orb never searches your chats');
   assert.ok(ORB_TOOLS.has('find_files'));
 });

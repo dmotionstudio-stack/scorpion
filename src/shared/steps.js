@@ -41,6 +41,7 @@ export function taskLabel(name, args = {}) {
     }
     case 'screen_place': return `moving ${q(a.window) || 'the window'} to the ${a.where === 'other_screen' ? 'other screen' : `${q(a.where)} half`}`;
     case 'run_command': return `running ${q(a.command) || 'a command'}`;
+    case 'command_session': return a.action === 'run' ? `running ${q(a.text) || 'a command'}` : a.action === 'type' ? `answering ${q(a.text)}` : a.action === 'stop' ? 'stopping the command' : 'waiting for the command';
     case 'remote_run': return `running ${q(a.command)} on ${q(a.host) || 'the other computer'}`;
     case 'list_windows': return 'looking at the open windows';
     case 'web_search': return `searching the web: ${q(a.query)}`;

@@ -378,11 +378,13 @@ function approvalHtml(b) {
     : b.name === 'edit_file' ? `- ${b.args.find}\n+ ${b.args.replace}`
     : b.name === 'run_code' ? b.args.code
     : b.name === 'save_skill' ? `${b.args.name}: ${b.args.description}\n\n${b.args.instructions}`
+    : b.name === 'command_session' ? b.args.text
     : b.summary;
   const mcpServer = /^mcp_/.test(b.name) ? b.name.split('_')[1] : null;
   const q = mcpServer ? `Let the ${mcpServer} server do this?`
     : b.name.startsWith('browser_') ? 'Let Scorpion do this in its browser?'
       : b.name === 'use_internet' ? 'Allow Scorpion to use the internet for this?'
+      : b.name === 'command_session' && b.args.action === 'type' ? 'Type this into the running command?'
       : b.name === 'install_package' ? 'Install this package?'
       : b.name === 'install_app' ? 'Install this program?'
       : b.name === 'remove_app' ? 'Remove this program?'

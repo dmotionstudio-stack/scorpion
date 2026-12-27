@@ -104,7 +104,7 @@ test('Scorpion Voice only talks and runs commands: no library, music, building, 
   const { LITE_TOOLS, ORB_TOOLS } = await import('../src/main/agent.js');
   for (const t of ['open_app', 'close_app', 'switch_window', 'system_control', 'windows_settings', 'list_files', 'open_path', 'move_file', 'copy_path', 'recycle_path', 'run_command', 'date_time', 'calculator', 'web_search', 'remember']) assert.ok(LITE_TOOLS.has(t), t);
   for (const t of ['search_library', 'music_player', 'write_file', 'edit_file', 'start_server', 'open_preview', 'add_agent', 'mod_apply', 'own_code', 'download_model', 'find_faces', 'run_code']) assert.ok(!LITE_TOOLS.has(t), t);
-  assert.ok(!ORB_TOOLS.has('run_command'), 'the normal orb is unchanged');
+  assert.ok(ORB_TOOLS.has('run_command'), 'the normal orb has commands too: each one asks');
   const agent = read('../src/main/agent.js');
   assert.match(agent, /\(LITE \? LITE_TOOLS : ORB_TOOLS\)\.has\(name\)/);
   assert.match(agent, /const liteDoes = LITE && ctx\.orb && settings\.fileAccess === 'full'/);

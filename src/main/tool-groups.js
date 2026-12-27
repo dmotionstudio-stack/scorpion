@@ -12,18 +12,19 @@ export const CORE_TOOLS = new Set(['list_files', 'read_file', 'search_files', 'f
 // A few words each; a tool without one here (an MCP server's, a new one) gets the start of its own description.
 const HINTS = {
   ask_agent: 'hand a self-contained subtask to a specialist', date_time: 'exact time or date anywhere, days between dates', convert_units: 'exact unit conversion',
+  command_session: 'long or interactive commands',
   system_control: 'volume, media keys, brightness, dark mode, screenshot, lock, sleep, restart, shut down', system_info: 'memory, disk space, battery, network, uptime',
   find_apps: 'find a program to install, gives its id', install_app: 'install a program by the id find_apps gave', remove_app: 'uninstall a program',
   windows_settings: 'open a settings page', list_apps: 'installed apps', list_windows: 'open windows', switch_window: 'focus, minimize, maximize, restore', close_app: 'close a window',
   copy_path: 'copy a file or folder', recycle_path: 'delete to the Recycle Bin', pc_cleaner: 'free disk space: scan or clean junk', music_player: 'play music, pause, next, shuffle',
   screen_read: 'what an app or the desktop shows', screen_click: 'click a control or words', screen_type: 'type into an app', screen_keys: 'press a shortcut',
   screen_mouse: 'scroll, drag, right-click', screen_place: 'window to a side or other screen', remote_run: 'command on a saved computer',
-  standing_intent: 'when a topic comes up, remind or do something', save_skill: 'create or improve a skill',
-  scorpion_settings: "read Scorpion's settings", change_setting: "change one of Scorpion's settings", scorpion_models: 'list or switch chat models',
+  standing_intent: 'do something when a topic comes up', save_skill: 'create or improve a skill',
+  scorpion_settings: "read Scorpion's settings", change_setting: 'change one of them', scorpion_models: 'list or switch chat models',
   own_code: "how to change Scorpion's own code (call first)", restart_scorpion: 'restart after changing its code',
   mod_list: 'mods of Scorpion', mod_apply: 'check and turn on a mod', mod_rollback: 'undo a mod change', mod_enable: 'mod on or off',
   server_logs: 'output and address of a server', stop_server: 'stop a server', open_preview: 'show a local page in the preview',
-  search_library: 'find photos, videos, music by content', library_tags: 'what is known about a photo or song', tag_media: 'recognize what is in a photo, video or song',
+  search_library: 'find photos, videos, music by content', library_tags: 'about a photo or song', tag_media: 'what is in a photo, video or song',
   find_faces: 'who is in photos', analyze_faces: 'age, expression of faces', compare_faces: 'same person in two photos?', group_photos_by_person: 'photos by person', photos_of_person: "one person's photos",
   download_file: 'download from a link', download_model: 'download a chat model', add_agent: 'add an agent from a link',
 };
