@@ -9,6 +9,12 @@ import { liteConfig, LITE_EXCLUDES, VOICE_ICON } from '../scripts/make-lite-conf
 const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 const read = (f) => fs.readFileSync(new URL(f, import.meta.url), 'utf8');
 
+test('Scorpion Voice installs programs with the tools made for it, not a command it makes up', async () => {
+  const { LITE_TOOLS } = await import('../src/main/agent.js');
+  assert.ok(LITE_TOOLS.has('find_apps') && LITE_TOOLS.has('install_app'));
+  assert.match(fs.readFileSync(new URL('../src/main/agent.js', import.meta.url), 'utf8'), /call find_apps with its name, then install_app with the id it gives; it needs no download link/);
+});
+
 test('a normal copy is the full app; a lite copy says so in its package.json, and SCORPION_LITE overrides', () => {
   assert.equal(readFlavor({ env: {}, pkgPath: new URL('../package.json', import.meta.url) }), 'full');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lite-'));
