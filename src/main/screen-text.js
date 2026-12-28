@@ -61,6 +61,9 @@ $ocr = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages()
 function Read-Words($h, $live = $false) {
   if ($ocr -eq $null) { return }
   $s = [ScorpionShot]::Take($h, [int][Windows.Media.Ocr.OcrEngine]::MaxImageDimension, $live); if ($s -eq $null) { return }
+  Read-Stream $s
+}
+function Read-Stream($s) {
   $dec = Wait-Op ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync([System.IO.WindowsRuntimeStreamExtensions]::AsRandomAccessStream($s))) ([Windows.Graphics.Imaging.BitmapDecoder])
   $pic = Wait-Op ($dec.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.SoftwareBitmap])
   $k = [ScorpionShot]::Scale
@@ -105,8 +108,20 @@ export function pickText(lines, wanted) {
 }
 
 // live: the window is in front and its words are about to be clicked.
-export async function windowLines(hwnd, { live = false } = {}) {
-  return parseLines(await win.runPs(`${SHOT_CS}\nRead-Words ${handle(hwnd)} ${live ? '$true' : '$false'}`, { timeout: 30000 }));
+// kept: in the PowerShell that stays open, for a look before and after each step (about half a second instead of three).
+export async function windowLines(hwnd, { live = false, kept = false } = {}) {
+  return parseLines(await (kept ? win.runPsKept : win.runPs)(`${SHOT_CS}\nRead-Words ${handle(hwnd)} ${live ? '$true' : '$false'}`, { timeout: 30000 }));
+}
+
+// The words in a picture: a file's path, or a small picture in memory (a Buffer: sent through the PowerShell that stays open).
+export async function pictureLines(pic) {
+  const bytes = Buffer.isBuffer(pic) ? `[Convert]::FromBase64String('${pic.toString('base64')}')` : `[IO.File]::ReadAllBytes(${win.psQuote(pic)})`;
+  return parseLines(await (Buffer.isBuffer(pic) ? win.runPsKept : win.runPs)(`${SHOT_CS}\n[ScorpionShot]::X = 0; [ScorpionShot]::Y = 0; [ScorpionShot]::Scale = 1; $s = New-Object IO.MemoryStream(,${bytes}); if ($ocr -ne $null) { Read-Stream $s }`, { timeout: 30000 }));
+}
+// What a window looks like, as a PNG in memory (vision.js looks at it). Like the words, it never touches the disk.
+export async function windowPicture(hwnd) {
+  const out = await win.runPs(`${SHOT_CS}\n$s = [ScorpionShot]::Take(${handle(hwnd)}, 1600, $false); if ($s -eq $null) { throw 'That window cannot be captured.' }; $i = [Drawing.Image]::FromStream($s); $m = New-Object IO.MemoryStream; $i.Save($m, [Drawing.Imaging.ImageFormat]::Png); [Convert]::ToBase64String($m.ToArray())`, { timeout: 30000 });
+  return Buffer.from(out.trim(), 'base64');
 }
 
 // Several windows and the names of the desktop's icons (unless they are hidden), in one go: { windows: Map(hwnd -> lines), icons: [names] }.

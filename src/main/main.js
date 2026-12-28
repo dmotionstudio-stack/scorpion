@@ -33,6 +33,7 @@ import * as faces from './faces.js';
 import * as insights from './face-insights.js';
 import * as lock from './lock.js';
 import * as library from './library.js';
+import { initVision, installVision, uninstallVision, visionStatus } from './vision.js';
 import { initMediaModels, installMediaModels, uninstallMediaModels, mediaModelStatus, setLowCpu } from './media-models.js';
 import { Readable } from 'node:stream';
 import * as gestures from './gestures.js';
@@ -1259,6 +1260,7 @@ const toolFlags = () => ({
   facesReady: faces.faceStatus().installed,
   libraryReady: library.libraryStatus().counts.total > 0,
   mediaReady: Object.values(mediaModelStatus()).some((m) => m.installed),
+  visionReady: visionStatus().installed,
   windowsReady: process.platform === 'win32' || process.platform === 'linux' || process.platform === 'darwin', // the agent can run the computer (apps, windows, files, settings)
   extraTools: extraTools(),
 });
@@ -1451,7 +1453,7 @@ function agentServices(settings, signal) {
       return reloadAfterTurn ? `Switched to ${m.name}. It loads as soon as this answer ends (this answer is still from the model before); tell the user.` : `Switched to ${m.name}; it is loading now.`;
     },
     commandSessions,
-    clipboard: { read: () => ({ text: clipboard.readText(), other: clipboard.availableFormats().length > 0 }), write: (t) => clipboard.writeText(t) },
+    clipboard: { read: () => ({ text: clipboard.readText(), other: clipboard.availableFormats().length > 0 }), write: (t) => clipboard.writeText(t), picture: () => { const i = clipboard.readImage(); return i.isEmpty() ? null : i.toPNG(); } },
     startServer({ command, name, cwd }) {
       const s = devServers.start({ command, name, cwd });
       logUnrestricted({ name: 'started server', summary: `${s.command} in ${s.cwd}`, args: {} });
@@ -2395,6 +2397,8 @@ function registerIpc() {
     library.scan().catch(() => {});
     return library.libraryStatus();
   });
+  h('library:installVision', async () => { await installVision((p) => send('library:download', p)); return library.libraryStatus(); });
+  h('library:uninstallVision', async () => { await uninstallVision(); return library.libraryStatus(); });
   h('library:uninstallModels', async () => { library.stopScan(); await uninstallMediaModels(); return library.libraryStatus(); });
   h('library:scan', () => { library.scan().catch(() => {}); return library.libraryStatus(); });
   h('library:pause', (on) => { library.pauseScan(on); return library.libraryStatus(); });
@@ -3555,6 +3559,7 @@ app.whenReady().then(async () => {
   faces.initFaces(store.paths.models, app.getPath('userData'));
   insights.initFaceInsights(store.paths.models);
   initMediaModels(store.paths.models);
+  initVision(store.paths.models);
   library.initLibrary(app.getPath('userData'), {
     decode: decodeInWindow,
     busy: () => running.size > 0, // the scan waits while Scorpion is answering

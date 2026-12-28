@@ -12,6 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { OBJECTS, LANDMARKS, NOT_LANDMARK, ACTIONS, NO_ACTION, GENRES, SOUNDS, CATEGORIES } from './labels.js';
+import { visionStatus } from './vision.js';
 import { embedImage, embedTexts, zeroShot, dot, classifyAudio, mediaModelStatus } from './media-models.js';
 import * as faces from './faces.js';
 
@@ -161,6 +162,7 @@ export function libraryStatus() {
     limits: index.limits,
     share: index.share,
     models: mediaModelStatus(),
+    vision: visionStatus(),
     facesInstalled: faces.faceStatus().installed,
     people: faces.listPeople().map(({ id, name }) => ({ id, name })),
     counts: { photo: count('photo'), video: count('video'), music: count('music'), total: items.length, skipped: items.filter(tooBig).length, failed: items.filter((i) => i.error).length },
@@ -333,11 +335,12 @@ async function tagFromVector(item, vector, { objects = true, landmarks = true } 
   }
 }
 
-async function decodePhoto(file) {
+// file: a path, or the picture itself (a Buffer). small: also as a small JPEG in memory, to read the words from.
+export async function decodePhoto(file, { small = false } = {}) {
   const sharp = (await import('sharp')).default;
   const img = sharp(file, { failOn: 'none' }).rotate();
   const { data, info } = await img.clone().resize({ width: 1280, height: 1280, fit: 'inside', withoutEnlargement: true }).removeAlpha().raw().toBuffer({ resolveWithObject: true });
-  return { img: { data, width: info.width, height: info.height, channels: info.channels }, meta: await sharp(file, { failOn: 'none' }).metadata() };
+  return { img: { data, width: info.width, height: info.height, channels: info.channels }, meta: await sharp(file, { failOn: 'none' }).metadata(), small: small ? await img.clone().resize({ width: 1600, height: 1600, fit: 'inside', withoutEnlargement: true }).flatten({ background: '#fff' }).jpeg({ quality: 85 }).toBuffer() : null };
 }
 
 async function writeThumb(item, rgb) {

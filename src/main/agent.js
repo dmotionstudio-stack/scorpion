@@ -25,7 +25,7 @@ const NO_WORKSPACE_TOOLS = new Set(['calculator', 'date_time', 'convert_units', 
 const PATH_ARGS = {
   list_files: ['path'], read_file: ['path'], search_files: ['path'], write_file: ['path'], edit_file: ['path'],
   run_command: ['subdir'], move_file: ['from', 'to'], move_files: ['files', 'folder'], read_spreadsheet: ['path'], read_document: ['path'],
-  find_faces: ['path'], group_photos_by_person: ['path'], photos_of_person: ['path'], tag_media: ['path'],
+  find_faces: ['path'], group_photos_by_person: ['path'], photos_of_person: ['path'], tag_media: ['path'], look_at_picture: ['path'],
   open_path: ['path'], recycle_path: ['path'], copy_path: ['from', 'to'],
   analyze_faces: ['path'], compare_faces: ['path_a', 'path_b'],
 };
@@ -141,11 +141,11 @@ export const SCREEN_TOOLS = ['screen_read', 'screen_click', 'screen_type', 'scre
 export const COMMAND_TOOLS = new Set(['run_command', 'command_session']);
 const PREVIEW_TOOLS = new Set(['open_preview', 'check_preview']);
 export const ORB_TOOLS = new Set(['list_files', 'read_file', 'search_files', 'find_files', 'read_document', 'read_spreadsheet', 'open_path', 'search_library', 'calculator', 'date_time', 'convert_units', 'scorpion_settings', 'change_setting', 'scorpion_models', 'list_apps', 'open_app', 'list_windows', 'switch_window', 'close_app', 'windows_settings', 'system_control', 'system_info', 'music_player', 'web_search', 'read_webpage', 'remember',
-  ...SCREEN_TOOLS, 'open_preview', ...COMMAND_TOOLS, 'clipboard', 'processes', 'startup_apps']);
+  ...SCREEN_TOOLS, 'open_preview', ...COMMAND_TOOLS, 'clipboard', 'processes', 'startup_apps', 'look_at_picture']);
 
 // Scorpion Voice (lite): only talking and commands: apps, windows, system controls, files and folders (look, open, move, copy, bin),
 // running commands, the time and sums, the web, and remembering. No library, music player, building, plans, agents or models to download.
-export const LITE_TOOLS = new Set([...ORB_TOOLS].filter((n) => !['search_library', 'music_player', 'open_preview', 'run_command', 'command_session', 'clipboard', 'processes', 'startup_apps'].includes(n)).concat(['run_command', 'move_file', 'count_files', 'copy_path', 'recycle_path', 'find_apps', 'install_app', 'pc_cleaner', 'screen_read', 'screen_click', 'screen_type', 'screen_keys', 'remote_run', 'screen_mouse', 'screen_place',
+export const LITE_TOOLS = new Set([...ORB_TOOLS].filter((n) => !['search_library', 'music_player', 'open_preview', 'run_command', 'command_session', 'clipboard', 'processes', 'startup_apps', 'look_at_picture'].includes(n)).concat(['run_command', 'move_file', 'count_files', 'copy_path', 'recycle_path', 'find_apps', 'install_app', 'pc_cleaner', 'screen_read', 'screen_click', 'screen_type', 'screen_keys', 'remote_run', 'screen_mouse', 'screen_place',
   // Whole tasks: research with a report, Voice's browser, downloads, saving what it wrote, and a plan for long tasks.
   'research', 'save_document', 'download_file', 'browser_open', 'browser_read', 'browser_click', 'browser_type', 'browser_scroll', 'browser_back', 'update_plan']));
 
@@ -203,7 +203,7 @@ const TEAM_RULES = 'ask_agent hands a self-contained subtask to a specialist (in
 // Spoken turns (microphone, conversation, Interact): answer the way a person talks.
 const SPOKEN_RULES = 'SPOKEN CONVERSATION: the user is talking to you out loud and hears your reply as speech. Answer like a person in conversation: one to three short sentences, plain words, no lists, headings, tables, code or links. Get straight to the point; if more detail would help, offer it in one short question.';
 
-const SCREEN_RULES = 'THE SCREEN: you can see and use what is on it. screen_read tells you what the app in front says and which buttons and fields it has (where "desktop": all open windows and the desktop icons); use it whenever the user asks what is on the screen, and before clicking when you are not sure of a name. screen_click clicks a button, link or words; screen_type types into a field (click the field first); screen_keys presses shortcuts; screen_mouse scrolls, drags, right-clicks and double-clicks; switch_window changes to another app (window "" is the one used before); open_preview shows the Preview. Do each step by calling the tool, one after another. Never say you cannot see or control the screen.';
+const SCREEN_RULES = 'THE SCREEN: you can see and use what is on it. screen_read tells you what the app in front says and which buttons and fields it has (where "desktop": all open windows and the desktop icons); use it whenever the user asks what is on the screen, and before clicking when you are not sure of a name. screen_click clicks a button, link or words; screen_type types into a field (click the field first); screen_keys presses shortcuts; screen_mouse scrolls, drags, right-clicks and double-clicks; switch_window changes to another app (window "" is the one used before); open_preview shows the Preview. Do each step by calling the tool, one after another; the answer says what changed: when nothing did, look again and try another way, and say it is done only when the screen shows it. Never say you cannot see or control the screen.';
 
 export function buildSystemPrompt(settings, { docNames, memoryBlock = '', agent = null, isHelper = false, canAskForFolders = false, spoken = false, speaker = null, mood = null, orb = false, folders = null, tidy = null, contextSize = null }) {
   const windowsTools = (process.platform === 'win32' || process.platform === 'linux' || process.platform === 'darwin') && (!agent || agentAllows(agent, 'open_app'));
@@ -453,6 +453,7 @@ export function buildFunctions(ctx) {
     if (tool.requires === 'faces' && !ctx.facesReady) return false;
     if (tool.requires === 'library' && !ctx.libraryReady) return false;
     if (tool.requires === 'media' && !ctx.mediaReady) return false;
+    if (tool.requires === 'vision' && !ctx.visionReady) return false;
     if (tool.requires === 'windows' && !ctx.windowsReady) return false;
     if (tool.requires === 'winscreen' && (!ctx.windowsReady || !screenSupported)) return false;
     if (tool.requires === 'pc' && (!ctx.windowsReady || process.platform !== 'win32')) return false; // looking after Windows (pc-manage.js)

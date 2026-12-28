@@ -306,6 +306,8 @@ contextBridge.exposeInMainWorld('scorpion', {
   libraryRemoveFolder: invoke('library:removeFolder'),
   librarySetFeatures: invoke('library:setFeatures'),
   libraryInstall: invoke('library:install'),
+  libraryInstallVision: invoke('library:installVision'),
+  libraryUninstallVision: invoke('library:uninstallVision'),
   libraryUninstallModels: invoke('library:uninstallModels'),
   libraryScan: invoke('library:scan'),
   libraryPause: invoke('library:pause'),

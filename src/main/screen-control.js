@@ -131,7 +131,7 @@ export async function readDesktop() {
 }
 
 // The window that is meant for reading: the one named, or the first that is not Scorpion.
-async function meant(target) {
+export async function meant(target) {
   const wins = await os.listWindows();
   if (!target) {
     const w = wins.find((x) => x.active && !ours(x)) || await behind(wins);

@@ -88,9 +88,9 @@ jobs:
           SIGN_PUBLISHER: ${{ vars.SIGNING_PUBLISHER_NAME }}
         shell: bash
         run: |
-          extra=""
+          extra=() # a list: the publisher name has spaces in it
           if [ "$RUNNER_OS" = "Windows" ] && [ -n "$AZURE_CLIENT_SECRET" ] && [ -n "$SIGN_ENDPOINT" ]; then
-            extra="-c.win.azureSignOptions.endpoint=$SIGN_ENDPOINT -c.win.azureSignOptions.codeSigningAccountName=$SIGN_ACCOUNT -c.win.azureSignOptions.certificateProfileName=$SIGN_PROFILE -c.win.azureSignOptions.publisherName=$SIGN_PUBLISHER"
+            extra=("-c.win.azureSignOptions.endpoint=$SIGN_ENDPOINT" "-c.win.azureSignOptions.codeSigningAccountName=$SIGN_ACCOUNT" "-c.win.azureSignOptions.certificateProfileName=$SIGN_PROFILE" "-c.win.azureSignOptions.publisherName=$SIGN_PUBLISHER")
             echo "Signing the Windows installer with Azure Trusted Signing"
           elif [ "$RUNNER_OS" = "Windows" ] && [ -n "$WIN_CSC_LINK" ]; then
             echo "Signing the Windows installer with the certificate file"
@@ -114,13 +114,13 @@ jobs:
             security find-identity -v -p codesigning "$KC" | grep -q "Developer ID Application" || { echo "No valid Developer ID Application identity in the certificate"; security find-identity -p codesigning "$KC"; exit 1; }
             export CSC_KEYCHAIN="$KC" CSC_IDENTITY_AUTO_DISCOVERY=true
             unset CSC_LINK CSC_KEY_PASSWORD
-            extra="-c.mac.notarize=true"
+            extra=("-c.mac.notarize=true")
             echo "Signing the Mac app with the Developer ID and notarizing it"
           elif [ "$RUNNER_OS" = "macOS" ]; then
-            extra="-c.mac.identity=-"
+            extra=("-c.mac.identity=-")
             echo "::warning::The Mac app is NOT signed with a Developer ID (docs/signing-mac.md): it is signed ad hoc and updates by download."
           fi
-          npx electron-builder ${{ matrix.target }} --publish never $extra
+          npx electron-builder ${{ matrix.target }} --publish never ${extra[@]+"${extra[@]}"}
       # A signed release must really be signed: a certificate or account that was set up wrongly stops the release instead of shipping an
       # installer that Windows warns about (and that the updater would refuse).
       - name: Check the Windows signature

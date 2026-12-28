@@ -74,7 +74,10 @@ export function initLibrary({ api, $, esc, toast, errText, gb }) {
       <h2>Models</h2>
       <p class="muted small">Pictures and video: CLIP (${s.models.clip.installed ? 'installed' : gb(s.models.clip.bytes)}). Music: AST (${s.models.audio.installed ? 'installed' : gb(s.models.audio.bytes)}). Faces: YuNet + SFace (${s.facesInstalled ? 'installed' : '39 MB'}). Everything runs on this computer; files are only read, never changed or uploaded.</p>
       <div class="row">${need.length ? `<button class="btn primary" data-lib="install">Install what's needed (${gb(need.reduce((n, [, b]) => n + b, 0))})</button>` : ''}
-        <button class="btn small" data-lib="clear">Forget all tags</button><button class="btn small" data-lib="uninstall">Uninstall models</button></div>`;
+        <button class="btn small" data-lib="clear">Forget all tags</button><button class="btn small" data-lib="uninstall">Uninstall models</button></div>
+      <h2>Understanding pictures</h2>
+      <p class="muted small">Ask Scorpion about a photo, a chart or a picture you copied (SmolVLM, on the processor; it uses about 1.2 GB of memory while it looks). It is good with photos and less sure about small icons and exact numbers. Nothing leaves this computer.</p>
+      <div class="row">${s.vision.installed ? '<span class="small installed">✓ Installed</span><button class="btn small" data-lib="uninstall-vision">Uninstall</button>' : L.download ? '' : `<button class="btn" data-lib="install-vision">Install (${gb(s.vision.bytes)} download)</button>`}</div>`;
   }
 
   function renderCats() {
@@ -167,6 +170,17 @@ export function initLibrary({ api, $, esc, toast, errText, gb }) {
     renderPersonFaces();
   }
 
+  async function installVision() {
+    L.download = { loaded: 0, total: L.status.vision.bytes };
+    render();
+    try {
+      L.status = await api.libraryInstallVision();
+      toast('Installed. Ask about a picture in the chat.');
+    } catch (err) { toast(`Download failed: ${errText(err)}`, 9000); }
+    L.download = null;
+    render();
+  }
+
   async function install() {
     L.download = { loaded: 0, total: 1 };
     renderStatus();
@@ -217,6 +231,8 @@ export function initLibrary({ api, $, esc, toast, errText, gb }) {
     if (act === 'scan') L.status = await api.libraryScan();
     if (act === 'install') return install();
     if (act === 'clear' && confirm('Forget every tag in the library? Your files are not touched; the next scan starts over.')) L.status = await api.libraryClear();
+    if (act === 'install-vision') { installVision(); return; }
+    if (act === 'uninstall-vision' && confirm('Remove the model that understands pictures?')) L.status = await api.libraryUninstallVision();
     if (act === 'uninstall' && confirm('Remove the library models (CLIP and the audio model)? Tags already found are kept.')) L.status = await api.libraryUninstallModels();
     if (act === 'clear-tag') { L.tag = null; await search(); }
     if (act === 'share-all') { toast(`Tags written for ${await api.libraryShareAll()} file(s).`); return; }

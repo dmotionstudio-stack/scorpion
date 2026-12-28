@@ -8,21 +8,29 @@ unsigned installers like before and shows a warning in the run.
 Signing needs an account in your name, a verified identity and (for most routes) a payment, so only you can set it up. Nobody else can
 create it for you. Pick one route.
 
-## Route 1: Azure Trusted Signing (recommended, about $10 a month, works in GitHub Actions)
+## Route 1: Azure Artifact Signing (recommended, $9.99 a month, works in GitHub Actions)
 
-Microsoft's own signing service. It is the only route where a certificate is kept for you and there is no hardware token. Installers it
-signs get Microsoft's reputation straight away, so SmartScreen stops warning much sooner than with a new ordinary certificate.
+(Called Trusted Signing until 2026; checked with Microsoft's pages in December 2026.)
 
-1. In the Azure portal, create a **Trusted Signing account** (any region; note its endpoint, for example
+Microsoft's own signing service: the certificate is kept for you and there is no hardware token. Windows then shows your name instead of
+"Unknown publisher". It does **not** end the SmartScreen warning at once: Microsoft says the warning stops when a file has been downloaded
+often enough, and each release is a new file. A file that keeps being warned about can be sent in at microsoft.com/wdsi.
+
+**Who can get it:** an individual in the **United States or Canada**, or an organisation in the US, Canada, the EU, the UK, Australia,
+New Zealand, Japan, South Korea, Singapore, Switzerland, Norway or Israel. An individual needs a government photo ID, and an Azure billing
+account of the type **Individual** whose legal name and address match it: that name and address go on the certificate. Billing starts when
+the account is created and is not pro rata, so check this first.
+
+1. In the Azure portal, create an **Artifact Signing account**, plan Basic (any region; note its endpoint, for example
    `https://eus.codesigning.azure.net`).
-2. **Identity validation**: add your identity (an individual in the US or Canada, or an organisation in the US, Canada, the EU or the UK).
-   Microsoft checks it; it can take a few days.
+2. Give yourself the role **Artifact Signing Identity Verifier** on it, then add your identity under **Identity validation**. Microsoft
+   checks it; it can take a few days.
 3. Create a **certificate profile** of type **Public Trust**.
-4. Create an app registration (a service principal) and give it the role **Trusted Signing Certificate Profile Signer** on the
-   Trusted Signing account. Make a client secret for it.
+4. Create an app registration (a service principal) and give it the role **Artifact Signing Certificate Profile Signer** on the
+   Artifact Signing account. Make a client secret for it.
 5. In the GitHub repository, **Settings → Secrets and variables → Actions**:
    - **Secrets:** `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`
-   - **Variables:** `AZURE_SIGNING_ENDPOINT` (the endpoint), `AZURE_SIGNING_ACCOUNT` (the Trusted Signing account name),
+   - **Variables:** `AZURE_SIGNING_ENDPOINT` (the endpoint), `AZURE_SIGNING_ACCOUNT` (the Artifact Signing account name),
      `AZURE_SIGNING_PROFILE` (the certificate profile name), `SIGNING_PUBLISHER_NAME` (the name on the certificate: the subject of the
      certificate profile, exactly as Azure shows it).
 6. Push a tag. In the run, the Windows job says "Signing the Windows installer with Azure Trusted Signing" and the step
@@ -30,7 +38,8 @@ signs get Microsoft's reputation straight away, so SmartScreen stops warning muc
 
 ## Route 2: SignPath Foundation (free for open-source projects)
 
-The repository is public, so it can apply at signpath.org for free signing of open-source releases. They review the project, then give
+SignPath asks for an open-source licence for every part, no commercial dual licence and no proprietary code. Scorpion is sold, so ask them
+first whether it qualifies. If it does, apply at signpath.org for free signing of open-source releases. They review the project, then give
 you a signing policy and a GitHub Action. That action replaces the build-and-sign step (the installer is built, uploaded to SignPath,
 signed and downloaded), so this route needs a small change to the workflow once you have their organisation and project ids. Ask for
 that change when you have them.

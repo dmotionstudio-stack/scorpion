@@ -46,6 +46,7 @@ export function taskLabel(name, args = {}) {
     case 'services': return a.action === 'list' ? 'looking at the services' : `service ${q(a.name)}: ${q(a.action)}`;
     case 'scheduled_tasks': return a.action === 'list' ? 'looking at the scheduled tasks' : `scheduled task ${q(a.name)}: ${q(a.action)}`;
     case 'restore_point': return a.action === 'open' ? 'opening System Restore' : 'making a restore point';
+    case 'look_at_picture': return a.from === 'file' ? `looking at ${q(a.path)}` : a.from === 'clipboard' ? 'looking at the picture you copied' : 'looking at a window';
     case 'clipboard': return a.action === 'write' ? 'copying to the clipboard' : 'reading what you copied';
     case 'command_session': return a.action === 'run' ? `running ${q(a.text) || 'a command'}` : a.action === 'type' ? `answering ${q(a.text)}` : a.action === 'stop' ? 'stopping the command' : 'waiting for the command';
     case 'remote_run': return `running ${q(a.command)} on ${q(a.host) || 'the other computer'}`;

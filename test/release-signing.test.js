@@ -19,7 +19,8 @@ test('the release signs the Windows installer when an account is set up, checks 
   assert.match(wf, /WINDOWS_SIGNING == 'true'/, 'the check only runs when signing is set up');
   assert.match(wf, /NOT signed/, 'unsigned builds say so in the run');
   // the build step still runs with no signing account at all
-  assert.match(wf, /npx electron-builder \$\{\{ matrix\.target \}\} --publish never \$extra/);
+  assert.match(wf, /npx electron-builder \$\{\{ matrix\.target \}\} --publish never \$\{extra\[@\]\+"\$\{extra\[@\]\}"\}/);
+  assert.match(wf, /"-c\.win\.azureSignOptions\.publisherName=\$SIGN_PUBLISHER"/); // quoted: a name has spaces
 });
 
 test('a release does not wait for GitHub\'s Apple-chip machines, but an Apple-chip app that does not start still stops it', () => {

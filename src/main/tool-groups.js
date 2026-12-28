@@ -11,23 +11,23 @@ export const CORE_TOOLS = new Set(['list_files', 'read_file', 'search_files', 'f
 
 // A few words each; a tool without one here (an MCP server's, a new one) gets the start of its own description.
 const HINTS = {
-  ask_agent: 'give a subtask to a specialist', date_time: 'time anywhere, days between dates', convert_units: 'unit conversion',
-  processes: 'running programs; end one', startup_apps: 'starts with Windows', services: 'of Windows', scheduled_tasks: 'of Windows', restore_point: 'undo system changes', clipboard: 'copied text',
+  ask_agent: 'give a subtask to a specialist', date_time: 'time anywhere, days between dates', convert_units: 'units',
+  processes: 'see or end programs', startup_apps: 'starts with Windows', services: 'of Windows', scheduled_tasks: 'of Windows', restore_point: 'undo system changes', clipboard: 'copied text',
   command_session: 'long or interactive commands',
   system_control: 'volume, media, brightness, dark mode, screenshot, lock, sleep, restart, shut down', system_info: 'memory, disk, battery, network',
-  find_apps: 'find a program to install', install_app: 'install by the id find_apps gave', remove_app: 'uninstall a program',
-  windows_settings: 'open a settings page', list_apps: 'installed apps', list_windows: 'open windows', switch_window: 'focus, minimize, maximize', close_app: 'close a window',
-  copy_path: 'copy a file or folder', recycle_path: 'delete to the Recycle Bin', pc_cleaner: 'scan or clean junk files', music_player: 'play, pause, next, shuffle',
+  find_apps: 'find a program', install_app: 'install by the id find_apps gave', remove_app: 'uninstall a program',
+  windows_settings: 'open a settings page', list_apps: 'installed apps', list_windows: 'open windows', switch_window: 'focus, minimize', close_app: 'close a window',
+  copy_path: 'copy a file or folder', recycle_path: 'to the Recycle Bin', pc_cleaner: 'clean junk files', music_player: 'play, pause, next, shuffle',
   screen_read: 'what an app or the desktop shows', screen_click: 'click a control or words', screen_type: 'type into an app', screen_keys: 'press a shortcut',
-  screen_mouse: 'scroll, drag, right-click', screen_place: 'move a window', remote_run: 'command on a saved computer',
-  standing_intent: 'act when a topic comes up', save_skill: 'make or improve a skill',
+  screen_mouse: 'scroll, drag, right-click', screen_place: 'move a window', remote_run: 'on a saved computer',
+  standing_intent: 'act on a topic later', save_skill: 'make or improve a skill',
   scorpion_settings: "Scorpion's settings", change_setting: 'change one', scorpion_models: 'list or switch models',
   own_code: "change Scorpion's own code (call first)", restart_scorpion: 'after changing its code',
-  mod_list: 'mods of Scorpion', mod_apply: 'turn on a mod', mod_rollback: 'undo a mod change', mod_enable: 'mod on or off',
+  mod_list: 'mods of Scorpion', mod_apply: 'add a mod', mod_rollback: 'undo a mod change', mod_enable: 'mod on or off',
   server_logs: 'output of a server', stop_server: 'stop a server', open_preview: 'show a local page',
-  search_library: 'find photos, videos, music', library_tags: 'about a photo or song', tag_media: 'what a file shows or plays',
-  find_faces: 'who is in photos', analyze_faces: 'age, expression', compare_faces: 'same person?', group_photos_by_person: 'by person', photos_of_person: "one person's photos",
-  download_file: 'download from a link', download_model: 'download a chat model', add_agent: 'add an agent from a link',
+  look_at_picture: 'understand a picture', search_library: 'find photos, videos, music', library_tags: 'about a file', tag_media: 'what a file shows or plays',
+  find_faces: 'who is in photos', analyze_faces: 'age, expression', compare_faces: 'same person?', group_photos_by_person: 'by person', photos_of_person: 'of one person',
+  download_file: 'download from a link', download_model: 'a chat model', add_agent: 'add from a link',
 };
 
 export function isCompact({ mode, contextSize, agent = null, orb = false, tidy = null }) {

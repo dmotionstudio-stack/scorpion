@@ -21,7 +21,7 @@ initSkills(fileURLToPath(new URL('../src/skills', import.meta.url)), dir);
 const settings = { mode: 'build', workspace: dir, memoryEnabled: true, allowedFolders: [] };
 const make = (extra = {}) => buildFunctions({
   settings, agent: agents.getAgent('scorpion'), rag: { hasDocuments: () => true }, memory: {}, emit() {}, requestApproval: async () => true, runHelper: async () => 'done',
-  streamedText: () => '', windowsReady: true, libraryReady: true, facesReady: true, mediaReady: true, contextSize: 8192, ...extra,
+  streamedText: () => '', windowsReady: true, libraryReady: true, facesReady: true, mediaReady: true, visionReady: true, contextSize: 8192, ...extra,
 });
 const size = (fns) => JSON.stringify(Object.entries(fns).map(([n, f]) => [n, f.description, f.params])).length;
 
