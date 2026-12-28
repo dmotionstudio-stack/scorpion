@@ -2,6 +2,7 @@
 // status) as holographic tiles that fill the screen. Everything it opens is the
 // same app underneath: chats, Interact, Library, Settings tabs.
 import { createControlHome } from './home-control.js';
+import { createLaunchpadHome } from './home-launchpad.js';
 
 const svg = (paths) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${paths}</svg>`;
 const ICONS = {
@@ -83,13 +84,17 @@ export function initHome({ api, $, esc, toast, errText, S, setView, newThread, s
     };
   }
 
-  // The Control room look has its own Home (home-control.js); every other look keeps this one.
-  const inControl = () => document.documentElement.dataset.theme === 'control';
-  const control = createControlHome({ api, $, esc, toast, errText, S, tools, icons: ICONS, openThread, openInteract, setView, showSettings, switchLook });
+  // Some looks have their own Home: the Control room (home-control.js) and the Launch pad
+  // (home-launchpad.js), each keyed by its theme. Every other look keeps this one.
+  const deps = { api, $, esc, toast, errText, S, tools, icons: ICONS, openThread, openInteract, setView, showSettings, switchLook };
+  const CUSTOM = { control: createControlHome(deps), launchpad: createLaunchpadHome(deps) };
+  const customHome = () => CUSTOM[document.documentElement.dataset.theme] || null;
+  const leaveOthers = (keep) => { for (const h of Object.values(CUSTOM)) if (h !== keep) h.leave(); };
 
   function render() {
-    if (inControl()) { control.update({ activity: H.activity }); return; }
-    control.leave();
+    const custom = customHome();
+    leaveOthers(custom);
+    if (custom) { custom.update({ activity: H.activity }); return; }
     const st = S;
     const heroH = savedHero();
     const ws = H.workspaces;
@@ -137,8 +142,8 @@ export function initHome({ api, $, esc, toast, errText, S, setView, newThread, s
   });
 
   return {
-    show() { if (inControl()) control.show(); else render(); load(); },
+    show() { const c = customHome(); leaveOthers(c); if (c) c.show(); else render(); load(); },
     refresh() { if (S.view === 'home') load(); },
-    live() { if (S.view === 'home' && inControl()) control.update(); }, // a chat started, finished or waits for an OK
+    live() { if (S.view === 'home') customHome()?.update(); }, // a chat started, finished or waits for an OK
   };
 }
