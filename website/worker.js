@@ -28,6 +28,7 @@ import { countDownload, isOurFile } from './lib/downloads.js';
 
 const routes = {
   '/android/download': android, // the Android app (a free .apk), streamed from our bucket
+  '/android/download-small': android, // the same without the model inside
   '/android/latest.json': android,
   '/api/checkout': checkout,
   '/api/download': download,

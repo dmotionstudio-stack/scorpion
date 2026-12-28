@@ -28,9 +28,11 @@
         </ul>
         <div class="hero-buttons">
           <a class="btn btn-gold" data-android-download>Download for Android</a>
+          <a class="btn" data-android-small hidden>Small download</a>
           <a class="btn" href="#install">How to install</a>
         </div>
         <p class="note" data-android-note>Checking the newest version &hellip;</p>
+        <p class="note" data-android-small-note hidden></p>
       </div>
     </section>
 
@@ -105,6 +107,8 @@
     const buttons = document.querySelectorAll('[data-android-download]');
     const note = document.querySelector('[data-android-note]');
     const check = document.querySelector('[data-android-check]');
+    const small = document.querySelector('[data-android-small]');
+    const smallNote = document.querySelector('[data-android-small-note]');
     try {
       const res = await fetch('/android/latest.json');
       if (!res.ok) throw new Error('not published');
@@ -113,6 +117,13 @@
       buttons.forEach((b) => { b.href = '/android/download'; });
       note.textContent = `Version ${info.version}${gb ? ', ' + gb : ''}. Free.`;
       if (info.sha256) check.textContent = `To check the download, its SHA-256 is ${info.sha256}.`;
+      if (info.small) {
+        small.href = '/android/download-small';
+        small.hidden = false;
+        smallNote.textContent = `The small download${info.small.bytes ? ' (' + Math.round(info.small.bytes / 1e6) + ' MB)' : ''} is the same app without the model inside: it offers to download one when you first open it.`;
+        smallNote.hidden = false;
+        if (info.small.sha256) check.textContent += ` The small download: ${info.small.sha256}.`;
+      }
     } catch {
       buttons.forEach((b) => { b.removeAttribute('href'); b.setAttribute('aria-disabled', 'true'); });
       note.textContent = 'The Android app is not published here yet. Please check back soon.';

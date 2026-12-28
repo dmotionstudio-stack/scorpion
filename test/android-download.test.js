@@ -26,6 +26,19 @@ test('/android/download sends the newest APK to the bucket address that the Work
   assert.equal(info.version, '0.1.3');
 });
 
+test('a release with a small download (the app without the model) offers it too, and an older one does not', async () => {
+  process.env.DOWNLOAD_BASE_URL = 'r2://scorpion-downloads';
+  assert.equal((await call('/android/download-small')).status, 404);
+  const release = (small) => ({ DOWNLOADS: { get: async () => ({ text: async () => JSON.stringify({ version: '0.1.15', file: 'Scorpion-Android-0.1.15.apk', bytes: 1300000000, sha256: 'a'.repeat(64), small }) }) } });
+  const both = release({ file: 'Scorpion-Android-small-0.1.15.apk', bytes: 200000000, sha256: 'b'.repeat(64) });
+  assert.equal((await call('/android/download-small', both)).headers.get('Location'), 'r2://scorpion-downloads/android/0.1.15/Scorpion-Android-small-0.1.15.apk');
+  assert.equal((await call('/android/download', both)).headers.get('Location'), 'r2://scorpion-downloads/android/0.1.15/Scorpion-Android-0.1.15.apk');
+  assert.deepEqual((await (await call('/android/latest.json', both)).json()).small, { file: 'Scorpion-Android-small-0.1.15.apk', bytes: 200000000, sha256: 'b'.repeat(64) });
+  const odd = release({ file: '../secret.apk', bytes: 1 });
+  assert.equal((await call('/android/download-small', odd)).status, 404);
+  assert.equal('small' in (await (await call('/android/latest.json', odd)).json()), false);
+});
+
 test('nothing is offered until the app has been published, and a file name from the bucket is never trusted blindly', async () => {
   assert.equal((await call('/android/download', { DOWNLOADS: { get: async () => null } })).status, 404);
   const bad = { DOWNLOADS: { get: async () => ({ text: async () => JSON.stringify({ version: '0.1.3', file: '../secret.apk', bytes: 1, sha256: '' }) }) } };
@@ -37,6 +50,7 @@ test('nothing is offered until the app has been published, and a file name from 
 test('the Worker serves both Android addresses, and the page and the Download page link to the app', () => {
   const worker = read('website/worker.js');
   assert.match(worker, /'\/android\/download': android/);
+  assert.match(worker, /'\/android\/download-small': android/);
   assert.match(worker, /'\/android\/latest\.json': android/);
   assert.match(read('website/android.html'), /data-android-download/);
   assert.match(read('website/download.html'), /href="android\.html"/);
