@@ -1,0 +1,162 @@
+/* The Launch pad look: the "Scorpion OS" launcher Home (home-launchpad.js). Its colours come from
+   the launchpad theme in themes.css; the painted scenery sits behind a glass sheet with the scorpion,
+   the ask box, live cards and a dock of tools. Only shown when the theme is "launchpad". */
+
+html[data-theme="launchpad"] #home-page { padding: 0; }
+
+.lp {
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+  border-radius: inherit;
+  isolation: isolate;
+}
+.lp-scene {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  display: block;
+}
+.lp::after { /* a soft darkening so text over the sky stays readable */
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: radial-gradient(120% 80% at 50% 0%, transparent 40%, rgba(2, 4, 10, .35) 100%),
+              linear-gradient(180deg, rgba(2, 4, 10, .25), transparent 22%, transparent 55%, rgba(2, 4, 10, .55));
+}
+
+.lp-sheet {
+  position: relative;
+  z-index: 2;
+  height: 100%;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 22px clamp(18px, 4vw, 48px) 20px;
+}
+.lp-sheet::-webkit-scrollbar { width: 10px; }
+.lp-sheet::-webkit-scrollbar-thumb { background: rgba(var(--accent-rgb), .25); border-radius: 8px; }
+
+/* ---- top bar: brand + clock + look switch ---- */
+.lp-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.lp-brand { display: flex; align-items: center; gap: 12px; }
+.lp-badge {
+  width: 46px; height: 46px; border-radius: 12px; display: grid; place-items: center;
+  background: radial-gradient(circle at 50% 42%, rgba(var(--accent-rgb), .28), rgba(var(--accent-rgb), .05) 62%, transparent 74%);
+  border: 1px solid rgba(var(--accent-rgb), .45);
+  box-shadow: 0 0 26px rgba(var(--accent-rgb), .35), inset 0 0 16px rgba(var(--accent-rgb), .18);
+}
+.lp-badge svg { width: 34px; height: 34px; filter: drop-shadow(0 0 7px rgba(var(--accent-rgb), .8)); }
+.lp-plate { opacity: .92; stroke: rgba(0, 0, 0, .5); stroke-width: 1.6; }
+.lp-badge .limb { stroke: url(#lp-sg); fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.lp-word { font-size: 22px; font-weight: 800; letter-spacing: .5px; color: var(--text); }
+.lp-word i { font-style: italic; color: var(--accent); text-shadow: 0 0 20px rgba(var(--accent-rgb), .6); }
+.lp-top-right { display: flex; align-items: center; gap: 14px; }
+.lp-clock { font-variant-numeric: tabular-nums; font-weight: 700; color: var(--text); opacity: .9; }
+.lp-look {
+  cursor: pointer; border-radius: 9px; border: 1px solid var(--border);
+  background: rgba(var(--accent-rgb), .06); color: var(--text);
+  padding: 7px 13px; font-size: 13px; font-weight: 600;
+}
+.lp-look:hover { background: rgba(var(--accent-rgb), .14); }
+
+/* ---- hero: greeting + ask ---- */
+.lp-hero { margin-top: clamp(6px, 3vh, 34px); }
+.lp .lp-greet { margin: 0 0 4px; font-size: clamp(28px, 4vw, 44px); font-weight: 800; color: var(--text); text-shadow: 0 2px 18px rgba(0, 0, 0, .4); }
+.lp-status { margin: 0 0 16px; color: var(--muted); }
+.lp-ask {
+  display: flex; align-items: center; gap: 8px;
+  max-width: 720px; padding: 8px 8px 8px 14px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgba(16, 21, 31, .72), rgba(11, 16, 24, .72));
+  border: 1px solid rgba(var(--accent-rgb), .28);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, .4), inset 0 0 26px rgba(var(--accent-rgb), .05);
+  backdrop-filter: blur(8px);
+}
+.lp-ask-ic { display: grid; place-items: center; color: var(--muted); }
+.lp-ask-ic svg { width: 18px; height: 18px; }
+.lp-ask input {
+  flex: 1; min-width: 0; background: transparent; border: 0; outline: none;
+  color: var(--text); font-size: 15px; padding: 8px 4px;
+}
+.lp-ask input::placeholder { color: var(--muted); }
+.lp-mic, .lp-send {
+  display: grid; place-items: center; cursor: pointer; border: 0;
+  width: 40px; height: 40px; border-radius: 10px;
+}
+.lp-mic { background: rgba(var(--accent-rgb), .1); color: var(--accent); }
+.lp-mic:hover { background: rgba(var(--accent-rgb), .18); }
+.lp-send { background: linear-gradient(180deg, var(--accent), var(--accent-deep)); color: var(--accent-ink); box-shadow: 0 8px 20px rgba(var(--accent-rgb), .4); }
+.lp-send:hover { filter: brightness(1.06); }
+.lp-mic svg, .lp-send svg { width: 20px; height: 20px; }
+
+/* ---- cards ---- */
+.lp-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+.lp-card {
+  border-radius: 16px; padding: 16px;
+  background: linear-gradient(180deg, rgba(16, 21, 31, .72), rgba(11, 16, 24, .72));
+  border: 1px solid var(--border);
+  backdrop-filter: blur(8px);
+}
+.lp-card header { font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); margin-bottom: 12px; }
+.lp-card-ai { padding: 0; }
+.lp-ai {
+  width: 100%; height: 100%; display: flex; align-items: center; gap: 14px; cursor: pointer; text-align: left;
+  padding: 18px; border-radius: 16px; color: var(--text);
+  background: linear-gradient(135deg, rgba(var(--accent-rgb), .16), rgba(var(--accent-rgb), .04));
+  border: 1px solid rgba(var(--accent-rgb), .3);
+}
+.lp-ai:hover { background: linear-gradient(135deg, rgba(var(--accent-rgb), .24), rgba(var(--accent-rgb), .07)); }
+.lp-ai.need { border-color: var(--warn); }
+.lp-ai-t { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.lp-ai-t b { font-size: 15px; }
+.lp-ai-t small { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lp-ai-go { width: 38px; height: 38px; flex: none; border-radius: 50%; display: grid; place-items: center; color: var(--accent-ink); background: linear-gradient(180deg, var(--accent), var(--accent-deep)); box-shadow: 0 8px 20px rgba(var(--accent-rgb), .4); }
+.lp-ai-go svg { width: 18px; height: 18px; }
+
+.lp-rings { display: flex; gap: 18px; }
+.lp-ring { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.lp-ring-dial {
+  width: 76px; height: 76px; border-radius: 50%; display: grid; place-items: center;
+  background: conic-gradient(var(--accent) calc(var(--pct, 0) * 1%), rgba(var(--accent-rgb), .14) 0);
+}
+.lp-ring-dial::before { content: ""; position: absolute; width: 56px; height: 56px; border-radius: 50%; background: var(--panel); }
+.lp-ring-dial b { position: relative; font-size: 16px; font-weight: 700; color: var(--text); }
+.lp-ring span { font-size: 12px; color: var(--muted); }
+
+.lp-chats { display: flex; flex-direction: column; gap: 4px; }
+.lp-chat { display: flex; align-items: center; justify-content: space-between; gap: 10px; cursor: pointer; text-align: left; padding: 8px 10px; border-radius: 9px; border: 0; background: transparent; color: var(--text); }
+.lp-chat:hover { background: rgba(var(--accent-rgb), .08); }
+.lp-chat .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lp-chat .s { flex: none; font-size: 12px; color: var(--muted); }
+.lp-empty { color: var(--muted); font-size: 13px; margin: 2px 0; }
+
+/* ---- dock ---- */
+.lp-dock {
+  margin-top: auto; display: flex; flex-wrap: wrap; gap: 8px; justify-content: center;
+  padding: 12px; border-radius: 18px;
+  background: linear-gradient(180deg, rgba(16, 21, 31, .78), rgba(8, 12, 20, .78));
+  border: 1px solid rgba(var(--accent-rgb), .18);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, .45);
+  backdrop-filter: blur(10px);
+}
+.lp-dock-item {
+  display: flex; flex-direction: column; align-items: center; gap: 5px; cursor: pointer;
+  width: 78px; padding: 10px 6px; border-radius: 12px; border: 1px solid transparent;
+  background: transparent; color: var(--text); font-size: 11px; text-align: center;
+}
+.lp-dock-item span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.lp-dock-item:hover { background: rgba(var(--accent-rgb), .1); border-color: rgba(var(--accent-rgb), .25); }
+.lp-dock-item svg { width: 24px; height: 24px; color: var(--accent); filter: drop-shadow(0 0 5px rgba(var(--accent-rgb), .5)); }
+.lp-ico { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+@media (max-width: 720px) {
+  .lp-sheet { padding: 16px 16px 14px; gap: 14px; }
+  .lp-top { padding-left: 40px; } /* clear of the button that opens the side panel */
+  .lp-dock-item { width: 64px; }
+}

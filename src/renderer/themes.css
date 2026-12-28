@@ -110,6 +110,21 @@ html[data-theme="clean"] {
   --glass-line: rgba(0, 0, 0, 0.07); --glass-hover: rgba(0, 0, 0, 0.05); --glass-active: rgba(0, 0, 0, 0.08);
 }
 
+/* Launch pad: a "Scorpion OS" launcher — night sky, amber spark. Its Home (the painted scenery, the
+   scorpion, the dock) is in home-launchpad.js / home-launchpad.css. --accent-rgb / -bright / -deep
+   feed the scenery canvas and the drawn scorpion's gradient. */
+html[data-theme="launchpad"] {
+  color-scheme: dark;
+  --bg: #080c16; --panel: #10151f; --panel-2: #171d2b; --border: #273149;
+  --text: #eef2fb; --muted: #9aa6bb;
+  --accent: #ff9a1f; --accent-2: #e8730c; --accent-ink: #1a1205;
+  --accent-bright: #ffb347; --accent-deep: #e8730c; --accent-rgb: 255, 150, 40;
+  --danger: #ff7272; --warn: #ffb547;
+  --user-bubble: #2a2010; --code-bg: #060a12;
+  --glow-1: #ff9a1f; --glow-2: #ffb347; --glow-3: #5c3a0a;
+  --glass-tint: rgba(8, 12, 22, 0.55); --glass-tint-css: rgba(16, 21, 31, 0.62);
+}
+
 /* ---- shared styling that uses the theme tokens ---- */
 html[data-theme] .btn.primary { background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: var(--accent-ink); }
 html[data-theme] .btn.primary:hover { filter: brightness(1.08); }
