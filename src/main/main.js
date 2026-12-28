@@ -2073,7 +2073,8 @@ function registerSummon(accel) {
   if (accel !== undefined) store.updateSettings({ orbShortcut: String(accel || '') });
   if (summonKey) { globalShortcut.unregister(summonKey); summonKey = null; }
   const wanted = store.getSettings().orbShortcut ?? 'Super+Space';
-  const summon = () => { showWindow(); if (navReady) send('nav:view', { view: 'launcher' }); else pendingNav = { view: 'launcher' }; };
+  const to = LITE ? { view: 'orb', search: true } : { view: 'launcher' }; // Scorpion Voice is the orb: it has no chats or pages to jump to
+  const summon = () => { showWindow(); if (navReady) send('nav:view', to); else pendingNav = to; };
   for (const key of [wanted, 'Super+Alt+Space', 'Control+Shift+Space'].filter(Boolean)) {
     try { if (globalShortcut.register(key, summon)) { summonKey = key; break; } } catch { /* not a valid combination */ }
   }

@@ -164,7 +164,7 @@ export function initVoiceCopy({ $, api, S, esc, gb, toast, errText, beforeRecord
     if (S.view === 'settings') render();
   });
   return {
-    refresh: () => refresh().catch(() => {}),
+    refresh: () => (S.lite === true ? null : refresh().catch(() => {})), // Scorpion Voice doesn't have it (hidden in styles.css)
     // Leaving Settings closes the microphone.
     leave() { if (U.adding?.recording) { stopRecording(); U.adding.recording = false; } },
   };

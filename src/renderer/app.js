@@ -216,7 +216,7 @@ let welcome = null; // the spoken first start (welcome.js)
 let lookSettings = null; // Settings → General: Performance, the orb's look (settings-look.js)
 let interactBar = null; // Scorpion's taskbar inside the orb's screen (interact-taskbar.js)
 let palette = null; // the command palette, Ctrl+K (palette.js)
-let launcher = null; // the launcher panel, Alt+Space (launcher.js)
+let launcher = null; // the launcher panel, on the quick shortcut (launcher.js)
 let systemSettings = null; // Settings → This computer on Scorpion OS (settings-system.js)
 let musicPlayer = null; // Scorpion's own music player (music-player.js)
 let appUpdatesUi = null; // Settings → Updates on Windows and macOS (settings-app-updates.js)
@@ -2932,8 +2932,7 @@ function wire() {
   systemSettings = initSystemSettings({ $, esc, api, toast, errText });
   appUpdatesUi = initAppUpdates({ $, api, S, toast, errText });
   musicPlayer = initMusicPlayer({ api });
-  if (S.lite === true) $('#voice-copy-field')?.remove(); // Scorpion Voice doesn't have it
-  else voiceCopyUi = initVoiceCopy({ $, api, S, esc, gb, toast, errText, beforeRecording: () => { if (V.talk) stopTalk(); speaker.stop(); } });
+  voiceCopyUi = initVoiceCopy({ $, api, S, esc, gb, toast, errText, beforeRecording: () => { if (V.talk) stopTalk(); speaker.stop(); } });
   clockUi = initClockSettings({ $, api, toast, errText });
   buildDock = initBuildDock({ $, api, S, toast, errText, setSetting });
   // A web link opened from anywhere (a chat, the orb, the taskbar) shows in Scorpion's own browser: the chat view has its place.
@@ -2947,7 +2946,7 @@ function wire() {
   const onNav = ({ view, dir, select, signin, search, talk, query, section }) => {
     // Typing on the taskbar: the command palette, with what was typed.
     if (view === 'palette') { palette.open(query || ''); return; }
-    // Alt+Space from any app: the launcher.
+    // The quick shortcut, from any app: the launcher.
     if (view === 'launcher') { launcher?.open(); return; }
     // The "Updates ready" notice and "Software updates": Settings → This computer.
     // The taskbar's Customize…: Settings → Windows and taskbar.

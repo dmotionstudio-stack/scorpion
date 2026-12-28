@@ -6,7 +6,7 @@ import path from 'node:path';
 import * as vc from '../src/main/voice-copy.js';
 import { fitGraph } from '../src/main/onnx-fit.js';
 import { TOOLS } from '../src/main/tools.js';
-import { buildFunctions } from '../src/main/agent.js';
+import { buildFunctions, LITE_TOOLS } from '../src/main/agent.js';
 import { AI_MARK, CONSENT, looksReadable, passage, pcm16, readAloud, readWav, speechPieces, trimQuiet, wavHeader, wordsHeard } from '../src/shared/speech-text.js';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'scorpion-voicecopy-'));
@@ -166,4 +166,12 @@ test('the chat gets the tool only with a voice, never in Plan, and always asks',
 test('the process that speaks is one the app can start', () => {
   const file = path.join(import.meta.dirname, '..', 'src', 'main', 'voice-copy-process.js');
   assert.match(fs.readFileSync(file, 'utf8'), /process\.on\('disconnect'/); // it never outlives Scorpion
+});
+
+test('Scorpion Voice has no voice copying, and its shortcut still opens the orb', () => {
+  const read = (f) => fs.readFileSync(path.join(import.meta.dirname, '..', 'src', f), 'utf8');
+  assert.match(read('renderer/styles.css'), /body\.lite #voice-copy-field \{ display: none !important; \}/);
+  assert.match(read('main/main.js'), /voiceCopyReady: !LITE &&/);
+  assert.match(read('main/main.js'), /LITE \? \{ view: 'orb', search: true \} : \{ view: 'launcher' \}/);
+  assert.ok(!LITE_TOOLS.has('make_speech_file'));
 });

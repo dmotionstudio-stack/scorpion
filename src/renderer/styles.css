@@ -234,6 +234,7 @@ code, pre { font-family: var(--mono); }
 .progress { height: 6px; background: var(--panel-2); border-radius: 3px; overflow: hidden; }
 .progress > div { height: 100%; background: var(--accent); width: 0; transition: width .2s; }
 /* Settings → Copy my voice (voice-copy-ui.js) */
+body.lite #voice-copy-field { display: none !important; }
 #voice-copy textarea { width: 100%; }
 #voice-copy input[type="text"] { padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel-2); color: inherit; font: inherit; }
 #voice-copy .row { margin: 8px 0; }
