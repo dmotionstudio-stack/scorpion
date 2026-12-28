@@ -117,7 +117,9 @@ test('Scorpion Voice only talks and runs commands: no library, music, building, 
 test('the lite Settings are a Voice tab, a System tab and the Models page (Automatic by default)', async () => {
   const { groupsFor, sectionsFor, SETTINGS_GROUPS, GENERAL_SECTIONS } = await import('../src/renderer/settings-nav.js');
   assert.deepEqual(groupsFor(false), SETTINGS_GROUPS);
-  assert.deepEqual(sectionsFor(false), GENERAL_SECTIONS);
+  assert.deepEqual(sectionsFor(false, true), GENERAL_SECTIONS); // a local (sectools) build shows the Security tools tab
+  assert.deepEqual(sectionsFor(false), GENERAL_SECTIONS.filter(([id]) => id !== 'security')); // a released build drops it (no backend)
+  assert.ok(!sectionsFor(false).some(([id]) => id === 'security'));
   assert.deepEqual(groupsFor(true).map((g) => [g.id, g.views.map(([v]) => v)]), [['general', ['settings']], ['models', ['models']]]);
   assert.deepEqual(sectionsFor(true), [['voice', 'Voice'], ['system', 'System']]);
   assert.match(read('../src/renderer/styles.css'), /body\.lite \.sidebar, body\.lite \.sidebar-toggle \{ display: none !important; \}/);

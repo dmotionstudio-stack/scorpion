@@ -22,4 +22,8 @@ export const LITE_SECTIONS = new Set(['voice', 'system']);
 export const groupsFor = (lite) => (lite
   ? SETTINGS_GROUPS.map((g) => ({ ...g, views: g.views.filter(([v]) => LITE_VIEWS.has(v)) })).filter((g) => g.views.length)
   : SETTINGS_GROUPS);
-export const sectionsFor = (lite) => (lite ? GENERAL_SECTIONS.filter(([id]) => LITE_SECTIONS.has(id)).map(([id, label]) => [id, id === 'voice' ? 'Voice' : label]) : GENERAL_SECTIONS);
+// The Security tools section (Decepticon) ships only in a local build (see
+// src/main/sectools.js); released builds have no backend for it, so it is dropped.
+export const sectionsFor = (lite, sectools) => (lite
+  ? GENERAL_SECTIONS.filter(([id]) => LITE_SECTIONS.has(id)).map(([id, label]) => [id, id === 'voice' ? 'Voice' : label])
+  : GENERAL_SECTIONS.filter(([id]) => id !== 'security' || sectools === true));

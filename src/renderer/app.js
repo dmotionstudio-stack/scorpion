@@ -180,7 +180,7 @@ function renderSettingsNav(view) {
     `<button class="stab${g === group ? ' active' : ''}" data-view="${S.groupView?.[g.id] || g.views[0][0]}">${g.label}</button>`).join('');
   const pages = group && group.views.length > 1 ? group.views : [];
   // General is one page with a tab for each part of it.
-  const sections = view === 'settings' ? sectionsFor(S.lite === true) : [];
+  const sections = view === 'settings' ? sectionsFor(S.lite === true, S.sectools === true) : [];
   $('#settings-pages').innerHTML = sections.length
     ? sections.map(([id, label]) => `<button class="stab${id === generalSection() ? ' active' : ''}" data-section="${id}">${label}</button>`).join('')
     : pages.map(([v, label]) => `<button class="stab${v === view ? ' active' : ''}" data-view="${v}">${label}</button>`).join('');
@@ -190,7 +190,7 @@ function renderSettingsNav(view) {
 // General's tab: the last one you had open (kept on this computer).
 function generalSection() {
   if (!S.generalSection) { try { S.generalSection = localStorage.getItem('generalSection') || ''; } catch { /* default */ } }
-  const list = sectionsFor(S.lite === true);
+  const list = sectionsFor(S.lite === true, S.sectools === true);
   return list.some(([id]) => id === S.generalSection) ? S.generalSection : list[0][0];
 }
 // Shows only the fields of the open tab.
