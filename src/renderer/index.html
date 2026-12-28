@@ -7,6 +7,7 @@
   <title>Scorpion</title>
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="themes.css">
+  <link rel="stylesheet" href="conversation.css">
   <script type="importmap">{"imports":{"three":"/vendor/three/build/three.module.js","three/addons/":"/vendor/three/examples/jsm/"}}</script>
   <script type="module" src="app.js"></script>
 </head>
@@ -54,18 +55,8 @@
       <section class="view" id="view-chat">
         <header class="topbar">
           <button type="button" class="home-pill" id="topbar-home" title="Home (Alt+Home)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h5v-6h4v6h5V10"/></svg>Home</button>
+          <h1 class="chat-title" id="chat-title"></h1>
           <span class="agent-tag hidden" id="agent-tag"></span>
-          <div class="model-switch" title="Model used for every chat">
-            <span class="status" id="model-status"></span>
-            <select id="model-picker" aria-label="Model"></select>
-            <span class="model-note" id="model-note"></span>
-          </div>
-          <div class="model-switch think-switch" title="How long the model thinks before it answers. Less is faster, more is for hard questions">
-            <span class="muted small">Thinking</span>
-            <select id="thinking-picker" aria-label="Thinking">
-              <option value="auto">Auto</option><option value="off">Off (fastest)</option><option value="low">Quick</option><option value="medium">Normal</option><option value="high">Deep</option>
-            </select>
-          </div>
           <div class="spacer"></div>
           <button class="chip" id="workspace-chip" title="Folder the agent can work in"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span>No workspace</span></button>
           <button class="chip hidden" id="trust-chip" aria-pressed="false">Trust folder</button>
@@ -111,7 +102,7 @@
             <div class="model-loading-note hidden" id="model-loading-note" role="status" aria-live="polite"></div>
             <div class="slash-menu hidden" id="slash-menu" role="listbox" aria-label="Agents"></div>
             <div class="input-ghost" id="input-ghost" aria-hidden="true"></div>
-            <textarea id="input" rows="1" placeholder="Ask anything, or type / to run an agent…  (Enter to send, Shift+Enter for a new line)"></textarea>
+            <textarea id="input" rows="1" placeholder="Ask, or say what to do. Type / for an agent" title="Enter sends, Shift+Enter starts a new line" aria-label="Message Scorpion"></textarea>
             <div class="composer-bar">
               <div class="mode-menu" id="mode-menu">
                 <button type="button" class="mode-trigger" id="mode-trigger" aria-haspopup="menu" aria-expanded="false" title="Chat, Plan or Build, and whether Scorpion asks before it changes anything"><span id="mode-label">Build</span><span class="mode-auto" id="mode-auto" hidden>Auto-approve</span><svg class="ico caret" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
@@ -124,15 +115,26 @@
                 </div>
               </div>
               <span class="mode-hint muted small" id="mode-hint"></span>
+              <div class="model-switch" title="Model used for every chat">
+                <span class="status" id="model-status"></span>
+                <select id="model-picker" aria-label="Model"></select>
+                <span class="model-note" id="model-note"></span>
+              </div>
+              <div class="model-switch think-switch" title="How long the model thinks before it answers. Less is faster, more is for hard questions">
+                <span class="muted small">Thinking</span>
+                <select id="thinking-picker" aria-label="Thinking">
+                  <option value="auto">Auto</option><option value="off">Off (fastest)</option><option value="low">Quick</option><option value="medium">Normal</option><option value="high">Deep</option>
+                </select>
+              </div>
               <div class="voice-buttons" role="group" aria-label="Voice">
                 <button type="button" class="voice-btn" id="mic" title="Speak your message (sends when you pause)" aria-label="Speak a message" aria-pressed="false"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"/></svg></button>
                 <button type="button" class="voice-btn" id="talk" title="Conversation: talk hands-free, Scorpion answers aloud" aria-label="Conversation" aria-pressed="false"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4"/></svg></button>
                 <button type="button" class="voice-btn" id="read-aloud" title="Read replies aloud" aria-label="Read replies aloud" aria-pressed="false"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9.5l5 5M22 9.5l-5 5"/></svg></button>
               </div>
+              <button type="submit" class="btn primary" id="send" title="Send (Enter)" aria-label="Send"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+              <button type="button" class="btn danger hidden" id="stop" title="Hold down for 3 seconds to stop the answer" aria-label="Stop: hold down for 3 seconds"><span class="hold-fill" aria-hidden="true"></span><span class="hold-label">Hold to stop</span></button>
             </div>
           </div>
-          <button type="submit" class="btn primary" id="send">Send</button>
-          <button type="button" class="btn danger hidden" id="stop" title="Hold down for 3 seconds to stop the answer" aria-label="Stop: hold down for 3 seconds"><span class="hold-fill" aria-hidden="true"></span><span class="hold-label">Hold to stop</span></button>
         </form>
       </section>
 

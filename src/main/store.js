@@ -52,7 +52,7 @@ const DEFAULT_SETTINGS = {
   heartbeatMinutes: 60,
   heartbeatHours: '08:00-22:00', // active hours; outside them no check-ins
   heartbeatThreadId: null, // the "Check-ins" chat
-  theme: 'classic', // classic | hellfire | bloodmoon | smoke | molten | bone
+  theme: 'classic', // classic | hellfire | bloodmoon | smoke | molten | bone | clean
   glass: 'auto', // 'auto' (native glass where the OS supports it) or 'off'
   voiceSpeak: false, // read replies aloud
   voiceName: 'af_heart', // Kokoro voice id (English)

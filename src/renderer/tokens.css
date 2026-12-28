@@ -27,7 +27,7 @@
   --ease-pop: cubic-bezier(.2, .9, .3, 1.1);
 }
 /* The light theme: light glass and dark ink, so the shell reads on it. */
-html[data-theme="bone"] {
+html[data-theme="bone"], html[data-theme="clean"] {
   --shell-glass: rgba(246, 242, 233, .94);
   --shell-glass-2: rgba(255, 252, 245, .97);
   --shell-glass-3: rgba(240, 235, 224, .97);

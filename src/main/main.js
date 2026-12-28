@@ -284,7 +284,7 @@ function applyGlass() {
 }
 
 // Window background per theme, so nothing flashes before the page paints.
-const THEME_BG = { classic: '#0e0d0b', hellfire: '#0f0807', bloodmoon: '#0d0709', smoke: '#101214', molten: '#100c08', bone: '#f3eee3' };
+const THEME_BG = { classic: '#0e0d0b', hellfire: '#0f0807', bloodmoon: '#0d0709', smoke: '#101214', molten: '#100c08', bone: '#f3eee3', clean: '#ffffff' };
 const themeBg = () => THEME_BG[store.getSettings().theme] || THEME_BG.classic;
 
 // Scorpion Voice: the window stays hidden until the page has turned itself into the small orb (lite:ready), so the whole Scorpion screen never

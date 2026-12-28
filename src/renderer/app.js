@@ -123,8 +123,16 @@ async function refresh() {
 }
 
 // ---------- sidebar ----------
+// The chats by when they were last used: Today, Yesterday, The last 7 days, Older (by the calendar here, not by 24 hours).
+function chatWhen(at, now = Date.now()) {
+  const day = (t) => { const d = new Date(t); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000; };
+  const ago = day(now) - day(at || 0);
+  return ago <= 0 ? 'Today' : ago === 1 ? 'Yesterday' : ago < 7 ? 'The last 7 days' : 'Older';
+}
 function renderThreads() {
-  $('#threads').innerHTML = S.threads.map((t) => `
+  let last = '';
+  const head = (t) => { const w = chatWhen(t.updatedAt); if (w === last) return ''; last = w; return `<div class="threads-when">${w}</div>`; };
+  $('#threads').innerHTML = S.threads.map((t) => `${head(t)}
     <div class="thread ${S.thread?.id === t.id ? 'active' : ''}" data-id="${t.id}">
       ${S.running.has(t.id) ? '<span class="dot"></span>' : ''}
       <span class="t" title="${esc(t.title)}">${esc(t.title)}</span>
@@ -216,6 +224,7 @@ let modelScanUi = null; // Models → Scan this computer (model-scan-ui.js)
 // ---------- top bar ----------
 function renderTopbar() {
   renderModelSwitch();
+  $('#chat-title').textContent = (S.thread && S.threads.find((t) => t.id === S.thread.id)?.title) || S.thread?.title || 'New chat';
   const ws = S.thread?.workspace || S.settings.workspace;
   $('#workspace-chip').innerHTML = `${ICON.folder}<span>${esc(ws ? base(ws) : 'No workspace')}</span>`;
   $('#workspace-chip').title = ws ? `${ws}\nThis chat's workspace. Click to choose another folder.` : 'Choose a folder the agent can work in';
@@ -494,6 +503,17 @@ const SUGGESTIONS = [
   'Summarize my documents and list the key points.',
 ];
 
+// A short first line with more under it is the answer itself: it stands out. Not while it is written (it would jump), not a line that
+// only introduces what follows ("Here is the list:").
+function markLead(box) {
+  for (const msg of box.querySelectorAll('.msg.assistant')) {
+    if (msg.querySelector('.live-status')) continue;
+    const md = [...msg.children].filter((el) => el.classList.contains('md')).at(-1);
+    const p = md?.firstElementChild;
+    const text = p?.textContent.trim() || '';
+    if (p?.tagName === 'P' && p.nextElementSibling && text.length >= 12 && text.length <= 170 && !/[:：,;]$/.test(text) && !p.querySelector('br, img')) p.classList.add('lead');
+  }
+}
 function renderMessages(keepScroll) {
   const box = $('#messages');
   const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 120;
@@ -511,6 +531,7 @@ function renderMessages(keepScroll) {
       pre.appendChild(b);
     });
   }
+  markLead(box);
   box.querySelectorAll('.thought.thinking .body').forEach((el) => { el.scrollTop = el.scrollHeight; });
   if (!keepScroll || nearBottom) box.scrollTop = box.scrollHeight;
   renderPlanPanel();
@@ -2516,6 +2537,7 @@ const THEMES = [
   { id: 'smoke', name: 'Smoke', note: 'steel & amber', bg: '#101214', side: '#171a1d', accent: '#f0a830', text: '#e8ecef' },
   { id: 'molten', name: 'Molten', note: 'bronze & copper', bg: '#100c08', side: '#18120c', accent: '#e08a32', text: '#f4ece2' },
   { id: 'bone', name: 'Bone', note: 'light', bg: '#f3eee3', side: '#fbf8f1', accent: '#d4a20f', text: '#1d1a14' },
+  { id: 'clean', name: 'Clean', note: 'white & red', bg: '#ffffff', side: '#f6f3f1', accent: '#c23a21', text: '#1a1614' },
 ];
 
 function applyTheme() {

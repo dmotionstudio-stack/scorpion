@@ -82,6 +82,21 @@ html[data-theme="bone"] {
   --glass-line: rgba(0, 0, 0, 0.08); --glass-hover: rgba(0, 0, 0, 0.05); --glass-active: rgba(0, 0, 0, 0.08);
 }
 
+/* Clean: white paper, ink and one red */
+html[data-theme="clean"] {
+  color-scheme: light;
+  --bg: #ffffff; --panel: #ffffff; --panel-2: #f3efec; --border: #ddd5d0;
+  --text: #1a1614; --muted: #6b625d;
+  --accent: #c23a21; --accent-2: #c23a21; --accent-ink: #ffffff;
+  --accent-text: #b3301a;
+  --danger: #b3261e; --warn: #9a5b00;
+  --user-bubble: #fbe4de; --code-bg: #f6f3f1;
+  --glow-1: #f3c9bd; --glow-2: #efe3dc; --glow-3: #e9e3df;
+  --logo-wrap: #f6f3f1;
+  --glass-tint: rgba(246, 243, 241, 0.72); --glass-tint-css: rgba(246, 243, 241, 0.8);
+  --glass-line: rgba(0, 0, 0, 0.07); --glass-hover: rgba(0, 0, 0, 0.05); --glass-active: rgba(0, 0, 0, 0.08);
+}
+
 /* ---- shared styling that uses the theme tokens ---- */
 html[data-theme] .btn.primary { background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: var(--accent-ink); }
 html[data-theme] .btn.primary:hover { filter: brightness(1.08); }
@@ -146,11 +161,11 @@ html.glass-css[data-theme] body {
 @keyframes wait-in { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .wait-spinner, .wait-progress.indeterminate > div, .wait-overlay { animation: none; } }
 
-/* Bone (light): the home tiles' glow and scan lines are made for dark themes. */
-html[data-theme="bone"] .home-tool {
+/* Bone and Clean (light): the home tiles' glow and scan lines are made for dark themes. */
+html:is([data-theme="bone"], [data-theme="clean"]) .home-tool {
   background: radial-gradient(ellipse at 50% 0%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 70%), var(--panel);
   box-shadow: inset 0 0 18px var(--faint), 0 1px 3px rgba(0, 0, 0, .06);
 }
-html[data-theme="bone"] .home-tool::before { opacity: .06; }
-html[data-theme="bone"] .home-tool .name { color: var(--accent-text); text-shadow: none; }
-html[data-theme="bone"] .home-tool .ico { filter: none; }
+html:is([data-theme="bone"], [data-theme="clean"]) .home-tool::before { opacity: .06; }
+html:is([data-theme="bone"], [data-theme="clean"]) .home-tool .name { color: var(--accent-text); text-shadow: none; }
+html:is([data-theme="bone"], [data-theme="clean"]) .home-tool .ico { filter: none; }
