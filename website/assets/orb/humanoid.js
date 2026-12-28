@@ -15,6 +15,7 @@ import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 
 const TARGET = new THREE.Vector3(0, 0.45, 0); // what the camera looks at (its height follows the zoom: the figure always sits on the bottom edge)
 const HALF_FOV_TAN = Math.tan((40 / 2) * Math.PI / 180);
@@ -466,7 +467,29 @@ const LINES = { full: 1, subtle: 0.3, off: 0 };
 const STYLES = { hologram: 0, glass: 1, wireframe: 2 };
 const GLOWS = { soft: 0.7, normal: 1, bright: 1.35 };
 
-export function createHumanoid(container, { accent, quality = 'high', lines = 'subtle', style = 'hologram', glow = 'normal' } = {}) {
+// Floating over the apps (transparent): the figure's lines and lights are made for a whole screen; drawn at the size of a small window
+// they run together into one white box. So it is drawn at least this high and the finished picture is scaled down.
+const SHAPE_HEIGHT = 720;
+export const shapeRatio = (height, full = 1) => Math.max(full, SHAPE_HEIGHT / Math.max(1, height));
+// The last step of that picture: scaled down evenly, see-through where it is dark, fading out before the window's edge.
+const FLOAT_SHADER = {
+  uniforms: { tDiffuse: { value: null }, uSoft: { value: new THREE.Vector2() } },
+  vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `
+    uniform sampler2D tDiffuse; uniform vec2 uSoft; varying vec2 vUv;
+    void main() {
+      vec3 c = vec3(0.0);
+      for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) c += texture2D(tDiffuse, vUv + vec2(float(i), float(j)) * uSoft).rgb;
+      c /= 9.0;
+      float m = max(c.r, max(c.g, c.b));
+      vec2 edge = min(vUv, 1.0 - vUv);
+      float k = smoothstep(0.03, 0.12, m) * smoothstep(0.0, 0.12, edge.x) * smoothstep(0.0, 0.12, edge.y);
+      float a = min(m * 1.5, 1.0) * k;
+      gl_FragColor = vec4(min(c * 1.5 * k, vec3(a)), a);
+    }`,
+};
+
+export function createHumanoid(container, { accent, quality = 'high', lines = 'subtle', style = 'hologram', glow = 'normal', transparent = false } = {}) {
   if (!(lines in LINES)) lines = 'subtle';
   if (!(style in STYLES)) style = 'hologram';
   if (!(glow in GLOWS)) glow = 'normal';
@@ -476,7 +499,8 @@ export function createHumanoid(container, { accent, quality = 'high', lines = 's
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(40, (container.clientWidth || 1) / (container.clientHeight || 1), 0.1, 200);
-  const renderer = new THREE.WebGLRenderer({ antialias: !low, powerPreference: low ? 'low-power' : 'high-performance' });
+  const renderer = new THREE.WebGLRenderer({ antialias: !low, alpha: transparent, premultipliedAlpha: true, powerPreference: low ? 'low-power' : 'high-performance' });
+  if (transparent) renderer.setClearColor(0x000000, 0);
   const FULL_RATIO = low ? 1 : Math.min(window.devicePixelRatio, 1.5);
   renderer.setPixelRatio(FULL_RATIO);
   renderer.setSize(container.clientWidth || 1, container.clientHeight || 1);
@@ -489,6 +513,8 @@ export function createHumanoid(container, { accent, quality = 'high', lines = 's
   composer.addPass(new RenderPass(scene, camera));
   const bloom = new UnrealBloomPass(new THREE.Vector2(container.clientWidth || 1, container.clientHeight || 1), 0.85, 0.55, 0.3);
   composer.addPass(bloom);
+  const floatPass = transparent ? new ShaderPass(FLOAT_SHADER) : null;
+  if (floatPass) composer.addPass(floatPass);
 
   // ---- the figure ----
   const bodyU = {
@@ -572,7 +598,7 @@ export function createHumanoid(container, { accent, quality = 'high', lines = 's
   let pulseT = -1, pulsesLeft = 0;
   let styleName = style, glowK = GLOWS[glow];
   let perfLevel = 0, perfEma = 0, perfSlow = 0, useBloom = true, detailShare = 1; // frames dropping: bloom off first, then fewer pixels
-  const ratio = () => Math.min(FULL_RATIO, Math.max(0.5, FULL_RATIO * detailShare * (perfLevel >= 2 ? 0.7 : 1)));
+  const ratio = () => transparent ? shapeRatio(container.clientHeight, FULL_RATIO) : Math.min(FULL_RATIO, Math.max(0.5, FULL_RATIO * detailShare * (perfLevel >= 2 ? 0.7 : 1)));
   let heartFlash = -10; // when the heart orb last flared (a wave hello)
   let figYaw = 0;
   let idleK = 0; // how much it is idling (looking around on its own)
@@ -612,6 +638,13 @@ export function createHumanoid(container, { accent, quality = 'high', lines = 's
   function resize() {
     const w = container.clientWidth || 1;
     const h = container.clientHeight || 1;
+    if (floatPass) {
+      const r = ratio();
+      renderer.setPixelRatio(r);
+      composer.setPixelRatio(r);
+      const spread = r / (window.devicePixelRatio || 1) / 3; // a screen pixel's worth of drawn ones
+      floatPass.uniforms.uSoft.value.set(spread / (w * r), spread / (h * r));
+    }
     renderer.setSize(w, h);
     composer.setSize(w, h);
     camera.aspect = w / h;
@@ -646,7 +679,7 @@ export function createHumanoid(container, { accent, quality = 'high', lines = 's
       perfEma = perfEma ? perfEma * 0.92 + interval * 0.08 : interval;
       if (perfEma > (1000 / fpsCap) * 1.7) {
         perfSlow += interval / 1000;
-        if (perfSlow > 3) { perfLevel += 1; perfSlow = 0; perfEma = 0; useBloom = false; renderer.setPixelRatio(ratio()); resize(); }
+        if (perfSlow > 3) { perfLevel += 1; perfSlow = 0; perfEma = 0; useBloom = false; bloom.enabled = false; renderer.setPixelRatio(ratio()); resize(); }
       } else perfSlow = Math.max(0, perfSlow - interval / 1000);
     }
     const dt = Math.min(0.05, clock.getDelta());
@@ -751,7 +784,8 @@ export function createHumanoid(container, { accent, quality = 'high', lines = 's
     else { view.cx = ease(view.cx, 0.5, 4); view.cy = ease(view.cy, 0.5, 4); view.k = ease(view.k, 1, 4); }
     applyView();
     bloom.strength = (0.8 + level * 0.35 + (now.glow - 0.85) * 0.3) * (1 - 0.45 * now.listen) * glowK * (styleName === 'wireframe' ? 0.5 : 1);
-    if (useBloom) composer.render(); else renderer.render(scene, camera);
+    if (useBloom || floatPass) composer.render(); // (floating, the last step makes it see-through)
+    else renderer.render(scene, camera);
   }
 
   const api = {

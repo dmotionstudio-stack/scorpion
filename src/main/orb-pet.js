@@ -19,6 +19,7 @@ export function createOrbPet({ BrowserWindow, screen, preload, windowRects, enab
   let report = { on: false }; // what Scorpion's window says: { on, state, level, accent, look, lines, style, glow }
   let pending = null;
   let polling = false;
+  let started = false; // only between start() and stop() may the window exist: left behind, it would keep Scorpion running
 
   function make() {
     if (win && !win.isDestroyed()) return win;
@@ -66,12 +67,13 @@ export function createOrbPet({ BrowserWindow, screen, preload, windowRects, enab
   }
 
   async function update() {
-    if (polling) return;
+    if (polling || !started) return;
     polling = true;
     try {
       if (!report.on || !enabled()) return hide();
       const raw = await windowRects();
-      if (!raw) return hide();
+      if (!started) return; // stopped meanwhile
+      if (!raw || !report.on) return hide();
       const display = screen.getPrimaryDisplay();
       // The helper's pixels are physical; the work area is in DIPs.
       const others = raw.filter((w) => w.pid !== process.pid).map((w) => screen.screenToDipRect(null, { x: w.x, y: w.y, width: w.width, height: w.height }));
@@ -92,8 +94,8 @@ export function createOrbPet({ BrowserWindow, screen, preload, windowRects, enab
       if (was !== report.on) update();
       return true;
     },
-    start() { clearInterval(timer); timer = setInterval(update, POLL_MS); update(); },
-    stop() { clearInterval(timer); timer = 0; hide(); if (win && !win.isDestroyed()) win.destroy(); win = null; },
+    start() { started = true; clearInterval(timer); timer = setInterval(update, POLL_MS); update(); },
+    stop() { started = false; clearInterval(timer); timer = 0; hide(); if (win && !win.isDestroyed()) win.destroy(); win = null; },
     clicked() { onClick(); },
     update,
   };

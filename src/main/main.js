@@ -375,6 +375,7 @@ function createWindow() {
   win.on('focus', () => floatSync()); // Scorpion OS: the desktop in use, or an app
   win.on('blur', () => floatSync());
   win.on('closed', () => orbFloat?.stop()); // a small orb left behind would keep Scorpion running
+  win.on('closed', () => orbPet?.stop());
   win.loadURL('scorpion://app/index.html');
   if (LITE && !startHidden && !process.env.SCORPION_SCREENSHOT) {
     let shown = false;

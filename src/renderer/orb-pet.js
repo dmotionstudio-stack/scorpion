@@ -14,7 +14,7 @@ async function build(msg) {
   building = (async () => {
     orb?.dispose();
     stage.textContent = '';
-    const options = { accent: msg.accent, quality: 'low' }; // a small orb: the light kind, the graphics card is shared
+    const options = { accent: msg.accent, quality: 'low', transparent: true }; // a small orb: the light kind, the graphics card is shared
     orb = look === 'humanoid'
       ? await import('./humanoid.js').then(({ createHumanoid }) => createHumanoid(stage, { ...options, lines: msg.lines, style: msg.style, glow: msg.glow }))
       : await import('./orb.js').then(({ createOrb }) => createOrb(stage, options));
