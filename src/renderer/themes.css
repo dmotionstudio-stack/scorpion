@@ -137,6 +137,18 @@ html[data-theme="horizon"] {
   --glass-tint: rgba(20, 12, 34, 0.55); --glass-tint-css: rgba(29, 23, 64, 0.62);
 }
 
+html[data-theme="canvas"] {
+  color-scheme: dark;
+  --bg: #0b0e1c; --panel: #141a30; --panel-2: #1b2342; --border: #2a3350;
+  --text: #eaf0fb; --muted: #9aa6c0;
+  --accent: #f5b321; --accent-2: #e8842e; --accent-ink: #1a1206;
+  --accent-bright: #fde08a; --accent-deep: #d8631f; --accent-rgb: 245, 179, 33;
+  --danger: #ff7272; --warn: #ffb547;
+  --user-bubble: #20284a; --code-bg: #080b16;
+  --glow-1: #f5b321; --glow-2: #7f93ff; --glow-3: #1b2342;
+  --glass-tint: rgba(10, 13, 26, 0.55); --glass-tint-css: rgba(20, 26, 48, 0.62);
+}
+
 /* ---- shared styling that uses the theme tokens ---- */
 html[data-theme] .btn.primary { background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: var(--accent-ink); }
 html[data-theme] .btn.primary:hover { filter: brightness(1.08); }

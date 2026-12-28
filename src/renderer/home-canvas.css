@@ -1,0 +1,116 @@
+/* Home in the Canvas look (home-canvas.js, theme "canvas"): Scorpion OS as an endless board of
+   frameless, draggable cards you pan and zoom, with a summon puck and a minimap. The board chrome
+   (puck, minimap, brand) stays fixed; only the .cv-world layer pans and scales. */
+
+html[data-theme="canvas"] #home-page { padding: 0; }
+
+.cv {
+  position: relative; width: 100%; height: 100%; overflow: hidden; color: #eaf0fb; font-family: inherit;
+  background:
+    radial-gradient(90% 70% at 28% 18%, rgba(120, 150, 255, .1), transparent 55%),
+    radial-gradient(70% 60% at 86% 104%, rgba(245, 179, 33, .12), transparent 55%),
+    linear-gradient(160deg, #090b14, #0b0e1c 60%, #090a12);
+  touch-action: none; user-select: none;
+}
+.cv-bg {
+  position: absolute; inset: 0; z-index: 0; cursor: grab;
+  background-image: radial-gradient(rgba(140, 160, 220, .12) 1px, transparent 1.4px);
+  background-size: 34px 34px;
+}
+.cv.panning .cv-bg { cursor: grabbing; }
+
+.cv-world { position: absolute; inset: 0; z-index: 1; transform-origin: 0 0; will-change: transform; }
+
+/* ---- frameless glass card ---- */
+.cv-card {
+  position: absolute; border-radius: 14px; background: rgba(17, 21, 35, .72); border: 1px solid rgba(255, 255, 255, .09);
+  backdrop-filter: blur(16px); box-shadow: 0 26px 60px rgba(0, 0, 0, .5), inset 0 1px 0 rgba(255, 255, 255, .06);
+}
+.cv-card::before { content: ""; position: absolute; top: 0; left: 18px; right: 18px; height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(253, 224, 138, .55), rgba(127, 147, 255, .45), transparent); }
+.cv-grip { display: flex; align-items: center; gap: 8px; padding: 11px 13px 8px; cursor: grab; font-size: 12px; font-weight: 500; color: #dfe6f5; }
+.cv-grip:active { cursor: grabbing; }
+.cv-grip .ico { width: 15px; height: 15px; fill: none; stroke: var(--cv-accent, #fde08a); }
+.cv-body { padding: 0 13px 13px; }
+
+.cv-ico { width: 16px; height: 16px; fill: currentColor; }
+.cv-empty { margin: 2px 0 10px; font-size: 12px; color: #9aa6c0; line-height: 1.5; }
+
+/* card buttons */
+.cv-card-go { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #fde08a; background: rgba(253, 224, 138, .1);
+  border: 1px solid rgba(253, 224, 138, .28); border-radius: 9px; padding: 7px 11px; cursor: pointer; }
+.cv-card-go:hover { background: rgba(253, 224, 138, .18); }
+.cv-card-go .cv-ico { width: 14px; height: 14px; }
+
+/* chat card */
+.cv-chat-state { display: block; width: 100%; text-align: left; font-size: 12px; color: #fde08a; background: rgba(253, 224, 138, .12);
+  border: 1px solid rgba(253, 224, 138, .3); border-radius: 9px; padding: 8px 10px; cursor: pointer; margin-bottom: 8px; }
+.cv-chat-state.need { color: #ffd27a; border-color: rgba(232, 132, 46, .45); background: rgba(232, 132, 46, .14); }
+.cv-chat-rows { display: flex; flex-direction: column; gap: 3px; margin-bottom: 9px; }
+.cv-chat-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: none; border: none; cursor: pointer;
+  color: #cdd3e0; text-align: left; padding: 4px 0; font-size: 12px; }
+.cv-chat-row .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cv-chat-row .s { flex: none; font-size: 10px; color: #8a93a6; }
+.cv-chat-row:hover .t { color: #fde08a; }
+
+/* chips in cards */
+.cv-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.cv-chip { font-size: 12px; color: #c7d2ec; background: rgba(255, 255, 255, .05); border: 1px solid rgba(255, 255, 255, .1);
+  border-radius: 9px; padding: 7px 11px; cursor: pointer; }
+.cv-chip:hover { background: rgba(255, 255, 255, .1); color: #fff; }
+
+/* system rings */
+.cv-rings { display: flex; gap: 16px; }
+.cv-ring { display: flex; flex-direction: column; align-items: center; gap: 5px; font-size: 10px; color: #8a93a6; }
+.cv-ring { position: relative; }
+.cv-ring b { width: 46px; height: 46px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 500; color: #eaf0fb;
+  background: radial-gradient(closest-side, #141827 70%, transparent 71%),
+    conic-gradient(#fde08a calc(var(--pct) * 1%), rgba(255, 255, 255, .14) 0); }
+
+/* ---- fixed board chrome ---- */
+.cv-top { position: absolute; top: 15px; left: 18px; z-index: 5; display: flex; align-items: center; gap: 14px; }
+.cv-brand { font-size: 13px; letter-spacing: .4px; color: #cfd6e6; } .cv-brand b { font-weight: 600; } .cv-brand i { font-style: normal; color: #fde08a; }
+.cv-greet { font-size: 12px; color: #9aa6c0; }
+.cv-look { position: absolute; top: 14px; right: 16px; z-index: 5; font-size: 12px; color: #cfd6e6; background: rgba(255, 255, 255, .08);
+  border: 1px solid rgba(255, 255, 255, .16); border-radius: 10px; padding: 7px 12px; cursor: pointer; backdrop-filter: blur(8px); }
+.cv-look:hover { background: rgba(255, 255, 255, .16); }
+
+.cv-hint { position: absolute; right: 18px; bottom: 24px; z-index: 5; display: flex; align-items: center; gap: 6px; font-size: 11px; color: #5a647e; }
+.cv-hint .cv-ico { width: 14px; height: 14px; fill: none; stroke: currentColor; }
+
+.cv-zoom { position: absolute; right: 18px; bottom: 54px; z-index: 5; display: flex; flex-direction: column; gap: 5px; }
+.cv-zoom button { width: 30px; height: 30px; border-radius: 9px; font-size: 16px; line-height: 1; color: #cfd6e6; cursor: pointer;
+  background: rgba(14, 17, 29, .7); border: 1px solid rgba(255, 255, 255, .12); backdrop-filter: blur(8px); }
+.cv-zoom button:hover { background: rgba(255, 255, 255, .12); color: #fff; }
+
+.cv-map { position: absolute; left: 18px; bottom: 22px; z-index: 5; width: 140px; height: 94px; border-radius: 10px;
+  background: rgba(9, 11, 20, .6); border: 1px solid rgba(255, 255, 255, .12); cursor: pointer; }
+
+/* ---- summon puck ---- */
+@property --cv-ang { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+@keyframes cv-hue { to { --cv-ang: 360deg; } }
+@keyframes cv-ripple { 0% { transform: scale(1); opacity: .6; } 100% { transform: scale(2.4); opacity: 0; } }
+
+.cv-puck { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 6; width: min(470px, calc(100% - 180px));
+  background: rgba(14, 17, 29, .82); border: 1px solid rgba(255, 255, 255, .1); border-radius: 18px; padding: 13px; backdrop-filter: blur(22px);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, .6); }
+.cv-ask { position: relative; display: flex; align-items: center; gap: 11px; padding: 11px 14px; border-radius: 13px; background: rgba(9, 11, 20, .85); }
+.cv-ask::before { content: ""; position: absolute; inset: -1.5px; border-radius: 14px; z-index: -1;
+  background: conic-gradient(from var(--cv-ang, 0deg), #fde08a, #f5b321, #7f93ff, #4fd1e0, #fde08a); animation: cv-hue 6s linear infinite; }
+.cv-orb { position: relative; width: 28px; height: 28px; border-radius: 50%; flex: none; display: flex; align-items: center; justify-content: center;
+  background: radial-gradient(circle at 38% 34%, #fff, #fde08a 55%, #f5b321); }
+.cv-orb::after { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 1.5px solid rgba(253, 224, 138, .55); animation: cv-ripple 2.6s ease-out infinite; }
+.cv-orb .cv-ico { width: 14px; height: 14px; fill: #5a3c06; }
+.cv-ask input { flex: 1; min-width: 0; background: none; border: none; outline: none; color: #eaf0fb; font-size: 13px; font-family: inherit; }
+.cv-ask input::placeholder { color: #9aa6c0; }
+.cv-ask-send { background: none; border: none; cursor: pointer; display: inline-flex; padding: 2px; }
+.cv-ask-send .cv-ico { width: 18px; height: 18px; fill: none; stroke: #fde08a; }
+.cv-sumchips { display: flex; gap: 8px; margin-top: 11px; justify-content: center; flex-wrap: wrap; }
+.cv-sumchip { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: #c7d2ec; background: rgba(255, 255, 255, .05);
+  border: 1px solid rgba(255, 255, 255, .09); border-radius: 11px; padding: 7px 11px; cursor: pointer; }
+.cv-sumchip:hover { background: rgba(255, 255, 255, .1); color: #fff; }
+.cv-sumchip .ico { width: 14px; height: 14px; fill: none; stroke: currentColor; }
+
+@media (prefers-reduced-motion: reduce) {
+  .cv-ask::before, .cv-orb::after { animation: none; }
+}
