@@ -68,7 +68,7 @@ const DEFAULT_SETTINGS = {
   fullWallpaper: 'system', // full mode's desktop background: 'system' (the desktop's picture), 'theme' (the theme's colours), 'none', or a picture's path
   uiScale: 'auto', // the size of Scorpion's screens: "auto" or 1 to 2.5 (ui-scale.js)
   fullModeAtStart: true, // Scorpion starts in full mode: the whole screen, over every window (Ctrl+Esc or Esc twice to leave, F11 back)
-  orbShortcut: 'Super+Space', // brings up the orb with its search ready (falls back to Win+Alt+Space)
+  orbShortcut: 'Super+Space', // brings up the launcher (falls back to Win+Alt+Space)
   // Scorpion's taskbar: pinned apps ({ id, name }: a Start menu app or a program path), the
   // person's own groups of them ({ id, name, apps: [pinned ids] }: one icon that drops down
   // its apps), an app's open windows combined under one icon, app

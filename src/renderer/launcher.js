@@ -1,4 +1,4 @@
-// The Launcher: a centred panel that opens on Alt+Space over whatever you are
+// The Launcher: a centred panel that opens on the quick shortcut (Win+Space unless changed) over whatever you are
 // doing. One ask box that sends to Scorpion, your apps as tiles, and a few
 // places to jump to. It opens nothing on its own and keeps no history; the ask
 // starts a fresh chat, exactly like the Home screen's box.
@@ -25,7 +25,7 @@ export function initLauncher({ $, esc, api, toast, errText, ask, openApp, places
         </button>
       </form>
       <div class="lx-body" id="lx-body"></div>
-      <div class="lx-foot"><span class="lx-foot-left">Enter asks Scorpion · Esc closes</span><span>Alt + Space opens this from any app</span></div>
+      <div class="lx-foot"><span class="lx-foot-left">Enter asks Scorpion · Esc closes</span><span>Its shortcut is in Settings → General → Orb</span></div>
     </div>`;
   document.body.appendChild(root);
   const input = $('#lx-input');
