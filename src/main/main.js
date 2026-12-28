@@ -44,7 +44,10 @@ import { summarizeIfLong, needsSummary, SUMMARY_NOW, IDLE_SUMMARY_MS, dream, dre
 import * as remote from './remote.js';
 import * as secrets from './secrets.js';
 import * as mcp from './mcp.js';
-import * as decepticon from './decepticon.js';
+import { SECTOOLS } from './sectools.js';
+// Security tools are a local build only: in a released build SECTOOLS is false,
+// decepticon.js is left out of the package, and this import never runs.
+const decepticon = SECTOOLS ? await import('./decepticon.js') : null;
 import * as workspaces from './workspaces.js';
 import { recentActivity } from './activity.js';
 import * as desktop from './shell.js';
@@ -707,6 +710,7 @@ async function state() {
     schedules: scheduleView(),
     loginStart: loginStart(),
     lite: LITE,
+    sectools: SECTOOLS, // a local build only: shows the Security Lab (Decepticon)
     fullMode,
     live: process.platform === 'linux' && winctl.isLiveSession(), // Scorpion OS from the ISO or a USB stick
     taskbarInset: taskbarInset(),
@@ -1097,6 +1101,7 @@ let taskThread = null; // the voice task shown on the screen
 let taskKeyOn = false;
 let ordersNo = 0;
 let ordersRunning = null; // plain spoken orders being carried out (h('lite:control'))
+let labRun = null; // the Security Lab's current streaming Decepticon run (AbortController), or null
 function taskKey(on) {
   try {
     if (on && !taskKeyOn) taskKeyOn = globalShortcut.register(RC_KEY, () => { ordersRunning?.abort(); running.get(taskThread)?.abort(); send('lite:stop', {}); });
@@ -1292,7 +1297,7 @@ const toolFlags = () => ({
   mediaReady: Object.values(mediaModelStatus()).some((m) => m.installed),
   visionReady: visionStatus().installed,
   voiceCopyReady: !LITE && voiceCopy.voiceCopyReady(),
-  decepticonReady: !LITE && Boolean(store.getSettings().decepticon),
+  decepticonReady: !LITE && SECTOOLS && Boolean(store.getSettings().decepticon),
   windowsReady: process.platform === 'win32' || process.platform === 'linux' || process.platform === 'darwin', // the agent can run the computer (apps, windows, files, settings)
   extraTools: extraTools(),
 });
@@ -1551,6 +1556,7 @@ function agentServices(settings, signal) {
       return voiceCopy.makeSpeech({ text, voice: who, name, folder }, { signal, onProgress: (p) => progress?.(`Part ${p.done} of ${p.total} is ready`) });
     },
     async runDecepticon({ task, agent, progress }) {
+      if (!SECTOOLS || !decepticon) throw new Error('The security tools are not in this build.');
       if (!store.getSettings().decepticon) throw new Error('The Decepticon tools are turned off (Settings → General → Security tools).');
       progress?.('Decepticon is working…');
       const r = await decepticon.startRun({ url: store.getSettings().decepticonUrl, task, agent, signal });
@@ -2409,26 +2415,56 @@ function registerIpc() {
     if (s) await connectMcp(s);
     return mcpView();
   });
-  // ---- Decepticon red-team tools (Settings → General → Security tools) ----
+  // ---- Decepticon red-team tools (Security Lab; a local build only) ----
   // Scorpion only connects to a Decepticon server the user runs themselves on
   // this computer. It installs nothing, runs nothing, and never picks a target.
-  h('decepticon:status', () => decepticon.status(store.getSettings()));
-  h('decepticon:save', (url) => {
-    const clean = String(url || '').trim();
-    if (clean) decepticon.normalizeUrl(clean); // reject a non-local address up front
-    send('settings:changed', store.updateSettings({ decepticonUrl: clean }));
-    return decepticon.status(store.getSettings());
-  });
-  h('decepticon:connect', async (url) => {
-    if (!store.getSettings().decepticon) throw new Error('Turn on the Decepticon tools first.');
-    const target = String(url || '').trim() || store.getSettings().decepticonUrl;
-    return decepticon.connect(target);
-  });
-  h('decepticon:open', (url) => {
-    if (!store.getSettings().decepticon) return false;
-    const origin = decepticon.normalizeUrl(url || store.getSettings().decepticonUrl);
-    return openLink(origin); // Decepticon's own interface, in Scorpion's browser pane
-  });
+  // The whole block is absent from released builds (SECTOOLS is false there).
+  if (SECTOOLS && decepticon) {
+    h('decepticon:status', () => decepticon.status(store.getSettings()));
+    h('decepticon:save', (url) => {
+      const clean = String(url || '').trim();
+      if (clean) decepticon.normalizeUrl(clean); // reject a non-local address up front
+      send('settings:changed', store.updateSettings({ decepticonUrl: clean }));
+      return decepticon.status(store.getSettings());
+    });
+    h('decepticon:connect', async (url) => {
+      if (!store.getSettings().decepticon) throw new Error('Turn on the Decepticon tools first.');
+      const target = String(url || '').trim() || store.getSettings().decepticonUrl;
+      return decepticon.connect(target);
+    });
+    h('decepticon:open', (url) => {
+      if (!store.getSettings().decepticon) return false;
+      const origin = decepticon.normalizeUrl(url || store.getSettings().decepticonUrl);
+      return openLink(origin); // Decepticon's own interface, in Scorpion's browser pane
+    });
+    // The Security Lab's live run: stream each step to the renderer. Only one run
+    // at a time; a second start stops the first. The user names the target.
+    h('decepticon:run', async ({ task, agent, url } = {}) => {
+      if (!store.getSettings().decepticon) throw new Error('Turn on the Decepticon tools first.');
+      labRun?.abort();
+      const ctrl = new AbortController();
+      labRun = ctrl;
+      const runId = Date.now();
+      send('decepticon:event', { runId, phase: 'start', agent: String(agent || 'decepticon') });
+      try {
+        const r = await decepticon.streamRun({
+          url: url || store.getSettings().decepticonUrl, task, agent, signal: ctrl.signal,
+          onEvent: (ev) => send('decepticon:event', { runId, phase: 'step', type: ev.type, text: ev.text }),
+        });
+        logUnrestricted({ name: 'decepticon', summary: `ran ${r.graph}`, args: {} });
+        send('decepticon:event', { runId, phase: 'done', text: r.text });
+        return { ok: true, runId };
+      } catch (err) {
+        const stopped = ctrl.signal.aborted;
+        send('decepticon:event', { runId, phase: stopped ? 'stopped' : 'error', text: stopped ? 'Stopped.' : (err?.message || 'The run failed.') });
+        if (stopped) return { ok: false, stopped: true, runId };
+        throw err;
+      } finally {
+        if (labRun === ctrl) labRun = null;
+      }
+    });
+    h('decepticon:stop', () => { labRun?.abort(); labRun = null; return true; });
+  }
   h('sources:test', async (id) => {
     const p = sourceById(id);
     if (!p?.remote) throw new Error('Unknown source');

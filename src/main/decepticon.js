@@ -133,6 +133,135 @@ export async function startRun({ url, task, agent, signal, timeout = 10 * 60_000
   return { graph, text: resultText(r.data) || 'Decepticon finished but returned nothing.' };
 }
 
+// ---- live streaming -------------------------------------------------------
+// The workspace (Security Lab) streams a run so each step shows as it happens.
+// LangGraph answers /runs/stream as Server-Sent Events; these parse that stream.
+
+// Split a growing SSE buffer into complete events. Returns the finished events
+// and the trailing partial text to keep for the next chunk. Pure, so it is tested.
+export function parseSSE(buffer) {
+  const events = [];
+  let rest = String(buffer || '').replace(/\r\n/g, '\n');
+  let i;
+  while ((i = rest.indexOf('\n\n')) >= 0) {
+    const block = rest.slice(0, i);
+    rest = rest.slice(i + 2);
+    let event = 'message';
+    const data = [];
+    for (const line of block.split('\n')) {
+      if (line.startsWith('event:')) event = line.slice(6).trim();
+      else if (line.startsWith('data:')) data.push(line.slice(5).replace(/^ /, ''));
+    }
+    if (data.length) {
+      const raw = data.join('\n');
+      let parsed = raw;
+      try { parsed = JSON.parse(raw); } catch { /* keep as text */ }
+      events.push({ event, data: parsed });
+    }
+  }
+  return { events, rest };
+}
+
+// Pull a readable { type, text } out of one stream event, or null when it carries
+// no text (a heartbeat or an end marker). `type` labels the step (the graph node,
+// or 'message'); the workspace shows it as the little tag beside each line.
+export function eventText(ev) {
+  if (!ev) return null;
+  const name = String(ev.event || '').toLowerCase();
+  const d = ev.data;
+  if (name === 'error') return { type: 'error', text: typeof d === 'string' ? d : (d && (d.error || d.message || d.detail)) || 'Decepticon reported an error.' };
+  if (name === 'end' || name === 'done') return null;
+  const flat = (c) => Array.isArray(c) ? c.map((p) => (typeof p === 'string' ? p : (p && (p.text || p.content)) || '')).join('') : (typeof c === 'string' ? c : '');
+  const fromMessages = (arr) => arr.map((m) => flat(m && m.content)).filter(Boolean).join('\n');
+  if (name.startsWith('messages')) {
+    const msg = Array.isArray(d) ? d[0] : d;
+    const text = flat(msg && msg.content);
+    return text ? { type: 'message', text } : null;
+  }
+  if (name.startsWith('updates') && d && typeof d === 'object') {
+    for (const [node, out] of Object.entries(d)) {
+      const msgs = out && Array.isArray(out.messages) ? out.messages : null;
+      const text = msgs ? fromMessages(msgs) : (typeof out === 'string' ? out : '');
+      if (text) return { type: node || 'update', text };
+    }
+    return null;
+  }
+  if (d && typeof d === 'object' && Array.isArray(d.messages)) {
+    const text = fromMessages(d.messages);
+    return text ? { type: 'message', text } : null;
+  }
+  if (typeof d === 'string' && d.trim()) return { type: name || 'message', text: d.trim() };
+  return null;
+}
+
+// Start a run and report each step through onEvent as it streams in. Same safety
+// as startRun: loopback only, the user supplies the task and the target. Falls
+// back to a single blocking run when the server does not offer streaming.
+export async function streamRun({ url, task, agent, signal, onEvent, timeout = 30 * 60_000 } = {}) {
+  const origin = normalizeUrl(url);
+  const text = String(task || '').trim();
+  if (!text) throw new Error('Say what Decepticon should do, including the target you are authorized to test.');
+  const graph = String(agent || '').trim() || 'decepticon';
+  const input = { messages: [{ role: 'user', content: text }] };
+  const reqBody = { assistant_id: graph, input, stream_mode: ['updates', 'messages'] };
+
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeout);
+  const onAbort = () => ctrl.abort();
+  if (signal) { if (signal.aborted) ctrl.abort(); else signal.addEventListener('abort', onAbort, { once: true }); }
+  const emit = (ev) => { if (ev) { try { onEvent?.(ev); } catch { /* the listener's problem */ } } };
+  const headers = { 'Content-Type': 'application/json', Accept: 'text/event-stream' };
+  const post = (u) => fetch(u, { method: 'POST', headers, body: JSON.stringify(reqBody), signal: ctrl.signal });
+
+  let out = '';
+  const consume = async (res) => {
+    if (!res.body || !res.body.getReader) return false;
+    const reader = res.body.getReader();
+    const td = new TextDecoder();
+    let buf = '';
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += td.decode(value, { stream: true });
+      const parsed = parseSSE(buf);
+      buf = parsed.rest;
+      for (const e of parsed.events) {
+        const t = eventText(e);
+        if (!t) continue;
+        if (t.type === 'error') throw new Error(t.text);
+        out = t.text;
+        emit(t);
+      }
+    }
+    return true;
+  };
+
+  try {
+    let res = await post(`${origin}/runs/stream`);
+    if (res.status === 404 || res.status === 405) {
+      const t = await ask(`${origin}/threads`, { method: 'POST', body: {}, timeout: TIMEOUT, signal: ctrl.signal });
+      const threadId = t.ok && t.data && (t.data.thread_id || t.data.id);
+      if (threadId) res = await post(`${origin}/threads/${threadId}/runs/stream`);
+    }
+    if (!res.ok || !res.body) {
+      // No streaming here — fall back to a single blocking run so it still works.
+      const r = await startRun({ url: origin, task: text, agent: graph, signal: ctrl.signal, timeout });
+      emit({ type: 'message', text: r.text });
+      return { graph, text: r.text };
+    }
+    const streamed = await consume(res);
+    if (!streamed) {
+      const r = await startRun({ url: origin, task: text, agent: graph, signal: ctrl.signal, timeout });
+      emit({ type: 'message', text: r.text });
+      return { graph, text: r.text };
+    }
+    return { graph, text: out };
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', onAbort);
+  }
+}
+
 // What the Settings tab shows. Never reaches the network — it only reports the
 // stored choice and address. The renderer calls connect() to actually probe.
 export function status(settings = {}) {

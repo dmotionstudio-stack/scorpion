@@ -18,7 +18,9 @@
     "dist:portable": "electron-builder --win dir && node scripts/make-portable.mjs",
     "dist:linux": "electron-builder --linux",
     "dist:lite:win": "node scripts/make-lite-config.mjs && electron-builder --win --x64 --config electron-builder.lite.json --publish never && node scripts/make-update-pack.mjs",
-    "dist:lite:mac": "node scripts/make-lite-config.mjs && electron-builder --mac --config electron-builder.lite.json --publish never"
+    "dist:lite:mac": "node scripts/make-lite-config.mjs && electron-builder --mac --config electron-builder.lite.json --publish never",
+    "start:lab": "node scripts/start-lab.mjs",
+    "dist:lab:win": "node scripts/make-lab-config.mjs && electron-builder --win --x64 --config electron-builder.lab.json --publish never"
   },
   "dependencies": {
     "@huggingface/transformers": "3.8.1",
@@ -57,6 +59,9 @@
       "src/**/*",
       "package.json",
       "!**/*.map",
+      "!src/main/decepticon.js",
+      "!src/renderer/security-lab.js",
+      "!src/renderer/security-lab.css",
       "!node_modules/@node-llama-cpp/win-x64-cuda/**",
       "!node_modules/@node-llama-cpp/win-x64-cuda-ext/**",
       "!node_modules/@node-llama-cpp/win-arm64/**",

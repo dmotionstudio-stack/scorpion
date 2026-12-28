@@ -12,3 +12,5 @@ os/out/
 vendor/
 electron-builder.lite.json
 release-lite/
+electron-builder.lab.json
+release-lab/

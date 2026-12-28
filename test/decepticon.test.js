@@ -1,7 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import * as dec from '../src/main/decepticon.js';
+import { readSectools } from '../src/main/sectools.js';
 import { buildFunctions, LITE_TOOLS } from '../src/main/agent.js';
 import { TOOLS } from '../src/main/tools.js';
 
@@ -134,4 +138,93 @@ test('run_decepticon is gated: only when the tools are on, never in plan or help
   assert.equal(TOOLS.run_decepticon.approve({}), 'always');
   assert.match(TOOLS.run_decepticon.describeAction({ task: 'scan 10.0.0.5 (lab)', agent: 'recon' }), /Decepticon.*"recon".*scan 10\.0\.0\.5 \(lab\)/);
   assert.ok(!LITE_TOOLS.has('run_decepticon'));
+});
+
+// ---- live streaming (the Security Lab console) ----
+
+test('parseSSE splits complete events and keeps the partial tail', () => {
+  const a = dec.parseSSE('event: updates\ndata: {"n":1}\n\nevent: messages\ndata: ');
+  assert.equal(a.events.length, 1);
+  assert.equal(a.events[0].event, 'updates');
+  assert.deepEqual(a.events[0].data, { n: 1 });
+  assert.equal(a.rest, 'event: messages\ndata: ');
+  const b = dec.parseSSE(`${a.rest}[{"content":"hi"}]\n\n`);
+  assert.equal(b.events[0].event, 'messages');
+  assert.deepEqual(b.events[0].data, [{ content: 'hi' }]);
+  assert.equal(b.rest, '');
+});
+
+test('parseSSE tolerates CRLF and plain-text data', () => {
+  const r = dec.parseSSE('event: note\r\ndata: plain text\r\n\r\n');
+  assert.equal(r.events[0].event, 'note');
+  assert.equal(r.events[0].data, 'plain text');
+});
+
+test('eventText reads messages, updates and errors, and ignores end markers', () => {
+  assert.deepEqual(dec.eventText({ event: 'messages/partial', data: [{ content: 'scanning' }] }), { type: 'message', text: 'scanning' });
+  assert.deepEqual(dec.eventText({ event: 'updates', data: { recon: { messages: [{ content: 'found 3 hosts' }] } } }), { type: 'recon', text: 'found 3 hosts' });
+  assert.deepEqual(dec.eventText({ event: 'error', data: { error: 'boom' } }), { type: 'error', text: 'boom' });
+  assert.equal(dec.eventText({ event: 'end', data: '[DONE]' }), null);
+  assert.equal(dec.eventText({ event: 'messages', data: [{ content: '' }] }), null);
+});
+
+test('streamRun streams each step and returns the last text', async () => {
+  const seen = [];
+  const { server, url } = await fakeServer((req, res) => {
+    if (req.url === '/runs/stream' && req.method === 'POST') {
+      res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      res.write('event: updates\ndata: {"recon":{"messages":[{"content":"3 hosts up"}]}}\n\n');
+      res.write('event: messages\ndata: [{"content":"scan done"}]\n\n');
+      return res.end();
+    }
+    res.writeHead(404); res.end();
+  });
+  try {
+    const r = await dec.streamRun({ url, task: 'map my lab 127.0.0.1', agent: 'recon', onEvent: (e) => seen.push(e) });
+    assert.deepEqual(seen, [{ type: 'recon', text: '3 hosts up' }, { type: 'message', text: 'scan done' }]);
+    assert.equal(r.text, 'scan done');
+    assert.equal(r.graph, 'recon');
+  } finally { server.close(); }
+});
+
+test('streamRun falls back to a blocking run when there is no stream endpoint', async () => {
+  const seen = [];
+  const { server, url } = await fakeServer((req, res) => {
+    if (req.url === '/runs/stream') { res.writeHead(404); return res.end(); }
+    if (req.url === '/threads') { res.writeHead(404); return res.end(); }
+    if (req.url === '/runs/wait' && req.method === 'POST') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end('{"messages":[{"role":"assistant","content":"blocking result"}]}'); }
+    res.writeHead(404); res.end();
+  });
+  try {
+    const r = await dec.streamRun({ url, task: 'test my own host', onEvent: (e) => seen.push(e) });
+    assert.equal(r.text, 'blocking result');
+    assert.deepEqual(seen, [{ type: 'message', text: 'blocking result' }]);
+  } finally { server.close(); }
+});
+
+test('streamRun refuses an empty task or a non-local url', async () => {
+  await assert.rejects(() => dec.streamRun({ url: 'http://127.0.0.1:2024', task: ' ' }), /what Decepticon should do/);
+  await assert.rejects(() => dec.streamRun({ url: 'http://example.com', task: 'scan 10.0.0.1' }), /local address/);
+});
+
+// ---- the local build flag (compiled out of releases) ----
+
+test('readSectools is off by default, and the env var or package flag turns it on', () => {
+  assert.equal(readSectools({ env: {}, pkgPath: path.join(os.tmpdir(), 'no-such-pkg.json') }), false);
+  assert.equal(readSectools({ env: { SCORPION_SECTOOLS: '1' }, pkgPath: path.join(os.tmpdir(), 'no-such-pkg.json') }), true);
+  const pkg = path.join(os.tmpdir(), `scorpion-sec-${Date.now()}.json`);
+  fs.writeFileSync(pkg, JSON.stringify({ scorpionSectools: true }));
+  try {
+    assert.equal(readSectools({ env: {}, pkgPath: pkg }), true);
+    assert.equal(readSectools({ env: { SCORPION_SECTOOLS: '0' }, pkgPath: pkg }), false); // env 0 overrides the package
+    fs.writeFileSync(pkg, JSON.stringify({ scorpionSectools: false }));
+    assert.equal(readSectools({ env: {}, pkgPath: pkg }), false);
+  } finally { fs.rmSync(pkg, { force: true }); }
+});
+
+test('the released build leaves the security-tools source out of the package', () => {
+  const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url)));
+  for (const f of ['src/main/decepticon.js', 'src/renderer/security-lab.js', 'src/renderer/security-lab.css']) {
+    assert.ok(pkg.build.files.includes(`!${f}`), `build.files should exclude ${f}`);
+  }
 });

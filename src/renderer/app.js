@@ -8,6 +8,8 @@ import { FaceCam, drawFaces } from './facecam.js';
 import { initLibrary } from './library-ui.js';
 import { initExtras } from './extras-ui.js';
 import { initHome } from './home-ui.js';
+// Security Lab (Decepticon) is a local build only — loaded on demand in setView,
+// so its module is absent from released builds (see src/main/sectools.js).
 import { initDesktop } from './desktop-ui.js';
 import { createPredictor, firstWord } from './predict.js';
 import { initOrbSystem } from './orb-system.js';
@@ -73,7 +75,7 @@ const ICON = {
   speaker: svg('<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>'),
   speakerOff: svg('<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9.5l5 5M22 9.5l-5 5"/>'),
 };
-const VIEWS = ['home', 'chat', 'library', 'apps', 'files', 'models', 'docs', 'memory', 'agents', 'skills', 'personality', 'schedules', 'people', 'connections', 'settings'];
+const VIEWS = ['home', 'chat', 'library', 'apps', 'files', 'models', 'docs', 'memory', 'agents', 'skills', 'personality', 'schedules', 'people', 'connections', 'security', 'settings'];
 
 // ---------- helpers ----------
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -110,6 +112,7 @@ async function refresh() {
   Object.assign(S, await api.state());
   document.documentElement.dataset.perf = S.perf || 'full';
   document.body.classList.toggle('lite', S.lite === true);
+  { const sec = document.getElementById('open-security'); if (sec) sec.hidden = S.sectools !== true; } // a local build only
   applyOrbColor();
   renderOrbLook();
   // Scorpion Voice installs its own voice the first time it opens: there is no Install button to find.
@@ -145,7 +148,7 @@ function renderThreads() {
 
 // Everything except the chat lives under Settings, as tabs.
 // Home, chat and Library are the main places; everything else is a Settings tab.
-const MAIN_VIEWS = ['home', 'chat', 'library', 'apps', 'files'];
+const MAIN_VIEWS = ['home', 'chat', 'library', 'apps', 'files', 'security'];
 function setView(view) {
   S.view = view;
   const inSettings = !MAIN_VIEWS.includes(view);
@@ -156,12 +159,14 @@ function setView(view) {
   $('#open-settings').classList.toggle('active', inSettings);
   $('#open-library').classList.toggle('active', view === 'library');
   $('#open-home').classList.toggle('active', view === 'home');
+  $('#open-security')?.classList.toggle('active', view === 'security');
   // Library, Apps and Files have no top bar of their own: this one carries the Home button (the chat and the settings have theirs).
   const bar = ['library', 'apps', 'files'].includes(view);
   $('#homebar').classList.toggle('hidden', !bar);
   if (bar) $('#homebar-title').textContent = { library: 'Library', apps: 'Apps', files: 'Files' }[view];
   $('#threads').classList.toggle('off-chat', view !== 'chat'); // the open chat is highlighted only in the chat view
   if (view === 'home') home?.show();
+  if (view === 'security') showSecurityLab();
   if (view === 'settings') { desktopUi?.renderSettings(); voiceCopyUi?.refresh(); } else voiceCopyUi?.leave();
   extras?.show(view);
 }
@@ -211,6 +216,17 @@ function showOrbModel() {
 let extras = null; // Skills, Personality, Connections and the Memory page extras
 let home = null; // the home screen (home-ui.js)
 let desktopUi = null; // Apps, Files and Settings → Windows desktop (desktop-ui.js)
+let securityLab = null; // Security Lab (Decepticon) — a local build only, loaded on demand
+let securityLabLoading = null;
+// Load the Security Lab module the first time the view is opened (only reachable in a
+// local build, where its nav entry shows), then render it.
+async function showSecurityLab() {
+  if (!securityLab) {
+    securityLabLoading ||= import('./security-lab.js').then((m) => { securityLab = m.initSecurityLab({ api, toast, errText }); });
+    try { await securityLabLoading; } catch { toast('The Security Lab is not part of this build.'); return; }
+  }
+  securityLab?.show();
+}
 let orbSys = null; // the orb as the whole system (orb-system.js)
 let hands = null; // hand gestures on Scorpion's own screens (hand-control.js)
 let welcome = null; // the spoken first start (welcome.js)
@@ -2993,6 +3009,7 @@ function wire() {
   $('#open-settings').onclick = () => (MAIN_VIEWS.includes(S.view) ? setView(S.lastSettingsView || 'settings') : setView(S.lastMainView || 'home'));
   $('#back-to-chat').onclick = () => setView(S.lastMainView || 'home');
   $('#open-home').onclick = () => setView('home');
+  $('#open-security').onclick = () => setView('security');
   // A click on a reasoning block's title closes or opens it, and that is remembered across redraws.
   $('#messages').addEventListener('toggle', (e) => { const d = e.target; if (d?.matches?.('details.thought') && d.dataset.key && !d.classList.contains('thinking')) { if (d.open) S.closedThoughts.delete(d.dataset.key); else S.closedThoughts.add(d.dataset.key); } }, true);
   for (const id of ['#topbar-home', '#settings-home', '#homebar-home']) $(id).onclick = () => setView('home');
