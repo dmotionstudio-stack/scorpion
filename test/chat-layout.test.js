@@ -21,10 +21,8 @@ test('the message column centres itself by its own width, not by a percentage of
   assert.match(kids, /margin-left: auto; margin-right: auto/);
 });
 
-test('the composer lines up with the chat column when panels are beside the chat (panel-resize sets --side-w)', () => {
+test('the message box keeps its full size when the Preview or the Plan is open', () => {
   const css = read('src/renderer/styles.css');
-  assert.match(css, /\n\.composer \{[^}]*--side-w/); // (there is another, unrelated .composer rule: look at the one with the padding)
-  assert.match(css, /body\.sidebar-hidden \.composer \{[^}]*--side-w/);
-  const js = read('src/renderer/panel-resize.js');
-  assert.match(js, /setProperty\('--side-w', `\$\{L\.stacked \? 0 : L\.dock \+ L\.plan\}px`\)/);
+  assert.match(css, /\n\.composer \{ --gutter: max\(16px, calc\(\(100% - 852px\) \/ 2\)\)/);
+  assert.doesNotMatch(css + read('src/renderer/panel-resize.js'), /--side-w/); // the panels' width is not taken from it
 });

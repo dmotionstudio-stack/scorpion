@@ -206,7 +206,8 @@ code, pre { font-family: var(--mono); }
 .mods-actions { display: flex; gap: 8px; margin: 10px 0 4px; flex-wrap: wrap; }
 .err { color: var(--danger); }
 
-.composer { --gutter: max(16px, calc((100% - var(--side-w, 0px) - 852px) / 2)); display: flex; gap: 8px; padding: 12px calc(var(--side-w, 0px) + var(--gutter)) 18px var(--gutter); border-top: 1px solid var(--border); align-items: flex-end; }
+/* The message box runs under the whole chat, panels included: opening the Preview or the Plan never makes it smaller. */
+.composer { --gutter: max(16px, calc((100% - 852px) / 2)); display: flex; gap: 8px; padding: 12px var(--gutter) 18px; border-top: 1px solid var(--border); align-items: flex-end; }
 .composer textarea { flex: 1; resize: none; max-height: 220px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--panel); outline: none; }
 .composer textarea:focus { border-color: var(--accent); }
 /* While a chat model loads (a switch, a start-up): said above the message box until it is ready. */
@@ -793,7 +794,7 @@ body.sidebar-hidden .app { grid-template-columns: 1fr; }
 body.sidebar-hidden .sidebar { display: none; }
 body.sidebar-hidden .main .page { padding-left: 56px; }
 body.sidebar-hidden .topbar, body.sidebar-hidden .settings-header, body.sidebar-hidden .lib-top { padding-left: 56px; }
-body.sidebar-hidden .composer { padding-left: max(56px, calc((100% - var(--side-w, 0px) - 852px) / 2)); }
+body.sidebar-hidden .composer { padding-left: max(56px, calc((100% - 852px) / 2)); }
 /* Scorpion's page as a tile of the orb: the toggle belongs to the page, not to the whole screen */
 .ix-page-body .sidebar-toggle { position: absolute; }
 
