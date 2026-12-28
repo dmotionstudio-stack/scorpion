@@ -3,6 +3,7 @@
 // same app underneath: chats, Interact, Library, Settings tabs.
 import { createControlHome } from './home-control.js';
 import { createLaunchpadHome } from './home-launchpad.js';
+import { createHorizonHome } from './home-horizon.js';
 
 const svg = (paths) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${paths}</svg>`;
 const ICONS = {
@@ -87,7 +88,7 @@ export function initHome({ api, $, esc, toast, errText, S, setView, newThread, s
   // Some looks have their own Home: the Control room (home-control.js) and the Launch pad
   // (home-launchpad.js), each keyed by its theme. Every other look keeps this one.
   const deps = { api, $, esc, toast, errText, S, tools, icons: ICONS, openThread, openInteract, setView, showSettings, switchLook };
-  const CUSTOM = { control: createControlHome(deps), launchpad: createLaunchpadHome(deps) };
+  const CUSTOM = { control: createControlHome(deps), launchpad: createLaunchpadHome(deps), horizon: createHorizonHome(deps) };
   const customHome = () => CUSTOM[document.documentElement.dataset.theme] || null;
   const leaveOthers = (keep) => { for (const h of Object.values(CUSTOM)) if (h !== keep) h.leave(); };
 

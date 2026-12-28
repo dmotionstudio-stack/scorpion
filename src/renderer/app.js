@@ -2718,6 +2718,7 @@ function renderSettings() {
 const THEMES = [
   { id: 'control', name: 'Control room', note: 'glowing green', bg: '#04181a', side: '#08282a', accent: '#5dfc9a', text: '#dcfff1' },
   { id: 'launchpad', name: 'Launch pad', note: 'night & amber', bg: '#080c16', side: '#10151f', accent: '#ff9a1f', text: '#eef2fb' },
+  { id: 'horizon', name: 'Horizon', note: 'sunset & gold', bg: '#201546', side: '#2a1f50', accent: '#f7b733', text: '#f3eefb' },
   { id: 'classic', name: 'Classic', note: 'yellow & black', bg: '#0e0d0b', side: '#161512', accent: '#f5c518', text: '#f2eee2' },
   { id: 'hellfire', name: 'Hellfire', note: 'fire orange', bg: '#0f0807', side: '#170d0b', accent: '#ff6a1a', text: '#f7ece6' },
   { id: 'bloodmoon', name: 'Blood Moon', note: 'crimson', bg: '#0d0709', side: '#160b0f', accent: '#e0243c', text: '#f5e9ec' },
@@ -2728,7 +2729,7 @@ const THEMES = [
 ];
 
 function applyTheme() {
-  const theme = THEMES.some((t) => t.id === S.settings.theme) && !(S.lite && (S.settings.theme === 'control' || S.settings.theme === 'launchpad')) ? S.settings.theme : 'classic';
+  const theme = THEMES.some((t) => t.id === S.settings.theme) && !(S.lite && (S.settings.theme === 'control' || S.settings.theme === 'launchpad' || S.settings.theme === 'horizon')) ? S.settings.theme : 'classic';
   const changed = document.documentElement.dataset.theme !== theme;
   document.documentElement.dataset.theme = theme;
   if (changed && S.view === 'home') home?.show(); // the Control room has a Home of its own
