@@ -93,6 +93,7 @@ function toast(text, ms = 4000) {
   t.classList.remove('hidden');
   clearTimeout(toast.timer);
   toast.timer = setTimeout(() => t.classList.add('hidden'), ms);
+  if (IX.floating) $('#ix-reply').textContent = text; // out of sight: on the floating card instead
 }
 
 // Scorpion Voice: the small orb (compact) or the opened-up window for Settings.
@@ -1644,12 +1645,22 @@ function introduceHumanoid() {
 async function openInteract(opts = {}) {
   if (IX.open) return;
   IX.open = true;
+  // Only the voice (the floating orb, below): the orb's conversation runs, its screen stays closed.
+  if (opts?.silent) {
+    IX.silent = IX.quiet = true;
+    $('#ix-you').textContent = '';
+    $('#ix-reply').textContent = '';
+    IX.timer = setInterval(tickInteract, 50);
+    orbSys?.onOpen({});
+    syncSoundWake();
+    if (S.settings.chatModel) api.warmOrb?.().catch(() => {});
+    return;
+  }
   const desktop = opts?.desktop === true;
-  if (!desktop) api.setFullScreen(true);
+  if (!desktop && !opts?.keep) api.setFullScreen(true);
   $('#interact').classList.remove('hidden');
   $('#interact').dataset.state = '';
-  $('#ix-you').textContent = '';
-  $('#ix-reply').textContent = '';
+  if (!opts?.keep) { $('#ix-you').textContent = ''; $('#ix-reply').textContent = ''; }
   renderInteract();
   IX.timer = setInterval(tickInteract, 50);
   try {
@@ -1687,14 +1698,24 @@ async function openInteract(opts = {}) {
   // Hands and listening only when asked for (G, the Gestures and Talk
   // buttons), or from the start when Settings says so.
   if (G.wanted) startGestures();
-  if (S.settings.talkAtStart === true && S.voice?.installed && !desktop) startTalk();
+  if (S.settings.talkAtStart === true && S.voice?.installed && !desktop && !opts?.keep) startTalk();
   else $('#ix-input').focus();
 }
 
 function closeInteract() {
   if (!IX.open) return;
+  if (IX.floating) unfloat(); // a screen of Scorpion is needed: it comes back
+  if (!IX.open) return;
   IX.open = false;
   soundWake.stop();
+  if (IX.silent) {
+    IX.silent = false;
+    clearInterval(IX.timer);
+    if (V.talk) stopTalk();
+    speaker.stop();
+    orbSys?.onClose();
+    return;
+  }
   api.setFullScreen(false);
   clearInterval(IX.timer);
   glowSync('standby', 0);
@@ -1753,7 +1774,7 @@ const orbSounds = createOrbSounds();
 // Two claps or a finger snap wake the orb (clap-detector.js). The microphone is open, with its filters off, only while the orb is.
 const soundWake = new SoundWake((how) => orbSys?.wakeBySound(how));
 async function syncSoundWake() {
-  const want = IX.open && !resting && !orbSys?.muted && S.settings.wakeSounds !== false && Boolean(S.voice?.installed);
+  const want = IX.open && !resting && !orbSys?.muted && S.settings.wakeSounds !== false && Boolean(S.voice?.installed) && (!IX.quiet || S.settings.wakeWord);
   if (!want) { soundWake.stop(); return; }
   if (soundWake.active) return;
   try { if (await api.micAccess()) await soundWake.start(); } catch { /* no microphone: no waking by sound */ }
@@ -1773,6 +1794,7 @@ function tickInteract() {
   const level = state === 'speaking' ? speaker.level() : state === 'listening' ? Math.min(1, (V.micLevel || 0) * 8) : 0;
   IX.orb?.setLevel(level);
   petSync(state, level);
+  floatSync(state, level);
   glowSync(state, level);
   autoStop(state);
 }
@@ -1805,7 +1827,7 @@ function autoStop(state) {
 let petSent = '';
 let petAt = 0;
 function petSync(state, level) {
-  const on = Boolean(IX.open && orbSys?.desktop && !orbSys?.framed && S.settings.orbPet !== false);
+  const on = Boolean(IX.open && orbSys?.desktop && !orbSys?.framed && !IX.floating && S.settings.orbPet !== false);
   const look = S.settings.orbLook === 'humanoid' ? 'humanoid' : 'classic';
   const key = `${on}|${state}|${look}`;
   const now = performance.now();
@@ -1813,6 +1835,90 @@ function petSync(state, level) {
   if (!on && !petSent.startsWith('true')) { petSent = key; return; }
   petSent = key; petAt = now;
   api.petReport?.({ on, state, level, look, accent: on ? accentColor() : undefined, lines: S.settings.orbLines, style: S.settings.orbStyle, glow: S.settings.orbGlow }).catch?.(() => {});
+}
+
+// The floating voice (main: orb-float.js). While Scorpion is minimized, in the tray or (Scorpion OS) covered by apps, its small orb and
+// card show what this window does. IX.floating: they are up. IX.quiet: this window cannot be seen, so the microphone opens only for a
+// click on the orb or the wake word switched on in Settings. IX.silent: the orb's screen was closed, and only its voice runs.
+function onFloatMode({ on, hidden }) {
+  IX.quiet = hidden || Boolean(IX.silent);
+  if (on && !S.voice?.installed) on = false; // nothing to talk to
+  if (Boolean(IX.floating) !== Boolean(on)) (on ? startFloat : endFloat)(hidden);
+  if (!on) IX.quiet = hidden;
+  if (IX.open) { orbSys?.floated(); syncSoundWake(); }
+}
+let floatSent = '';
+let floatAt = 0;
+let floatOld = ''; // the words from before: not shown again on the card
+function startFloat(hidden) {
+  IX.floating = true;
+  IX.unseen = hidden;
+  floatSent = '';
+  if (hidden) { pauseGestures(); stopFace(); IX.orb?.stop(); document.body.classList.add('unseen'); } // nothing is drawn or watched for a window nobody sees
+  if (!IX.open) openInteract({ silent: true });
+  floatOld = `${$('#ix-you').textContent}\n${$('#ix-reply').textContent}`;
+  floatSync(interactState(), 0);
+}
+// back in sight (or hidden with its ✕, or switched off: then the talking ends too).
+function endFloat(hidden) {
+  const busy = V.talk || orbSys?.working || interactState() !== 'standby';
+  IX.floating = false;
+  if (IX.unseen) { document.body.classList.remove('unseen'); if (!hidden) resumeGestures(); }
+  IX.unseen = false;
+  if (hidden) { if (busy) { orbSys?.stopTasks(); hush(); } if (IX.silent) closeInteract(); }
+  else if (IX.silent && busy) { // in the middle of something: it goes on, on the orb's screen
+    clearInterval(IX.timer);
+    IX.silent = IX.open = false;
+    openInteract({ keep: true });
+    return;
+  } else if (IX.silent) closeInteract();
+  if (IX.open) IX.orb?.start();
+}
+function unfloat() {
+  endFloat(false);
+  IX.quiet = false;
+  api.floatDo({ what: 'open' }).catch(() => {});
+}
+function floatSync(state, level) {
+  if (!IX.floating) return;
+  let you = $('#ix-you').textContent, reply = $('#ix-reply').textContent;
+  if (floatOld && floatOld === `${you}\n${reply}`) you = reply = ''; else floatOld = '';
+  const whole = captionText(IX.reply); // the orb's screen shows the end of a long answer; the card scrolls, so it gets all of it
+  if (reply && whole.endsWith(reply)) reply = whole.slice(0, 4000);
+  // A yes is needed: the orb's own question, or one from a chat that works on.
+  const own = !$('#ix-approval').classList.contains('hidden');
+  const other = own ? null : [...S.pending.values()][0];
+  const ask = own ? $('#ix-approval-text').textContent : other ? `Should I ${other.name === 'run_command' ? `run the command ${other.summary}` : other.summary || other.name}?` : '';
+  if (ask) state = 'waiting';
+  const key = [state, you, reply, ask, V.talk, orbSys?.wakeListening].join('|');
+  const now = performance.now();
+  if (key === floatSent && (level ? now - floatAt < 80 : now - floatAt < 1000)) return; // the voice's level about a dozen times a second
+  floatSent = key; floatAt = now;
+  const label = state === 'standby' ? (V.talk ? ot('ready') : orbSys?.muted ? ot('standby') : orbSys?.wakeOn() ? ot('sayName') : ot('talk')) : ot(STATE_LABEL[state] || 'standby');
+  api.floatReport({
+    on: true, state, level, label, you, reply, ask: ask.slice(0, 600), askId: own ? 'orb' : other?.id || '', talk: Boolean(V.talk),
+    say: { yes: ot('yes'), no: ot('no'), stop: ot('stop'), open: `${ot('open')} Scorpion`, waiting: ot('waiting') },
+    accent: accentColor(),
+  }).catch(() => {});
+}
+// What was clicked on the small orb or its card.
+function onFloatAction({ what, id }) {
+  if (!IX.floating) return;
+  if (what === 'talk') {
+    if (!S.settings.chatModel) { unfloat(); setView('models'); return; }
+    if (orbSys?.muted) { orbSys.toggleMute(); syncSoundWake(); }
+    if (V.talk && speaker.playing) { speaker.stop(); talkTurn(); } // talking over it interrupts it
+    else if (V.talk) endTalk(); else startTalk();
+  } else if (what === 'stop') {
+    orbSys?.stopTasks();
+    if (voiceBusy()) { IX.cut = true; api.stop(OT.id); }
+    hush();
+    orbSys?.scheduleWake(600);
+  } else if (what === 'yes' || what === 'no') {
+    if (id === 'orb') $(what === 'yes' ? '#ix-approval-yes' : '#ix-approval-no').click();
+    else if (S.pending.has(id)) { api.approve({ id, approved: what === 'yes' }); S.pending.delete(id); scheduleRender(); }
+  }
+  floatSync(interactState(), 0);
 }
 
 function renderInteract() {
@@ -1842,6 +1948,7 @@ function renderOrbControls() {
   set('#orb-wake', S.settings.wakeWord);
   set('#orb-camview', S.settings.trackingShown !== false);
   set('#orb-pet', S.settings.orbPet !== false);
+  set('#orb-float', S.settings.orbFloat !== false);
 }
 
 // Hand tracking (gestures.js): on Windows, gestures on means the hand is the
@@ -1945,7 +2052,7 @@ async function resumeGestures() {
   } catch (err) { stopGestures(cameraError(err)); return; }
   renderGestures();
 }
-document.addEventListener('visibilitychange', () => (document.hidden ? pauseGestures() : resumeGestures()));
+document.addEventListener('visibilitychange', () => (document.hidden || IX.unseen ? pauseGestures() : resumeGestures()));
 
 // Hand gestures never drive the real mouse: on Windows and on a Mac alike they work on the orb, inside the apps it opens and in Scorpion's own
 // screens, while Scorpion is open (not as a mouse over the whole desktop).
@@ -2027,6 +2134,9 @@ function wireInteract() {
   for (const [id, key] of [['#orb-captions', 'orbCaptions'], ['#orb-captions-fade', 'orbCaptionsFade'], ['#orb-title', 'orbTitle'], ['#orb-tiles', 'orbTiles'], ['#orb-thinking', 'orbThinking']]) $(id).onchange = async (e) => { await setSetting({ [key]: e.target.value }); orbSys?.refreshShortcuts(); };
   $('#orb-hands').onchange = (e) => toggleHands(e.target.checked);
   $('#orb-pet').onchange = (e) => setSetting({ orbPet: e.target.checked });
+  $('#orb-float').onchange = (e) => setSetting({ orbFloat: e.target.checked });
+  api.onFloatMode(onFloatMode);
+  api.onFloatAction(onFloatAction);
   $('#orb-camview').onchange = async (e) => { await setSetting({ trackingShown: e.target.checked }); applyTrackingView(); };
   const viewControl = (what) => () => { if (IX.orb) IX.orb[what]?.(); else toast('Open the orb first: the view applies to the orb on its screen.'); };
   $('#orb-zoom-in').onclick = viewControl('zoomIn');
@@ -2952,7 +3062,7 @@ function wire() {
   wirePeople();
   const libraryView = initLibrary({ api, $, esc, toast, errText, gb });
   desktopUi = initDesktop({ api, $, esc, toast, errText, setView, S });
-  orbSys = initOrbSystem({ hush, talkTurn: () => talkTurn(), voiceBusy, orbThread: () => OT.thread, api, $, S, IX, V, speaker, recorder, toast, errText, listen, sendMessage, setView, closeInteract, openInteract, startFace, stopFace, FX, desktopUi, renderInteract, insets: () => interactBar?.insets() || { top: 0, right: 0, bottom: 0, left: 0 }, pageGestures: (r) => hands?.handle(r, { globals: false }), switchLook, applySwitch, listenToRoom: async () => (await import('./voice-focus.js')).listenToRoom(), handIsMouse, orbFps, runIntent: (it) => palette?.run(it) });
+  orbSys = initOrbSystem({ hush, unfloat, talkTurn: () => talkTurn(), voiceBusy, orbThread: () => OT.thread, api, $, S, IX, V, speaker, recorder, toast, errText, listen, sendMessage, setView, closeInteract, openInteract, startFace, stopFace, FX, desktopUi, renderInteract, insets: () => interactBar?.insets() || { top: 0, right: 0, bottom: 0, left: 0 }, pageGestures: (r) => hands?.handle(r, { globals: false }), switchLook, applySwitch, listenToRoom: async () => (await import('./voice-focus.js')).listenToRoom(), handIsMouse, orbFps, runIntent: (it) => palette?.run(it) });
   home = initHome({ api, $, esc, toast, errText, S, setView, newThread, sendMessage, openThread, openInteract, desktopUi, switchLook: switchAppLook, showSettings: (section) => { setView('settings'); showGeneralSection(section); } });
   api.onLiteStop?.(() => orbSys?.stopTasks());
   api.onLiteRest?.(({ on } = {}) => setResting(Boolean(on)));

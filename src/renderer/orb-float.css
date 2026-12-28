@@ -1,0 +1,29 @@
+/* The floating voice (orb-float.html): the orb over your other apps, and the card with the words beside it. */
+:root { --accent: #ffc21a; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; width: 100%; height: 100%; background: transparent; overflow: hidden; user-select: none; font: 14px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, Ubuntu, sans-serif; color: #f1ede4; }
+button { font: inherit; color: inherit; cursor: pointer; }
+button:focus-visible { outline: 2px solid var(--accent); }
+
+#orb { position: absolute; inset: 0; }
+#stage { position: absolute; inset: 0 0 26px; cursor: pointer; touch-action: none; }
+#stage canvas { display: block; }
+#tools { position: absolute; top: 2px; left: 0; right: 0; display: flex; justify-content: center; gap: 6px; opacity: 0; transition: opacity .15s; pointer-events: none; }
+#orb:hover #tools { opacity: 1; pointer-events: auto; }
+#tools button { width: 26px; height: 26px; padding: 0; border-radius: 50%; border: 1px solid #ffffff3d; background: #0d0a06e0; font-size: 13px; line-height: 1; }
+#tools button:hover { border-color: var(--accent); color: var(--accent); }
+#label { position: absolute; left: 50%; bottom: 1px; transform: translateX(-50%); max-width: 100%; padding: 2px 10px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); background: #0f0e0de6; font-size: 12px; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 0; transition: opacity .2s; }
+#orb:hover #label, #label.on { opacity: 1; }
+
+#card { position: absolute; top: 0; left: 0; right: 0; margin: 12px; padding: 14px 16px; border-radius: 16px; border: 1px solid color-mix(in srgb, var(--accent) 38%, transparent); background: color-mix(in srgb, color-mix(in srgb, var(--accent) 5%, #0f0e0d) 97%, transparent); box-shadow: 0 4px 12px #0009; }
+#card small { display: block; margin-bottom: 2px; font-size: 12px; color: var(--accent); }
+#card p { margin: 0 0 10px; overflow-wrap: anywhere; user-select: text; }
+#you { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+#reply { max-height: 230px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #ffffff30 transparent; }
+#ask { max-height: 160px; overflow-y: auto; scrollbar-width: thin; }
+.row { display: flex; flex-wrap: wrap; gap: 6px; }
+.row button { padding: 4px 12px; border-radius: 9px; border: 1px solid color-mix(in srgb, var(--accent) 42%, transparent); background: transparent; font-size: 13px; }
+.row button:hover { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.row .main { background: var(--accent); color: #171106; font-weight: 600; }
+.row .main:hover { background: color-mix(in srgb, var(--accent) 85%, #fff); }

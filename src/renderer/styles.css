@@ -1306,3 +1306,7 @@ body.lite-compact .ix-captions { display: none !important; }
 body.lite-compact .ix-stage { background: radial-gradient(circle closest-side at 50% 50%, rgba(12, 9, 5, 0.7) 0%, rgba(12, 9, 5, 0.62) 72%, rgba(12, 9, 5, 0.42) 90%, rgba(12, 9, 5, 0) 100%); }
 /* The original Home: its tools' heading, with the switch to the Control room look (home-ui.js). */
 .home-tools-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+
+/* The floating voice is up and this window cannot be seen: nothing moves in it. */
+body.unseen *, body.unseen *::before, body.unseen *::after { animation-play-state: paused !important; }
+body.lite #orb-float-row { display: none; }

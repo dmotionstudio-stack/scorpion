@@ -68,6 +68,14 @@ contextBridge.exposeInMainWorld('scorpion', {
   petReport: invoke('pet:report'), // the orb floating over open apps (orb-pet.js): what the orb is doing, from Scorpion's own window
   onPetState: on('pet:state'),
   petClick: invoke('pet:click'),
+  onFloatMode: on('float:mode'), // the floating voice (orb-float.js): Scorpion's own window goes on with the voice while it is away…
+  floatReport: invoke('float:report'), // …and says what it does
+  onFloatAction: on('float:action'),
+  onFloatState: on('float:state'), // the small orb and its card: what to show, and what was clicked
+  floatDo: invoke('float:do'),
+  floatMove: invoke('float:move'),
+  floatResize: invoke('float:resize'),
+  floatCard: invoke('float:card'),
   shellApps: invoke('shell:apps'),
   shellLaunch: invoke('shell:launch'),
   shellAppIcons: invoke('shell:appIcons'),

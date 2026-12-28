@@ -58,6 +58,8 @@ import { createUpdates } from './updates.js';
 import { createAppUpdates } from './app-updates.js';
 import { createDictation } from './dictation.js';
 import { createOrbPet } from './orb-pet.js';
+import { createOrbFloat } from './orb-float.js';
+import { floatWanted } from '../shared/orb-float.js';
 import { listFolder } from './files-list.js';
 import { scanForModels, commonFolders, wholeComputerRoots, isGguf } from './model-scan.js';
 import * as appFrame from './orb-frame.js';
@@ -329,7 +331,7 @@ function createWindow() {
   win.webContents.on('will-navigate', (e, url) => {
     if (!url.startsWith('scorpion://')) e.preventDefault();
   });
-  win.webContents.on('did-start-loading', () => { navReady = false; appFrame.setPanel(null).catch(() => {}); });
+  win.webContents.on('did-start-loading', () => { navReady = false; orbFloat?.report({ on: false }); appFrame.setPanel(null).catch(() => {}); });
   // Right-click on text (the chat box, a message, a field): copy, paste, spelling.
   // Places with their own menu (taskbar, desktop, apps) stop the event first.
   win.webContents.on('context-menu', (_e, params) => {
@@ -369,6 +371,10 @@ function createWindow() {
   win.on('hide', () => away(true));
   win.on('restore', () => away(false));
   win.on('show', () => away(false));
+  for (const e of ['minimize', 'hide', 'restore', 'show']) win.on(e, () => { if (e === 'restore' || e === 'show') floatDismissed = false; floatSync(); });
+  win.on('focus', () => floatSync()); // Scorpion OS: the desktop in use, or an app
+  win.on('blur', () => floatSync());
+  win.on('closed', () => orbFloat?.stop()); // a small orb left behind would keep Scorpion running
   win.loadURL('scorpion://app/index.html');
   if (LITE && !startHidden && !process.env.SCORPION_SCREENSHOT) {
     let shown = false;
@@ -548,6 +554,7 @@ let pulling = false;
 let pendingFrame = null; // the app to put inside the orb once its panel exists
 async function pullAppsIntoOrb() {
   if (LITE || pulling || !fullMode || appFrame.hasPanel()) return;
+  if (win?.isMinimized()) return; // out of the way: apps stay normal windows
   pulling = true;
   try {
     const fg = await appFrame.foregroundApp();
@@ -562,6 +569,22 @@ function showWindow() {
   if (win.isMinimized()) win.restore();
   win.show();
   win.focus();
+  floatSync(); // the floating voice ends before Scorpion is told which screen to open
+}
+
+// The floating voice (orb-float.js): on while Scorpion is minimized or in the tray. As the desktop of Scorpion OS it cannot be
+// minimized: there it is on while apps are open and one of them is in use.
+let orbFloat = null;
+let floatDismissed = false; // hidden with its ✕: until Scorpion was opened again
+let appsOpen = false;
+function floatSync({ again = false } = {}) {
+  if (!orbFloat || !navReady || !win || win.isDestroyed()) return;
+  const covers = process.platform === 'linux' && desktop.shellMode() === 'shell';
+  const hidden = win.isMinimized() || !win.isVisible();
+  const on = floatWanted({ lite: LITE, enabled: store.getSettings().orbFloat !== false, leaving: leaving || quitting, dismissed: floatDismissed, hidden, covers, appsOpen, focused: win.isFocused() });
+  // A hidden window is slowed down to one beat a second: too slow to listen and talk. (As the desktop it never is: shell.js.)
+  if (desktop.shellMode() !== 'shell') win.webContents.setBackgroundThrottling(!on);
+  orbFloat.set(on, { hidden, again });
 }
 
 // Brings Scorpion forward on one of its screens (the taskbar's buttons, folders
@@ -2191,6 +2214,7 @@ function noteWindows(list) {
   // window takes focus (one opened from the palette, the installer, a
   // terminal), Scorpion leaves full mode so it can be seen.
   if (process.platform === 'linux' && fullMode && list.some((w) => w.active && !w.self)) setFullMode(false);
+  if (process.platform === 'linux') { appsOpen = list.some((w) => !w.self && !w.minimized); floatSync(); }
 }
 // Type what I say (Windows, dictation.js): Win+Alt+T (or Ctrl+Alt+T) starts
 // or stops it; the page listens and transcribes, the helper types.
@@ -2624,6 +2648,7 @@ function registerIpc() {
     if (patch && 'remoteControl' in patch) { patch = { ...patch }; delete patch.remoteControl; } // only Settings → Connections (rc:*) changes it, with its warnings
     // Other computers (Scorpion Voice): the typed list becomes the valid saved hosts, nothing else is ever reachable.
     if (patch && 'sshHostsText' in patch) patch = { ...patch, sshHostsText: String(patch.sshHostsText || '').slice(0, 4000), sshHosts: parseHosts(patch.sshHostsText) };
+    if (patch && 'orbFloat' in patch) setTimeout(floatSync, 0); // once it is saved
     const before = store.getSettings();
     const modelChange = (patch.chatModel && patch.chatModel !== before.chatModel) || (patch.modelAuto === true && before.modelAuto === false)
       || (patch.contextSize && patch.contextSize !== before.contextSize) || (patch.gpuLayers !== undefined && patch.gpuLayers !== before.gpuLayers) || (patch.parallelChats !== undefined && patch.parallelChats !== before.parallelChats);
@@ -2768,7 +2793,7 @@ function registerIpc() {
 
   // ---- Scorpion as the Windows desktop: taskbar, Apps, Files ----
   h('shell:status', desktopStatus);
-  h('nav:ready', () => { navReady = true; const p = pendingNav; pendingNav = null; return p; });
+  h('nav:ready', () => { navReady = true; const p = pendingNav; pendingNav = null; floatSync({ again: true }); return p; });
   h('pc:events', (on) => { if (on) startPcEvents(); else stopPcEvents(); return true; });
   // Hand gestures inside the framed app: the real pointer, clicks, drags, the wheel (only within its panel).
   h('orb:mouse', (cmd) => (process.platform === 'win32' && !LITE ? appFrame.mouse(cmd) : false));
@@ -3118,6 +3143,17 @@ function registerIpc() {
   h('preview:bounds', (rect = {}) => { preview().setBounds(rect, win && !win.isDestroyed() ? win.webContents.getZoomFactor() : 1); return true; });
   h('pet:report', (s) => orbPet?.report(s && typeof s === 'object' ? s : {}) ?? false);
   h('pet:click', () => { orbPet?.clicked(); return true; });
+  h('float:report', (r) => orbFloat?.report(r && typeof r === 'object' ? r : {}) ?? false);
+  h('float:move', (d) => orbFloat?.move(d) ?? false);
+  h('float:resize', (factor) => orbFloat?.resize(factor) ?? false);
+  h('float:card', (height) => orbFloat?.card(height) ?? false);
+  h('float:do', ({ what, id } = {}) => {
+    if (what === 'open') showWindow();
+    else if (what === 'settings') showView('settings', { section: 'orb' });
+    else if (what === 'hide') { floatDismissed = true; floatSync(); }
+    else if (['talk', 'stop', 'yes', 'no'].includes(what)) send('float:action', { what, id });
+    return true;
+  });
   h('preview:go', ({ url } = {}) => showPreview(url, { web: true }));
   h('preview:nav', ({ action } = {}) => preview().nav(action));
   h('preview:state', () => preview().state());
@@ -3656,6 +3692,11 @@ app.whenReady().then(async () => {
   setTimeout(() => { if (!modsUnhealthy) mods?.markHealthy(); }, 25_000);
   orbPet = createOrbPet({ BrowserWindow, screen, preload: path.join(__dirname, '..', 'preload.cjs'), windowRects: winctl.windowRects, enabled: () => store.getSettings().orbPet !== false,
     onClick: () => { if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } } });
+  if (!LITE) {
+    orbFloat = createOrbFloat({ BrowserWindow, screen, preload: path.join(__dirname, '..', 'preload.cjs'), getSaved: () => store.getSettings().orbFloatPlace, save: (p) => store.updateSettings({ orbFloatPlace: p }), onMode: (m) => send('float:mode', m) });
+    for (const e of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(e, () => orbFloat.keep());
+    floatSync({ again: true });
+  }
   if (asDesktop) await desktop.startShell('shell').then(() => orbPet.start()).catch((err) => { console.error(err); return winctl.startExplorer(); });
   else if (!LITE && process.platform === 'win32' && store.getSettings().taskbarAlwaysOn !== false) desktop.startShell('bar').then(() => { desktop.raiseTaskbar(); sendTaskbarInset(); }).catch((err) => console.error(err));
   if (!LITE) scheduler.startScheduler(runScheduled); // Scorpion Voice has no schedules
@@ -3747,13 +3788,14 @@ app.on('second-instance', (e, argv) => {
   if (argv.includes('--orb')) { if (navReady) send('nav:view', { view: 'orb', search: true }); else pendingNav = { view: 'orb', search: true }; }
 });
 app.on('window-all-closed', () => { if (process.platform !== 'darwin' && !keepsRunning() && !desktop.shellMode()) app.quit(); });
-app.on('will-quit', () => { voiceCopy.stopSpeech(); orbPet?.stop(); rc?.stop().catch(() => {}); siteServer.stopAll().catch(() => {}); stopKeyWatch(); globalShortcut.unregisterAll(); winHelper.stopHelper(); });
+app.on('will-quit', () => { voiceCopy.stopSpeech(); orbPet?.stop(); orbFloat?.stop(); rc?.stop().catch(() => {}); siteServer.stopAll().catch(() => {}); stopKeyWatch(); globalShortcut.unregisterAll(); winHelper.stopHelper(); });
 app.on('before-quit', (e) => {
   if (!modsUnhealthy && process.uptime() > 8) mods?.markHealthy();
   // Leaving the desktop: put the screen area back (and the Windows desktop,
   // when Scorpion was it) before quitting.
   if (appFrame.framed()) { e.preventDefault(); appFrame.setPanel(null).finally(() => app.quit()); return; }
   leaving = true;
+  orbFloat?.stop();
   desktop.setAway(false);
   commandSessions.stopAll();
   devServers.stopAll(); // servers started from Scorpion stop with it

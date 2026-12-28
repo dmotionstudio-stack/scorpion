@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-TXQtlLv9hkrPD55l4tCZbV94hPBYXzUd42IGR1ZWUjY='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'">
+  <title>Scorpion voice</title>
+  <link rel="stylesheet" href="orb-float.css">
+  <script type="importmap">{"imports":{"three":"/vendor/three/build/three.module.js","three/addons/":"/vendor/three/examples/jsm/"}}</script>
+  <script type="module" src="orb-float.js"></script>
+</head>
+<body>
+  <div id="orb" hidden>
+    <div id="stage" role="button" aria-label="Talk to Scorpion"></div>
+    <div id="tools">
+      <button type="button" data-do="open" title="Open Scorpion" aria-label="Open Scorpion">⤢</button>
+      <button type="button" data-do="settings" title="Voice settings" aria-label="Voice settings">⚙</button>
+      <button type="button" data-do="hide" title="Hide until Scorpion is minimized again" aria-label="Hide">✕</button>
+    </div>
+    <div id="label" aria-live="polite"></div>
+  </div>
+  <div id="card" hidden>
+    <div id="talk">
+      <div id="you-part"><small>You</small><p id="you" dir="auto"></p></div>
+      <div id="reply-part"><small>Scorpion</small><p id="reply" dir="auto"></p></div>
+    </div>
+    <div id="ask-part"><small id="ask-title"></small><p id="ask" dir="auto"></p></div>
+    <div class="row">
+      <button type="button" data-do="yes" class="main"></button>
+      <button type="button" data-do="no"></button>
+      <button type="button" data-do="open"></button>
+      <button type="button" data-do="stop"></button>
+    </div>
+  </div>
+</body>
+</html>

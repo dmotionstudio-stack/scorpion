@@ -17,6 +17,6 @@ export const LITE = readFlavor() === 'lite';
 export const LITE_PLACES = ['apps', 'files', 'library', 'chats', 'people', 'settings']; // = PLACE_IDS in renderer/orb-bubbles.js (a test keeps them the same)
 export const LITE_DEFAULTS = {
   theme: 'classic', // its orb takes its gold from the theme
-  assistantMode: true, wakeWord: true, voiceSpeak: true, orbVoiceOnly: true, handsAlwaysOn: false, orbTitle: 'hidden', liteInit: true, liteFastTalk: true, talkPauseSec: 1, modelAuto: true, voiceModel: 'auto', orbPet: false, railAway: false, taskbarAlwaysOn: false, welcomeDone: false,
+  assistantMode: true, wakeWord: true, voiceSpeak: true, orbVoiceOnly: true, handsAlwaysOn: false, orbTitle: 'hidden', liteInit: true, liteFastTalk: true, talkPauseSec: 1, modelAuto: true, voiceModel: 'auto', orbPet: false, railAway: false, taskbarAlwaysOn: false, orbFloat: false, welcomeDone: false,
   orbBubbles: { places: LITE_PLACES.map((id) => ({ id, on: false })), custom: [], windows: false, maxWindows: 8, size: 'normal', speed: 'normal' },
 };

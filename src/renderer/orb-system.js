@@ -165,7 +165,7 @@ export function initOrbSystem(ctx) {
     return { x: 24 + ins.left, y: 108 + ins.top, w: Math.max(480, w - 48 - ins.left - ins.right), h: Math.max(260, h - 108 - ins.top - ins.bottom - 150) };
   }
   function sendPanel() {
-    if (!IS_WINDOWS || !IX.open || S.settings.orbApps === false) return;
+    if (!IS_WINDOWS || !IX.open || IX.floating || S.settings.orbApps === false) return; // floating: apps open as normal windows, not inside a hidden one
     const r = stageRect();
     api.orbFrame({ panel: { x: r.x, y: r.y, width: r.w, height: r.h } }).catch(() => {});
     relayout();
@@ -391,6 +391,7 @@ export function initOrbSystem(ctx) {
     relayout();
   }
   function leaveOrb(open) {
+    if (IX.floating) ctx.unfloat(); // a screen of Scorpion was asked for: it comes back
     if (!IX.open) { open(); return; }
     showPage();
     open();
@@ -1072,7 +1073,8 @@ export function initOrbSystem(ctx) {
   // While it's on, Scorpion listens for speech; each thing said is
   // transcribed on this computer and only acted on if it starts with
   // "Scorpion". Nothing is recorded or kept.
-  const wakeOn = () => Boolean(IX.open && !O.muted && !O.resting && (S.settings.wakeWord || voiceOnly()) && S.voice?.installed);
+  // Out of sight (IX.quiet: the floating voice), the microphone is only open for it when the wake word itself is on.
+  const wakeOn = () => Boolean(IX.open && !O.muted && !O.resting && (S.settings.wakeWord || (voiceOnly() && !IX.quiet)) && S.voice?.installed);
   function scheduleWake(ms = 400) {
     clearTimeout(O.wakeTimer);
     if (wakeOn()) O.wakeTimer = setTimeout(wakeTick, ms);
@@ -1163,6 +1165,12 @@ export function initOrbSystem(ctx) {
     O.resting = Boolean(on);
     if (O.resting) { stopWakeListening(); quieten(); } else wakeAgain();
   }
+  // The floating voice came or went: the same rules, looked at again, and the apps' panel with them.
+  function floated() {
+    if (O.wakeListening && !wakeOn()) stopWakeListening(); else scheduleWake(600);
+    if (!IX.open || !IS_WINDOWS) return;
+    if (IX.floating) api.orbFrame({ panel: null }).catch(() => {}); else sendPanel();
+  }
   async function toggleWake(want) {
     const on = typeof want === 'boolean' ? want : !S.settings.wakeWord;
     if (on && !S.voice?.installed) { toast('The wake word needs the voice download first: Settings → Voice → Install.'); renderWake(); return; }
@@ -1248,7 +1256,7 @@ export function initOrbSystem(ctx) {
   window.addEventListener('focus', () => IX.orb?.setFrameCap(ctx.orbFps?.('on') ?? 60));
 
   return {
-    onOpen, onClose, state, handleSpoken, instant, handleGesture, onApproval, clearApproval, returnToOrb, greeted, scheduleWake, stopWake: stopWakeListening, leave: leaveOrb,
+    onOpen, onClose, floated, wakeOn, state, handleSpoken, instant, handleGesture, onApproval, clearApproval, returnToOrb, greeted, scheduleWake, stopWake: stopWakeListening, leave: leaveOrb,
     stopTasks, get working() { return tasks.working; }, get acting() { return tasks.acting; },
     toggleGuide, goHome, handleGlobals, togglePause, toggleWake, wakeBySound, toggleMute, rest, get resting() { return Boolean(O.resting); }, get muted() { return Boolean(O.muted); }, get autoStopped() { return Boolean(O.autoStopped); },
     // For the taskbar on the orb's screen: a place (Apps, Files) over the orb, a window into a tile of the orb, the stage.
