@@ -44,6 +44,7 @@ import { summarizeIfLong, needsSummary, SUMMARY_NOW, IDLE_SUMMARY_MS, dream, dre
 import * as remote from './remote.js';
 import * as secrets from './secrets.js';
 import * as mcp from './mcp.js';
+import * as decepticon from './decepticon.js';
 import * as workspaces from './workspaces.js';
 import { recentActivity } from './activity.js';
 import * as desktop from './shell.js';
@@ -1265,6 +1266,7 @@ const toolFlags = () => ({
   mediaReady: Object.values(mediaModelStatus()).some((m) => m.installed),
   visionReady: visionStatus().installed,
   voiceCopyReady: !LITE && voiceCopy.voiceCopyReady(),
+  decepticonReady: !LITE && Boolean(store.getSettings().decepticon),
   windowsReady: process.platform === 'win32' || process.platform === 'linux' || process.platform === 'darwin', // the agent can run the computer (apps, windows, files, settings)
   extraTools: extraTools(),
 });
@@ -1521,6 +1523,13 @@ function agentServices(settings, signal) {
     async makeSpeech({ text, voice: who, name, progress }) {
       const folder = settings.workspace && fs.existsSync(settings.workspace) ? settings.workspace : app.getPath('music');
       return voiceCopy.makeSpeech({ text, voice: who, name, folder }, { signal, onProgress: (p) => progress?.(`Part ${p.done} of ${p.total} is ready`) });
+    },
+    async runDecepticon({ task, agent, progress }) {
+      if (!store.getSettings().decepticon) throw new Error('The Decepticon tools are turned off (Settings → General → Security tools).');
+      progress?.('Decepticon is working…');
+      const r = await decepticon.startRun({ url: store.getSettings().decepticonUrl, task, agent, signal });
+      logUnrestricted({ name: 'decepticon', summary: `ran ${r.graph}`, args: {} });
+      return r.text;
     },
     async downloadFile({ url, name, progress }) {
       const dir = LITE ? app.getPath('downloads') : settings.workspace && fs.existsSync(settings.workspace) ? settings.workspace : app.getPath('downloads');
@@ -2372,6 +2381,26 @@ function registerIpc() {
     const s = (store.getSettings().mcpServers || []).find((x) => x.id === id);
     if (s) await connectMcp(s);
     return mcpView();
+  });
+  // ---- Decepticon red-team tools (Settings → General → Security tools) ----
+  // Scorpion only connects to a Decepticon server the user runs themselves on
+  // this computer. It installs nothing, runs nothing, and never picks a target.
+  h('decepticon:status', () => decepticon.status(store.getSettings()));
+  h('decepticon:save', (url) => {
+    const clean = String(url || '').trim();
+    if (clean) decepticon.normalizeUrl(clean); // reject a non-local address up front
+    send('settings:changed', store.updateSettings({ decepticonUrl: clean }));
+    return decepticon.status(store.getSettings());
+  });
+  h('decepticon:connect', async (url) => {
+    if (!store.getSettings().decepticon) throw new Error('Turn on the Decepticon tools first.');
+    const target = String(url || '').trim() || store.getSettings().decepticonUrl;
+    return decepticon.connect(target);
+  });
+  h('decepticon:open', (url) => {
+    if (!store.getSettings().decepticon) return false;
+    const origin = decepticon.normalizeUrl(url || store.getSettings().decepticonUrl);
+    return openLink(origin); // Decepticon's own interface, in Scorpion's browser pane
   });
   h('sources:test', async (id) => {
     const p = sourceById(id);

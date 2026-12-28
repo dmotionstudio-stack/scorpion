@@ -989,6 +989,17 @@ export const TOOLS = {
     },
   },
 
+  run_decepticon: {
+    access: 'system', requires: 'decepticon', noWorkspace: true,
+    approve: () => 'always', // starting a red-team run always asks, even with Auto-approve
+    describeAction: ({ task, agent }) => `run the Decepticon red-team agent${agent ? ` "${agent}"` : ''} on your local server: "${String(task || '').replace(/\s+/g, ' ').slice(0, 300)}"`,
+    description: 'Start a run on the local Decepticon red-team server the user is running and return its result. Only for a target the user owns or is authorized to test — the user must name that target in the task. task: the objective, including the target. agent: a graph name such as recon, exploit or decepticon, or "" for the default. The user approves each run.',
+    params: { type: 'object', properties: { task: { type: 'string' }, agent: { type: 'string' } }, required: ['task'] },
+    async run({ task, agent }, { services, progress }) {
+      return services.runDecepticon({ task, agent, progress });
+    },
+  },
+
   tag_media: {
     access: 'read',
     requires: 'media',

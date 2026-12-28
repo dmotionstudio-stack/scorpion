@@ -42,6 +42,7 @@ const DEFAULT_SETTINGS = {
   commandAllowlist: [], // exact commands the user chose "Always allow" for
   decepticon: false, // Settings → General → Security tools: show the Decepticon red-team tab. Off by default; Scorpion never runs Decepticon itself
   decepticonAck: false, // the user ticked the risk warning; the switch above stays disabled until this is true
+  decepticonUrl: '', // address of the local Decepticon server the user runs themselves (blank means the default http://127.0.0.1:2024)
   autoStopMin: 0, // Scorpion Voice: the orb stops listening by itself after this many minutes without being talked to (shared/auto-stop.js); 0: never
   listenGlow: true, // Scorpion Voice: the edges of the screen glow while it listens to you (listen-glow.js)
   sshHostsText: '', // Scorpion Voice, Settings → Voice → Other computers: "name = user@host[:port]", one per line (as typed)

@@ -2047,6 +2047,27 @@ function wireInteract() {
     S.settings = await api.updateSettings({ decepticon: e.target.checked });
     reflectDecepticon();
   };
+  // Remember the local server address (rejected by the main process if it is not a loopback address).
+  $('#decepticon-url').onchange = async (e) => {
+    try { await api.decepticonSave(e.target.value); } catch (err) { toast(err.message || 'That address will not work.'); }
+  };
+  $('#decepticon-connect-btn').onclick = async () => {
+    const state = $('#decepticon-conn-state'); const list = $('#decepticon-graphs');
+    const url = $('#decepticon-url').value;
+    state.textContent = 'Looking for Decepticon…'; list.innerHTML = '';
+    try {
+      await api.decepticonSave(url);
+      const r = await api.decepticonConnect(url);
+      if (!r.reachable) { state.textContent = `Nothing is answering at ${r.url}. Start Decepticon on this computer, then try again.`; return; }
+      state.textContent = r.graphs.length
+        ? `Connected to Decepticon at ${r.url}. It offers ${r.graphs.length} red-team ${r.graphs.length === 1 ? 'agent' : 'agents'}:`
+        : `Connected to Decepticon at ${r.url}.`;
+      for (const g of r.graphs) { const li = document.createElement('li'); li.textContent = g.name === g.id ? g.id : `${g.name} (${g.id})`; list.appendChild(li); }
+    } catch (err) { state.textContent = err.message || 'Could not connect.'; }
+  };
+  $('#decepticon-open-btn').onclick = async () => {
+    try { await api.decepticonOpen($('#decepticon-url').value); } catch (err) { toast(err.message || 'Could not open it.'); }
+  };
   api.onGesturesDownload((p) => {
     if (G.phase !== 'download') return;
     G.download = p.done ? null : p;
@@ -2472,9 +2493,15 @@ function reflectDecepticon() {
   o.checked = on;
   o.disabled = !ack;
   if (s) s.textContent = on
-    ? 'On. You are responsible for every system you point it at. Connecting to Decepticon comes in a later update.'
+    ? 'On. You are responsible for every system you point it at.'
     : ack ? 'Off. You can turn it on now.'
       : 'Off. Tick the understanding box first to turn it on.';
+  const panel = $('#decepticon-connect');
+  if (panel) {
+    panel.hidden = !on;
+    const url = $('#decepticon-url');
+    if (on && url && !url.value) url.value = S.settings.decepticonUrl || 'http://127.0.0.1:2024';
+  }
 }
 
 function renderSettings() {

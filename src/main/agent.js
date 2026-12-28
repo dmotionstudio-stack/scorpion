@@ -455,6 +455,7 @@ export function buildFunctions(ctx) {
     if (tool.requires === 'media' && !ctx.mediaReady) return false;
     if (tool.requires === 'vision' && !ctx.visionReady) return false;
     if (tool.requires === 'voicecopy' && (!ctx.voiceCopyReady || isHelper || modeOf(settings) === 'plan')) return false;
+    if (tool.requires === 'decepticon' && (!ctx.decepticonReady || isHelper || modeOf(settings) === 'plan')) return false;
     if (tool.requires === 'windows' && !ctx.windowsReady) return false;
     if (tool.requires === 'winscreen' && (!ctx.windowsReady || !screenSupported)) return false;
     if (tool.requires === 'pc' && (!ctx.windowsReady || process.platform !== 'win32')) return false; // looking after Windows (pc-manage.js)

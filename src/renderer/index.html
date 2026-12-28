@@ -614,12 +614,18 @@
             <div class="risk-notice" role="note">
               <b>Warning — powerful hacking tool.</b>
               <p>Decepticon is a separate open-source program that attacks computers and networks the way a real intruder would, to find weak spots. It is meant for security professionals testing their own systems.</p>
-              <p><b>Only ever point it at a computer, website or network you own, or that you have written permission to test.</b> Using it on anyone else's system is a crime in most countries, even "just to try". Scorpion never runs it for you and never picks a target — you install Decepticon yourself and stay responsible for everything it does.</p>
+              <p><b>Only ever point it at a computer, website or network you own, or that you have written permission to test.</b> Using it on anyone else's system is a crime in most countries, even "just to try". You install Decepticon yourself, you name the target, and Scorpion asks you to approve every run — Scorpion never picks a target on its own. You stay responsible for everything it does.</p>
               <p class="muted small">Turning this on may also make antivirus software flag Scorpion, because the tools it connects to look like real attacks.</p>
             </div>
             <label class="toggle"><input type="checkbox" id="decepticon-ack"><span>I understand the risk, and I will only use it on systems I am authorized to test.</span></label>
-            <label class="toggle"><input type="checkbox" id="decepticon-on"><span><b>Turn on the Decepticon red-team tools.</b> Off by default. This records your choice and installs nothing; connecting to Decepticon comes in a later update.</span></label>
+            <label class="toggle"><input type="checkbox" id="decepticon-on"><span><b>Turn on the Decepticon red-team tools.</b> Off by default. This records your choice and installs nothing — you run Decepticon yourself.</span></label>
             <p class="muted small" id="decepticon-state">Off. Tick the understanding box first to turn it on.</p>
+            <div id="decepticon-connect" hidden>
+              <p class="muted small">Start Decepticon on this computer yourself (its Docker stack, or <code>langgraph dev</code>), then connect to it here. Scorpion only talks to a server on your own machine. Once it is connected, you can ask Scorpion in chat to run one of its agents against a target you name; it shows you the run and asks you to approve it first.</p>
+              <div class="row"><label for="decepticon-url" class="small">Server address</label><input class="text-input narrow" id="decepticon-url" placeholder="http://127.0.0.1:2024" aria-label="Decepticon server address"><button class="btn" id="decepticon-connect-btn" type="button">Connect</button><button class="btn" id="decepticon-open-btn" type="button">Open its window</button></div>
+              <p class="muted small" id="decepticon-conn-state">Not connected yet.</p>
+              <ul id="decepticon-graphs" class="muted small"></ul>
+            </div>
           </div>
         </div>
       </section>
