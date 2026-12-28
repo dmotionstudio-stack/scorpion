@@ -541,6 +541,10 @@
             </div>
             <p class="muted small">Talk with the microphone button (one message) or the conversation button (hands-free). Listening and speaking run on this computer: a one-time download of about 230 MB, then no internet. Scorpion's voices speak English; it understands the language you choose.</p>
           </div>
+          <div class="field" data-sec="voice" id="voice-copy-field">
+            <label>Copy my voice</label>
+            <div id="voice-copy"></div>
+          </div>
           <div class="field" data-sec="system" id="clock-field">
             <label>Date and time</label>
             <div class="row"><b class="clock-now" id="clock-now"></b><span class="muted small" id="clock-zone"></span></div>
@@ -604,6 +608,18 @@
             <label for="system-prompt">Custom instructions</label>
             <textarea id="system-prompt" rows="5" placeholder="Optional. Replaces Scorpion's default personality, e.g. 'You are a senior Python engineer. Answer briefly.'"></textarea>
             <p class="muted small" id="prompt-state">Saved as you type.</p>
+          </div>
+          <div class="field" data-sec="security">
+            <label>Red-team tools (Decepticon)</label>
+            <div class="risk-notice" role="note">
+              <b>Warning — powerful hacking tool.</b>
+              <p>Decepticon is a separate open-source program that attacks computers and networks the way a real intruder would, to find weak spots. It is meant for security professionals testing their own systems.</p>
+              <p><b>Only ever point it at a computer, website or network you own, or that you have written permission to test.</b> Using it on anyone else's system is a crime in most countries, even "just to try". Scorpion never runs it for you and never picks a target — you install Decepticon yourself and stay responsible for everything it does.</p>
+              <p class="muted small">Turning this on may also make antivirus software flag Scorpion, because the tools it connects to look like real attacks.</p>
+            </div>
+            <label class="toggle"><input type="checkbox" id="decepticon-ack"><span>I understand the risk, and I will only use it on systems I am authorized to test.</span></label>
+            <label class="toggle"><input type="checkbox" id="decepticon-on"><span><b>Turn on the Decepticon red-team tools.</b> Off by default. This records your choice and installs nothing; connecting to Decepticon comes in a later update.</span></label>
+            <p class="muted small" id="decepticon-state">Off. Tick the understanding box first to turn it on.</p>
           </div>
         </div>
       </section>

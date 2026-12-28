@@ -40,6 +40,8 @@ const DEFAULT_SETTINGS = {
   autoContinue: true, // Build keeps going, step after step, until its plan is done (plan-runner.js)
   unrestricted: false, // Unrestricted mode (Settings → Privacy): the internet is on, Scorpion downloads models, agents and apps and runs commands without asking, and every one is written to the activity log. Only in chats you start yourself
   commandAllowlist: [], // exact commands the user chose "Always allow" for
+  decepticon: false, // Settings → General → Security tools: show the Decepticon red-team tab. Off by default; Scorpion never runs Decepticon itself
+  decepticonAck: false, // the user ticked the risk warning; the switch above stays disabled until this is true
   autoStopMin: 0, // Scorpion Voice: the orb stops listening by itself after this many minutes without being talked to (shared/auto-stop.js); 0: never
   listenGlow: true, // Scorpion Voice: the edges of the screen glow while it listens to you (listen-glow.js)
   sshHostsText: '', // Scorpion Voice, Settings → Voice → Other computers: "name = user@host[:port]", one per line (as typed)

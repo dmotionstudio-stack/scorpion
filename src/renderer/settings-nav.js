@@ -13,7 +13,7 @@ export const groupOf = (view) => SETTINGS_GROUPS.find((g) => g.views.some(([v]) 
 
 // General has many fields, so it has tabs of its own in the second row (like the
 // groups above). Each field in the page says which tab it belongs to (data-sec).
-export const GENERAL_SECTIONS = [['look', 'Look'], ['desktop', 'Desktop'], ['orb', 'Orb'], ['privacy', 'Privacy'], ['chat', 'Chat'], ['voice', 'Voice and hands'], ['system', 'System']];
+export const GENERAL_SECTIONS = [['look', 'Look'], ['desktop', 'Desktop'], ['orb', 'Orb'], ['privacy', 'Privacy'], ['chat', 'Chat'], ['voice', 'Voice and hands'], ['system', 'System'], ['security', 'Security tools']];
 
 // Scorpion Voice (the lite build) only talks and runs commands: its Settings are the orb, the voice, privacy, the system and the
 // model, with no agents, skills, schedules, memory, documents, people, connections, desktop, look or chat pages.

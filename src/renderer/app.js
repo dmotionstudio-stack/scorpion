@@ -19,10 +19,12 @@ import { initLookSettings } from './settings-look.js';
 import { initInteractTaskbar } from './interact-taskbar.js';
 import { initPanelResize } from './panel-resize.js';
 import { initPalette } from './palette.js';
+import { initLauncher } from './launcher.js';
 import { initSystemSettings } from './settings-system.js';
 import { initAppUpdates } from './settings-app-updates.js';
 import { initMusicPlayer } from './music-player.js';
 import { initClockSettings } from './settings-clock.js';
+import { initVoiceCopy } from './voice-copy-ui.js';
 import { createOrbSounds, soundFor } from './orb-sounds.js';
 import { SoundWake } from './clap-detector.js';
 import { initBuildDock } from './build-dock.js';
@@ -159,7 +161,7 @@ function setView(view) {
   if (bar) $('#homebar-title').textContent = { library: 'Library', apps: 'Apps', files: 'Files' }[view];
   $('#threads').classList.toggle('off-chat', view !== 'chat'); // the open chat is highlighted only in the chat view
   if (view === 'home') home?.show();
-  if (view === 'settings') desktopUi?.renderSettings();
+  if (view === 'settings') { desktopUi?.renderSettings(); voiceCopyUi?.refresh(); } else voiceCopyUi?.leave();
   extras?.show(view);
 }
 // The tab bar shows a few groups; a group with several pages shows them in a second
@@ -214,9 +216,11 @@ let welcome = null; // the spoken first start (welcome.js)
 let lookSettings = null; // Settings → General: Performance, the orb's look (settings-look.js)
 let interactBar = null; // Scorpion's taskbar inside the orb's screen (interact-taskbar.js)
 let palette = null; // the command palette, Ctrl+K (palette.js)
+let launcher = null; // the launcher panel, Alt+Space (launcher.js)
 let systemSettings = null; // Settings → This computer on Scorpion OS (settings-system.js)
 let musicPlayer = null; // Scorpion's own music player (music-player.js)
 let appUpdatesUi = null; // Settings → Updates on Windows and macOS (settings-app-updates.js)
+let voiceCopyUi = null; // Settings → Copy my voice (voice-copy-ui.js)
 let clockUi = null; // Settings → Date and time (settings-clock.js)
 let buildDock = null; // Build's side panel: Preview and Terminal, and the Trust chip (build-dock.js)
 let modelScanUi = null; // Models → Scan this computer (model-scan-ui.js)
@@ -2031,6 +2035,18 @@ function wireInteract() {
   $('#hand-off').onclick = () => toggleHands(false);
   $('#hands-always').onchange = (e) => toggleHands(e.target.checked, { keep: true });
   $('#talk-at-start').onchange = async (e) => { S.settings = await api.updateSettings({ talkAtStart: e.target.checked }); };
+  // Settings → General → Security tools: the Decepticon tab, off by default and gated behind the risk warning.
+  $('#decepticon-ack').onchange = async (e) => {
+    const patch = { decepticonAck: e.target.checked };
+    if (!e.target.checked && S.settings.decepticon) patch.decepticon = false; // dropping the acknowledgement also switches it off
+    S.settings = await api.updateSettings(patch);
+    reflectDecepticon();
+  };
+  $('#decepticon-on').onchange = async (e) => {
+    if (e.target.checked && !S.settings.decepticonAck) { e.target.checked = false; toast('Tick the understanding box above first.'); return; }
+    S.settings = await api.updateSettings({ decepticon: e.target.checked });
+    reflectDecepticon();
+  };
   api.onGesturesDownload((p) => {
     if (G.phase !== 'download') return;
     G.download = p.done ? null : p;
@@ -2447,10 +2463,25 @@ async function toggleUnrestricted() {
 }
 
 // ---------- settings page ----------
+// Keeps the Security tools tab in step with the store: the switch is disabled until the risk is acknowledged.
+function reflectDecepticon() {
+  const a = $('#decepticon-ack'); const o = $('#decepticon-on'); const s = $('#decepticon-state');
+  if (!a || !o) return;
+  const ack = Boolean(S.settings.decepticonAck); const on = Boolean(S.settings.decepticon);
+  a.checked = ack;
+  o.checked = on;
+  o.disabled = !ack;
+  if (s) s.textContent = on
+    ? 'On. You are responsible for every system you point it at. Connecting to Decepticon comes in a later update.'
+    : ack ? 'Off. You can turn it on now.'
+      : 'Off. Tick the understanding box first to turn it on.';
+}
+
 function renderSettings() {
   lookSettings?.render();
   renderOrbControls();
   renderVoiceSettings();
+  reflectDecepticon();
   $('#ws-path').textContent = S.settings.workspace || 'Not set';
   $('#online-mode').checked = $('#lite-online').checked = Boolean(S.settings.online);
   $('#unrestricted-mode').checked = $('#lite-unrestricted').checked = S.settings.unrestricted === true;
@@ -2901,6 +2932,8 @@ function wire() {
   systemSettings = initSystemSettings({ $, esc, api, toast, errText });
   appUpdatesUi = initAppUpdates({ $, api, S, toast, errText });
   musicPlayer = initMusicPlayer({ api });
+  if (S.lite === true) $('#voice-copy-field')?.remove(); // Scorpion Voice doesn't have it
+  else voiceCopyUi = initVoiceCopy({ $, api, S, esc, gb, toast, errText, beforeRecording: () => { if (V.talk) stopTalk(); speaker.stop(); } });
   clockUi = initClockSettings({ $, api, toast, errText });
   buildDock = initBuildDock({ $, api, S, toast, errText, setSetting });
   // A web link opened from anywhere (a chat, the orb, the taskbar) shows in Scorpion's own browser: the chat view has its place.
@@ -2914,6 +2947,8 @@ function wire() {
   const onNav = ({ view, dir, select, signin, search, talk, query, section }) => {
     // Typing on the taskbar: the command palette, with what was typed.
     if (view === 'palette') { palette.open(query || ''); return; }
+    // Alt+Space from any app: the launcher.
+    if (view === 'launcher') { launcher?.open(); return; }
     // The "Updates ready" notice and "Software updates": Settings → This computer.
     // The taskbar's Customize…: Settings → Windows and taskbar.
     if (view === 'settings' && section === 'layout') { const go = () => { showGeneralSection('desktop'); setView('settings'); requestAnimationFrame(() => $('#layout-field')?.scrollIntoView({ block: 'start' })); }; if (IX.open && !orbSys.away) orbSys.leave(go); else go(); return; }
@@ -3010,6 +3045,23 @@ function wire() {
       sidebar: () => $('#sidebar-toggle').click(),
       welcome: () => welcome.start({ force: true }),
     },
+  });
+  launcher = initLauncher({
+    $, esc, api, toast, errText,
+    ask: async (text) => {
+      const go = async () => { await newThread(); await sendMessage(text); };
+      if (IX.open && !orbSys?.away) orbSys.leave(() => go()); else go();
+    },
+    openApp: (app) => api.shellLaunch(app),
+    places: () => [
+      { key: 'chat', name: 'New chat', svg: '<path d="M4 5h16v11H9l-5 4z"/>', run: () => { if (IX.open && !orbSys?.away) orbSys.leave(() => newThread()); else newThread(); } },
+      ...(navigator.userAgent.includes('Windows') ? [
+        { key: 'apps', name: 'Apps', svg: '<rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><rect x="14" y="14" width="6" height="6" rx="1.5"/>', run: () => desktopUi.showApps() },
+        { key: 'files', name: 'Files', svg: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>', run: () => desktopUi.showFiles() },
+      ] : []),
+      { key: 'library', name: 'Library', svg: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-8 8"/>', run: () => $('#open-library').click() },
+      { key: 'settings', name: 'Settings', svg: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>', run: () => setView('settings') },
+    ],
   });
   // Anything asked for before this page was ready (the desktop at sign-in).
   api.navReady?.().then((pending) => pending && onNav(pending)).catch(() => {});

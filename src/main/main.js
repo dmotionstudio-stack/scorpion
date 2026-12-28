@@ -33,6 +33,7 @@ import * as faces from './faces.js';
 import * as insights from './face-insights.js';
 import * as lock from './lock.js';
 import * as library from './library.js';
+import * as voiceCopy from './voice-copy.js';
 import { initVision, installVision, uninstallVision, visionStatus } from './vision.js';
 import { initMediaModels, installMediaModels, uninstallMediaModels, mediaModelStatus, setLowCpu } from './media-models.js';
 import { Readable } from 'node:stream';
@@ -169,6 +170,7 @@ app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
 let win = null;
 let tray = null;
 let quitting = false;
+let lastSpeechFile = null; // the audio file made last in Settings (voicecopy:open)
 let leaving = false; // before-quit has begun (the windows hiding then isn't "away")
 const startHidden = process.argv.includes('--hidden');
 // Started at sign-in to open the orb (Settings → General → When I sign in).
@@ -1262,6 +1264,7 @@ const toolFlags = () => ({
   libraryReady: library.libraryStatus().counts.total > 0,
   mediaReady: Object.values(mediaModelStatus()).some((m) => m.installed),
   visionReady: visionStatus().installed,
+  voiceCopyReady: !LITE && voiceCopy.voiceCopyReady(),
   windowsReady: process.platform === 'win32' || process.platform === 'linux' || process.platform === 'darwin', // the agent can run the computer (apps, windows, files, settings)
   extraTools: extraTools(),
 });
@@ -1514,6 +1517,10 @@ function agentServices(settings, signal) {
       const file = saveNew(path.join(app.getPath('documents'), REPORT_FOLDER), title, 'txt', String(text));
       shell.openPath(file).catch(() => {});
       return file;
+    },
+    async makeSpeech({ text, voice: who, name, progress }) {
+      const folder = settings.workspace && fs.existsSync(settings.workspace) ? settings.workspace : app.getPath('music');
+      return voiceCopy.makeSpeech({ text, voice: who, name, folder }, { signal, onProgress: (p) => progress?.(`Part ${p.done} of ${p.total} is ready`) });
     },
     async downloadFile({ url, name, progress }) {
       const dir = LITE ? app.getPath('downloads') : settings.workspace && fs.existsSync(settings.workspace) ? settings.workspace : app.getPath('downloads');
@@ -2058,7 +2065,7 @@ async function powerAction(action) {
   throw new Error('Unknown power action');
 }
 
-// The orb shortcut (Settings → General → Orb): brings Scorpion forward with the orb and its search ready.
+// The quick shortcut (Settings → General → Orb): brings Scorpion forward with the Launcher — the ask box, your apps and quick places.
 // Windows keeps some combinations for itself (Win+Space switches keyboard
 // layouts); if the chosen one can't be had, Win+Alt+Space (or Ctrl+Shift+Space) is used.
 let summonKey = null;
@@ -2066,7 +2073,7 @@ function registerSummon(accel) {
   if (accel !== undefined) store.updateSettings({ orbShortcut: String(accel || '') });
   if (summonKey) { globalShortcut.unregister(summonKey); summonKey = null; }
   const wanted = store.getSettings().orbShortcut ?? 'Super+Space';
-  const summon = () => { showWindow(); if (navReady) send('nav:view', { view: 'orb', search: true }); else pendingNav = { view: 'orb', search: true }; };
+  const summon = () => { showWindow(); if (navReady) send('nav:view', { view: 'launcher' }); else pendingNav = { view: 'launcher' }; };
   for (const key of [wanted, 'Super+Alt+Space', 'Control+Shift+Space'].filter(Boolean)) {
     try { if (globalShortcut.register(key, summon)) { summonKey = key; break; } } catch { /* not a valid combination */ }
   }
@@ -2504,6 +2511,24 @@ function registerIpc() {
   h('voice:installListener', async (level) => {
     await voice.installListener(level, (p) => send('voice:download', { ...p, listener: level }));
     return voice.voiceStatus();
+  });
+  // An audio file in a copy of your own voice (voice-copy.js). Adding a voice listens with the installed recognizer: the text must have been read aloud.
+  h('voicecopy:status', () => voiceCopy.voiceCopyStatus());
+  h('voicecopy:install', () => { mayDownload(); return voiceCopy.installVoiceCopy((p) => send('voicecopy:progress', { ...p, phase: 'download' })); });
+  h('voicecopy:uninstall', () => voiceCopy.uninstallVoiceCopy());
+  h('voicecopy:passage', () => voiceCopy.newPassage());
+  h('voicecopy:add', (v) => voiceCopy.addVoice(v || {}, (pcm) => voice.transcribe(pcm, 'en', { listener: store.getSettings().listenQuality })));
+  h('voicecopy:remove', (id) => voiceCopy.removeVoice(id));
+  h('voicecopy:make', async ({ text, voice: who, name } = {}) => {
+    const r = await voiceCopy.makeSpeech({ text, voice: who, name, folder: app.getPath('music') }, { onProgress: (p) => send('voicecopy:progress', { ...p, phase: 'speech' }) });
+    lastSpeechFile = r.file;
+    return r;
+  });
+  h('voicecopy:stop', () => { voiceCopy.stopSpeech(); return true; });
+  h('voicecopy:open', async (reveal) => { // only the file made last: no path comes from the page
+    if (!lastSpeechFile || !fs.existsSync(lastSpeechFile)) throw new Error('That file is no longer there.');
+    if (reveal) shell.showItemInFolder(lastSpeechFile); else await shell.openPath(lastSpeechFile);
+    return true;
   });
   h('voice:speak', async (text) => {
     const s = store.getSettings();
@@ -3563,6 +3588,7 @@ app.whenReady().then(async () => {
   insights.initFaceInsights(store.paths.models);
   initMediaModels(store.paths.models);
   initVision(store.paths.models);
+  voiceCopy.initVoiceCopy(store.paths.models, app.getPath('userData'));
   library.initLibrary(app.getPath('userData'), {
     decode: decodeInWindow,
     busy: () => running.size > 0, // the scan waits while Scorpion is answering
@@ -3688,7 +3714,7 @@ app.on('second-instance', (e, argv) => {
   if (argv.includes('--orb')) { if (navReady) send('nav:view', { view: 'orb', search: true }); else pendingNav = { view: 'orb', search: true }; }
 });
 app.on('window-all-closed', () => { if (process.platform !== 'darwin' && !keepsRunning() && !desktop.shellMode()) app.quit(); });
-app.on('will-quit', () => { orbPet?.stop(); rc?.stop().catch(() => {}); siteServer.stopAll().catch(() => {}); stopKeyWatch(); globalShortcut.unregisterAll(); winHelper.stopHelper(); });
+app.on('will-quit', () => { voiceCopy.stopSpeech(); orbPet?.stop(); rc?.stop().catch(() => {}); siteServer.stopAll().catch(() => {}); stopKeyWatch(); globalShortcut.unregisterAll(); winHelper.stopHelper(); });
 app.on('before-quit', (e) => {
   if (!modsUnhealthy && process.uptime() > 8) mods?.markHealthy();
   // Leaving the desktop: put the screen area back (and the Windows desktop,

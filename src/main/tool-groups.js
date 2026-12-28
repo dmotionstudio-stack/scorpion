@@ -25,7 +25,7 @@ const HINTS = {
   own_code: "change Scorpion's own code (call first)", restart_scorpion: 'after changing its code',
   mod_list: 'mods of Scorpion', mod_apply: 'add a mod', mod_rollback: 'undo a mod change', mod_enable: 'mod on or off',
   server_logs: 'output of a server', stop_server: 'stop a server', open_preview: 'show a local page',
-  look_at_picture: 'understand a picture', search_library: 'find photos, videos, music', library_tags: 'about a file', tag_media: 'what a file shows or plays',
+  look_at_picture: 'understand a picture', make_speech_file: 'text to audio in the user\'s voice', search_library: 'find photos, videos, music', library_tags: 'about a file', tag_media: 'what a file shows or plays',
   find_faces: 'who is in photos', analyze_faces: 'age, expression', compare_faces: 'same person?', group_photos_by_person: 'by person', photos_of_person: 'of one person',
   download_file: 'download from a link', download_model: 'a chat model', add_agent: 'add from a link',
 };

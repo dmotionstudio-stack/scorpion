@@ -976,6 +976,19 @@ export const TOOLS = {
     },
   },
 
+  // voice-copy.js: only with a voice the user added by reading aloud. Always asks: it speaks as a person.
+  make_speech_file: {
+    access: 'system', requires: 'voicecopy', noWorkspace: true,
+    approve: () => 'always',
+    describeAction: ({ text, voice }) => `make an audio file${voice ? ` in the voice ${voice}` : ' in your copied voice'}: "${String(text || '').replace(/\s+/g, ' ').slice(0, 300)}"`,
+    description: 'Make an audio file (WAV) that reads a text aloud in the user\'s own copied voice. text: the whole text, in English. voice: the name of a voice, or "" for the first one. name: a file name, or "". It takes longer than the speech lasts. Only when the user asks for an audio file.',
+    params: { type: 'object', properties: { text: { type: 'string' }, voice: { type: 'string' }, name: { type: 'string' } } },
+    async run({ text, voice, name }, { services, progress }) {
+      const r = await services.makeSpeech({ text, voice, name, progress });
+      return `Saved ${r.file}: ${Math.round(r.seconds)} seconds, in the voice ${r.voice}, marked as made by AI.`;
+    },
+  },
+
   tag_media: {
     access: 'read',
     requires: 'media',
