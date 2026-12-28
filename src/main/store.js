@@ -56,7 +56,7 @@ const DEFAULT_SETTINGS = {
   heartbeatHours: '08:00-22:00', // active hours; outside them no check-ins
   heartbeatThreadId: null, // the "Check-ins" chat
   // control | classic | hellfire | bloodmoon | smoke | molten | bone | clean. A fresh install starts in the Control room; an existing one
-  // keeps the look it has. Scorpion OS starts in classic, which its window frames and lock screen are made from (make-os-theme.mjs).
+  // keeps the look it has. Scorpion OS's own surfaces (window frames, lock, sign-in, boot) have their own matte-black "obsidian" identity, made by make-os-theme.mjs; the app it runs still starts in classic here.
   theme: process.platform === 'linux' ? 'classic' : 'control',
   themeBefore: '', // the look to go back to from the Control room ("Switch to the original look"); empty: classic
   homeLayout: null, // the Control room's Home: { left, right, shortcuts, scorpion, title, motion } (shared/home-layout.js); null: calm, no panels

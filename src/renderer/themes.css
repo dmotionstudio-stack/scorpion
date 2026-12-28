@@ -125,6 +125,46 @@ html[data-theme="launchpad"] {
   --glass-tint: rgba(8, 12, 22, 0.55); --glass-tint-css: rgba(16, 21, 31, 0.62);
 }
 
+html[data-theme="horizon"] {
+  color-scheme: dark;
+  --bg: #15102a; --panel: #1d1740; --panel-2: #2a2150; --border: #39305e;
+  --text: #f3eefb; --muted: #b3a9c9;
+  --accent: #f7b733; --accent-2: #e8842e; --accent-ink: #1a1206;
+  --accent-bright: #fde08a; --accent-deep: #d8631f; --accent-rgb: 247, 183, 51;
+  --danger: #ff7272; --warn: #ffb547;
+  --user-bubble: #2c2140; --code-bg: #0e0a1c;
+  --glow-1: #f7b733; --glow-2: #e8842e; --glow-3: #3a2150;
+  --glass-tint: rgba(20, 12, 34, 0.55); --glass-tint-css: rgba(29, 23, 64, 0.62);
+}
+
+html[data-theme="canvas"] {
+  color-scheme: dark;
+  --bg: #0b0e1c; --panel: #141a30; --panel-2: #1b2342; --border: #2a3350;
+  --text: #eaf0fb; --muted: #9aa6c0;
+  --accent: #f5b321; --accent-2: #e8842e; --accent-ink: #1a1206;
+  --accent-bright: #fde08a; --accent-deep: #d8631f; --accent-rgb: 245, 179, 33;
+  --danger: #ff7272; --warn: #ffb547;
+  --user-bubble: #20284a; --code-bg: #080b16;
+  --glow-1: #f5b321; --glow-2: #7f93ff; --glow-3: #1b2342;
+  --glass-tint: rgba(10, 13, 26, 0.55); --glass-tint-css: rgba(20, 26, 48, 0.62);
+}
+
+/* Scorpion OS's own identity: a matte-black, molten-gold look used only for the
+   operating system's surfaces (window frames, lock, sign-in; boot art is a PNG).
+   It is not in the app's look list — scripts/make-os-theme.mjs reads it from here
+   to generate labwc's themerc, swaylock's config and the LightDM greeter conf. */
+html[data-theme="obsidian"] {
+  color-scheme: dark;
+  --bg: #0a0a0b; --panel: #15151a; --panel-2: #0d0d10; --border: #2a2a30;
+  --text: #ececf0; --muted: #9a9aa6;
+  --accent: #f2b63a; --accent-2: #c9761a; --accent-ink: #140d02;
+  --accent-bright: #ffd470; --accent-deep: #a85d12; --accent-rgb: 242, 182, 58;
+  --danger: #e5484d; --warn: #ffb547;
+  --user-bubble: #1b1b20; --code-bg: #070708;
+  --glow-1: #f2b63a; --glow-2: #c9761a; --glow-3: #15151a;
+  --glass-tint: rgba(10, 10, 11, 0.55); --glass-tint-css: rgba(21, 21, 26, 0.62);
+}
+
 /* ---- shared styling that uses the theme tokens ---- */
 html[data-theme] .btn.primary { background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: var(--accent-ink); }
 html[data-theme] .btn.primary:hover { filter: brightness(1.08); }
