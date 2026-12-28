@@ -1101,7 +1101,7 @@ let taskThread = null; // the voice task shown on the screen
 let taskKeyOn = false;
 let ordersNo = 0;
 let ordersRunning = null; // plain spoken orders being carried out (h('lite:control'))
-let labRun = null; // the Security Lab's current streaming Decepticon run (AbortController), or null
+let labRun = null; // the Security Lab's current gated Decepticon run: { ctrl, resolveGate }, or null
 function taskKey(on) {
   try {
     if (on && !taskKeyOn) taskKeyOn = globalShortcut.register(RC_KEY, () => { ordersRunning?.abort(); running.get(taskThread)?.abort(); send('lite:stop', {}); });
@@ -2442,29 +2442,42 @@ function registerIpc() {
     // at a time; a second start stops the first. The user names the target.
     h('decepticon:run', async ({ task, agent, url } = {}) => {
       if (!store.getSettings().decepticon) throw new Error('Turn on the Decepticon tools first.');
-      labRun?.abort();
+      labRun?.ctrl.abort();
       const ctrl = new AbortController();
-      labRun = ctrl;
+      const run = { ctrl, resolveGate: null };
+      labRun = run;
       const runId = Date.now();
       send('decepticon:event', { runId, phase: 'start', agent: String(agent || 'decepticon') });
       try {
-        const r = await decepticon.streamRun({
+        const r = await decepticon.streamRunGated({
           url: url || store.getSettings().decepticonUrl, task, agent, signal: ctrl.signal,
           onEvent: (ev) => send('decepticon:event', { runId, phase: 'step', type: ev.type, text: ev.text }),
+          // Paused before an escalating stage: tell the Lab and wait for the operator
+          // to approve (resume) or stop. A stopped/replaced run resolves to 'stop'.
+          onGate: ({ stage }) => new Promise((resolve) => {
+            if (labRun !== run || ctrl.signal.aborted) return resolve('stop');
+            run.resolveGate = resolve;
+            send('decepticon:event', { runId, phase: 'gate', stage: String(stage || '') });
+          }),
         });
-        logUnrestricted({ name: 'decepticon', summary: `ran ${r.graph}`, args: {} });
+        logUnrestricted({ name: 'decepticon', summary: `ran ${r.graph}${r.gated ? ' (gated)' : ''}`, args: {} });
         send('decepticon:event', { runId, phase: 'done', text: r.text });
-        return { ok: true, runId };
+        return { ok: true, runId, gated: r.gated };
       } catch (err) {
         const stopped = ctrl.signal.aborted;
         send('decepticon:event', { runId, phase: stopped ? 'stopped' : 'error', text: stopped ? 'Stopped.' : (err?.message || 'The run failed.') });
         if (stopped) return { ok: false, stopped: true, runId };
         throw err;
       } finally {
-        if (labRun === ctrl) labRun = null;
+        if (labRun === run) labRun = null;
       }
     });
-    h('decepticon:stop', () => { labRun?.abort(); labRun = null; return true; });
+    // Approve the stage the run is paused before, so it resumes.
+    h('decepticon:approve', () => { const g = labRun?.resolveGate; if (!g) return false; labRun.resolveGate = null; g('approve'); return true; });
+    h('decepticon:stop', () => {
+      const g = labRun?.resolveGate; if (g) { labRun.resolveGate = null; g('stop'); }
+      labRun?.ctrl.abort(); labRun = null; return true;
+    });
   }
   h('sources:test', async (id) => {
     const p = sourceById(id);

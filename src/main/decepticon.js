@@ -262,6 +262,125 @@ export async function streamRun({ url, task, agent, signal, onEvent, timeout = 3
   }
 }
 
+// ---- hard stage gating ----------------------------------------------------
+// Assistive mode done properly: instead of only asking the agent (in the task
+// text) to pause, Scorpion makes the LangGraph run actually stop before each
+// escalating stage, waits for the operator to approve in the Security Lab, and
+// only then resumes. This uses LangGraph's thread runs with `interrupt_before`:
+// the run halts before the named nodes, the thread's state reports what is
+// `next`, and a resume run (input: null) continues from there.
+
+// The nodes to pause before, given every node in the graph. Escalating stages
+// (access, exploit, and the like) are gated; pure recon/planning flows through.
+// When nothing looks escalating we gate every node, so a strange graph never
+// runs an escalation unseen. Pure, so it is tested.
+const RISKY_STAGE = /access|auth|login|credential|exploit|attack|escalat|payload|shell|\bexec|brute|inject|persist|lateral|command|deliver|weapon|pivot/i;
+export function gateNodes(allNodes) {
+  const nodes = [...new Set((allNodes || []).map((n) => String(n || '')).filter(Boolean))]
+    .filter((n) => n !== '__start__' && n !== '__end__');
+  if (!nodes.length) return [];
+  const risky = nodes.filter((n) => RISKY_STAGE.test(n));
+  return risky.length ? risky : nodes;
+}
+
+// The node a paused thread is about to run, or null when it has finished.
+// LangGraph's GET /threads/{id}/state returns `next: [nodes]` — non-empty means
+// the run is interrupted before those nodes. Pure, so it is tested.
+export function pendingStage(stateData) {
+  const next = stateData && (stateData.next || (stateData.values && stateData.values.next));
+  return Array.isArray(next) && next.length ? String(next[0]) : null;
+}
+
+// The graph's node names (for computing the gate set). Empty when the server
+// does not expose the graph, in which case hard gating is not possible.
+async function graphNodes(origin, graph, signal) {
+  try {
+    const r = await ask(`${origin}/assistants/${encodeURIComponent(graph)}/graph`, { signal });
+    const nodes = r.ok && r.data && (Array.isArray(r.data.nodes) ? r.data.nodes : null);
+    if (nodes) return nodes.map((n) => String((n && (n.id ?? n.name)) ?? n)).filter(Boolean);
+  } catch { /* no graph endpoint */ }
+  return [];
+}
+
+// Stream a run that stops before each escalating stage for operator approval.
+// onGate({ stage }) must resolve to 'approve' (resume) or anything else (stop).
+// When the server exposes no stages to gate (no graph, or no threads), there is
+// nothing to hard-stop on, so it falls back to the soft (prompt-only) streamRun
+// and reports gated:false, after telling the operator through onEvent.
+export async function streamRunGated({ url, task, agent, signal, onEvent, onGate, timeout = 30 * 60_000 } = {}) {
+  const origin = normalizeUrl(url);
+  const text = String(task || '').trim();
+  if (!text) throw new Error('Say what Decepticon should do, including the target you are authorized to test.');
+  const graph = String(agent || '').trim() || 'decepticon';
+  const emit = (ev) => { if (ev) { try { onEvent?.(ev); } catch { /* the listener's problem */ } } };
+  const soft = async (why) => {
+    if (why) emit({ type: 'note', text: why });
+    const r = await streamRun({ url: origin, task: text, agent: graph, signal, onEvent, timeout });
+    return { ...r, gated: false };
+  };
+
+  const gate = gateNodes(await graphNodes(origin, graph, signal));
+  if (!gate.length) return soft('This server did not expose its stages, so the run cannot be hard-gated — running in soft (prompt-only) assistive mode instead.');
+
+  const t = await ask(`${origin}/threads`, { method: 'POST', body: {}, timeout: TIMEOUT, signal });
+  const threadId = t.ok && t.data && (t.data.thread_id || t.data.id);
+  if (!threadId) return soft('This server would not start a resumable run, so the run cannot be hard-gated — running in soft (prompt-only) assistive mode instead.');
+
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeout);
+  const onAbort = () => ctrl.abort();
+  if (signal) { if (signal.aborted) ctrl.abort(); else signal.addEventListener('abort', onAbort, { once: true }); }
+  const headers = { 'Content-Type': 'application/json', Accept: 'text/event-stream' };
+  const body = (input) => JSON.stringify({ assistant_id: graph, input, stream_mode: ['updates', 'messages'], interrupt_before: gate });
+  const leg = (input) => fetch(`${origin}/threads/${threadId}/runs/stream`, { method: 'POST', headers, body: body(input), signal: ctrl.signal });
+
+  let out = '';
+  const consume = async (res) => {
+    if (!res.body || !res.body.getReader) return;
+    const reader = res.body.getReader();
+    const td = new TextDecoder();
+    let buf = '';
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += td.decode(value, { stream: true });
+      const parsed = parseSSE(buf);
+      buf = parsed.rest;
+      for (const e of parsed.events) {
+        const x = eventText(e);
+        if (!x) continue;
+        if (x.type === 'error') throw new Error(x.text);
+        out = x.text;
+        emit(x);
+      }
+    }
+  };
+
+  try {
+    let res = await leg({ messages: [{ role: 'user', content: text }] });
+    if (!res.ok || !res.body) {
+      clearTimeout(timer); signal?.removeEventListener('abort', onAbort);
+      return soft('This server would not stream a resumable run, so the run cannot be hard-gated — running in soft (prompt-only) assistive mode instead.');
+    }
+    await consume(res);
+    for (;;) {
+      if (ctrl.signal.aborted) break;
+      const st = await ask(`${origin}/threads/${threadId}/state`, { signal: ctrl.signal });
+      const stage = st.ok ? pendingStage(st.data) : null;
+      if (!stage) break; // the thread has finished
+      const decision = onGate ? await onGate({ stage }) : 'approve';
+      if (ctrl.signal.aborted || decision !== 'approve') break; // operator stopped
+      res = await leg(null); // resume from the interrupt
+      if (!res.ok || !res.body) break;
+      await consume(res);
+    }
+    return { graph, text: out, gated: true };
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', onAbort);
+  }
+}
+
 // What the Settings tab shows. Never reaches the network — it only reports the
 // stored choice and address. The renderer calls connect() to actually probe.
 export function status(settings = {}) {

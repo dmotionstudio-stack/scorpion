@@ -65,3 +65,12 @@ html[data-theme="bone"] .lab-stage,html[data-theme="clean"] .lab-stage{backgroun
 .lab-hrow .o-done{color:var(--lab)}.lab-hrow .o-error{color:#ff9a9a}.lab-hrow .o-stopped{color:var(--muted)}
 .lab-arow{display:flex;gap:12px;align-items:center;padding:9px 11px;border:1px solid var(--border);border-radius:9px;margin-bottom:8px;font-size:12.5px;background:var(--panel)}
 .lab-arow code{color:#8fe3bf;background:rgba(0,0,0,.25);padding:1px 6px;border-radius:5px}
+.lab-status.paused{color:var(--lab-amber)}
+.lab-gate{display:flex;align-items:center;gap:12px;padding:11px 14px;border-bottom:1px solid rgba(255,255,255,.06);background:color-mix(in srgb,var(--lab-amber) 12%,transparent)}
+.lab-gate-i{font-size:17px;line-height:1}
+.lab-gate-tx{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0;font-size:12.5px}
+.lab-gate-tx b{color:var(--lab-amber)}
+.lab-gate-tx code{color:#ffd9a0;background:rgba(0,0,0,.3);padding:1px 6px;border-radius:5px}
+.lab-gate-tx span{color:var(--muted)}
+.lab-gate-go{display:flex;gap:8px;flex:0 0 auto}
+.lab-gate-go .lab-btn{padding:7px 14px;font-size:12.5px}

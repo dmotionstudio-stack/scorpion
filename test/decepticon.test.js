@@ -207,6 +207,91 @@ test('streamRun refuses an empty task or a non-local url', async () => {
   await assert.rejects(() => dec.streamRun({ url: 'http://example.com', task: 'scan 10.0.0.1' }), /local address/);
 });
 
+test('gateNodes gates escalating stages, or everything when none look escalating', () => {
+  assert.deepEqual(dec.gateNodes(['recon', 'access', 'report', 'exploit', '__start__', '__end__']), ['access', 'exploit']);
+  assert.deepEqual(dec.gateNodes(['alpha', 'beta']), ['alpha', 'beta']); // nothing obviously risky → gate all
+  assert.deepEqual(dec.gateNodes(['recon', 'recon', 'auth']), ['auth']); // deduped
+  assert.deepEqual(dec.gateNodes([]), []);
+});
+
+test('pendingStage reads the next node, or null when the thread has finished', () => {
+  assert.equal(dec.pendingStage({ next: ['access'] }), 'access');
+  assert.equal(dec.pendingStage({ values: { next: ['exploit'] } }), 'exploit');
+  assert.equal(dec.pendingStage({ next: [] }), null);
+  assert.equal(dec.pendingStage({}), null);
+  assert.equal(dec.pendingStage(null), null);
+});
+
+// A stateful LangGraph stand-in: recon → (gate) access → (gate) exploit, one
+// escalating stage per resume, with the thread state reporting what is next.
+function gatedServer() {
+  let leg = 0;
+  return fakeServer((req, res) => {
+    const json = (o) => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
+    const sse = (parts) => { res.writeHead(200, { 'Content-Type': 'text/event-stream' }); for (const p of parts) res.write(p); res.end(); };
+    if (req.url === '/assistants/decepticon/graph') return json({ nodes: [{ id: '__start__' }, { id: 'recon' }, { id: 'access' }, { id: 'exploit' }, { id: '__end__' }] });
+    if (req.url === '/threads' && req.method === 'POST') return json({ thread_id: 'T1' });
+    if (req.url === '/threads/T1/runs/stream' && req.method === 'POST') {
+      leg += 1;
+      if (leg === 1) return sse(['event: updates\ndata: {"recon":{"messages":[{"content":"3 hosts up"}]}}\n\n']);
+      if (leg === 2) return sse(['event: updates\ndata: {"access":{"messages":[{"content":"got a shell"}]}}\n\n']);
+      return sse(['event: updates\ndata: {"exploit":{"messages":[{"content":"root"}]}}\n\n', 'event: messages\ndata: [{"content":"done, cleaned up"}]\n\n']);
+    }
+    if (req.url === '/threads/T1/state') return json({ next: leg === 1 ? ['access'] : leg === 2 ? ['exploit'] : [] });
+    res.writeHead(404); res.end();
+  });
+}
+
+test('streamRunGated stops before each escalating stage and resumes only on approval', async () => {
+  const seen = []; const gates = [];
+  const { server, url } = await gatedServer();
+  try {
+    const r = await dec.streamRunGated({
+      url, task: 'map and test 127.0.0.1', agent: 'decepticon',
+      onEvent: (e) => seen.push(e),
+      onGate: async ({ stage }) => { gates.push(stage); return 'approve'; },
+    });
+    assert.deepEqual(gates, ['access', 'exploit']); // paused before each escalation
+    assert.equal(r.gated, true);
+    assert.equal(r.text, 'done, cleaned up');
+    assert.deepEqual(seen.map((s) => s.text), ['3 hosts up', 'got a shell', 'root', 'done, cleaned up']);
+  } finally { server.close(); }
+});
+
+test('streamRunGated ends the run when the operator stops at a gate, without resuming', async () => {
+  const seen = []; const gates = [];
+  const { server, url } = await gatedServer();
+  try {
+    const r = await dec.streamRunGated({
+      url, task: 'map and test 127.0.0.1', agent: 'decepticon',
+      onEvent: (e) => seen.push(e),
+      onGate: async ({ stage }) => { gates.push(stage); return 'stop'; },
+    });
+    assert.deepEqual(gates, ['access']); // stopped at the first gate, never asked again
+    assert.deepEqual(seen.map((s) => s.text), ['3 hosts up']); // access/exploit never ran
+    assert.equal(r.gated, true);
+  } finally { server.close(); }
+});
+
+test('streamRunGated falls back to a soft (prompt-only) run when the server exposes no stages', async () => {
+  const seen = [];
+  const { server, url } = await fakeServer((req, res) => {
+    if (req.url === '/assistants/decepticon/graph') { res.writeHead(404); return res.end(); } // no graph → nothing to gate
+    if (req.url === '/runs/stream' && req.method === 'POST') {
+      res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      res.write('event: updates\ndata: {"recon":{"messages":[{"content":"soft run"}]}}\n\n');
+      return res.end();
+    }
+    res.writeHead(404); res.end();
+  });
+  try {
+    const r = await dec.streamRunGated({ url, task: 'test 127.0.0.1', onEvent: (e) => seen.push(e), onGate: async () => 'approve' });
+    assert.equal(r.gated, false);
+    assert.equal(seen[0].type, 'note'); // tells the operator it is soft mode
+    assert.ok(seen.some((s) => s.text === 'soft run'));
+  } finally { server.close(); }
+});
+
 // ---- the local build flag (compiled out of releases) ----
 
 test('readSectools is off by default, and the env var or package flag turns it on', () => {

@@ -329,6 +329,7 @@ contextBridge.exposeInMainWorld('scorpion', {
   decepticonConnect: invoke('decepticon:connect'),
   decepticonOpen: invoke('decepticon:open'),
   decepticonRun: invoke('decepticon:run'),
+  decepticonApprove: invoke('decepticon:approve'),
   decepticonStop: invoke('decepticon:stop'),
   onDecepticonEvent: on('decepticon:event'),
   libraryInstallVision: invoke('library:installVision'),

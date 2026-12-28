@@ -67,7 +67,7 @@ export function initSecurityLab({ api, toast, errText }) {
             <textarea id="lab-objective" rows="2" placeholder="What should the lab do? Describe the objective. Scorpion only works on the target above."></textarea>
             <div class="lab-ctrls">
               <label class="lab-ack"><input type="checkbox" id="lab-auth"> I'm authorized to test this target</label>
-              <span class="lab-mode" title="Scorpion asks Decepticon to work step by step and pause for your approval before any access or exploit step — it never runs a fully autonomous end-to-end chain. Stop halts the run at any time.">🛡 Ask before access</span>
+              <span class="lab-mode" title="Scorpion stops the engine before each escalating stage (access, exploit, and the like) and runs it only after you approve here — never a fully autonomous end-to-end chain. Stop halts the run at any time. If the server does not expose its stages, it falls back to asking the agent to pause.">🛡 Ask before access</span>
               <div class="lab-go">
                 <button type="submit" class="lab-btn go" id="lab-run">Run ▶</button>
                 <button type="button" class="lab-btn stop" id="lab-stop" hidden>■ Stop</button>
@@ -166,15 +166,31 @@ export function initSecurityLab({ api, toast, errText }) {
     if (!ev || !L.run) return;
     if (ev.phase === 'start') { L.run.id = ev.runId; return; }
     if (L.run.id && ev.runId && ev.runId !== L.run.id) return;
-    if (ev.phase === 'step') { L.run.lines.push({ type: ev.type || 'step', text: ev.text || '' }); appendLine(L.run.lines[L.run.lines.length - 1]); updateMeta(); return; }
-    if (ev.phase === 'done') { if (ev.text) { /* final text already streamed */ } finishRun('done'); return; }
-    if (ev.phase === 'stopped') { L.run.lines.push({ type: 'note', text: 'Stopped.' }); finishRun('stopped'); return; }
-    if (ev.phase === 'error') { L.run.lines.push({ type: 'error', text: ev.text || 'The run failed.' }); finishRun('error'); }
+    // The engine paused before an escalating stage: show the approve/stop gate.
+    if (ev.phase === 'gate') { L.run.gate = { stage: ev.stage || '' }; renderStage(); return; }
+    if (ev.phase === 'step') {
+      const resumed = Boolean(L.run.gate); L.run.gate = null; // a fresh step means the run moved on
+      L.run.lines.push({ type: ev.type || 'step', text: ev.text || '' });
+      if (resumed) renderStage(); else appendLine(L.run.lines[L.run.lines.length - 1]);
+      updateMeta(); return;
+    }
+    if (ev.phase === 'done') { L.run.gate = null; finishRun('done'); return; }
+    if (ev.phase === 'stopped') { L.run.gate = null; L.run.lines.push({ type: 'note', text: 'Stopped.' }); finishRun('stopped'); return; }
+    if (ev.phase === 'error') { L.run.gate = null; L.run.lines.push({ type: 'error', text: ev.text || 'The run failed.' }); finishRun('error'); }
+  }
+
+  function approveGate() {
+    if (!L.run?.gate) return;
+    L.run.gate = null;
+    L.run.lines.push({ type: 'note', text: 'Approved — resuming.' });
+    renderStage();
+    api.decepticonApprove?.();
   }
 
   function finishRun(outcome) {
     if (!L.run) return;
     L.run.running = false;
+    L.run.gate = null;
     L.history.unshift({ at: L.run.started, agent: L.run.agent, target: L.run.target, outcome, lines: L.run.lines.length });
     L.history = L.history.slice(0, 30); saveHistory();
     renderStage(); reflectRun();
@@ -190,12 +206,22 @@ export function initSecurityLab({ api, toast, errText }) {
     if (L.tab === 'history') return renderHistory(stage);
     if (L.tab === 'agents') return renderAgents(stage);
     const r = L.run;
+    const g = r?.gate;
     stage.innerHTML = `
       <div class="lab-runbar">
-        <span class="lab-status ${r?.running ? 'live' : ''}">${r ? (r.running ? '<span class="d"></span> Running' : '● Idle') : '● Ready'}</span>
+        <span class="lab-status ${g ? 'paused' : (r?.running ? 'live' : '')}">${r ? (g ? '⏸ Paused' : (r.running ? '<span class="d"></span> Running' : '● Idle')) : '● Ready'}</span>
         ${r ? `<span>${esc(r.agent)}</span><span class="lab-meta" id="lab-elapsed">· ${clock(Date.now() - r.started)} · target ${esc(r.target)}</span>` : '<span class="lab-meta">Connect, name a target, then Run.</span>'}
       </div>
+      ${g ? `<div class="lab-gate">
+        <span class="lab-gate-i">⏸</span>
+        <div class="lab-gate-tx"><b>Approve the next stage${g.stage ? `: <code>${esc(g.stage)}</code>` : ''}</b><span>The engine stopped before this stage. Nothing runs until you approve.</span></div>
+        <div class="lab-gate-go"><button type="button" class="lab-btn go" id="lab-approve">Approve ▶</button><button type="button" class="lab-btn stop" id="lab-gate-stop">■ Stop</button></div>
+      </div>` : ''}
       <div class="lab-con" id="lab-con">${r && r.lines.length ? r.lines.map(lineHtml).join('') : '<div class="lab-empty">No run yet. Steps from Decepticon will stream here as they happen.</div>'}</div>`;
+    if (g) {
+      const ap = $('#lab-approve'); if (ap) ap.onclick = approveGate;
+      const gs = $('#lab-gate-stop'); if (gs) gs.onclick = () => api.decepticonStop?.();
+    }
     const con = $('#lab-con'); if (con) con.scrollTop = con.scrollHeight;
     if (r?.running) startTick(); else stopTick();
   }
