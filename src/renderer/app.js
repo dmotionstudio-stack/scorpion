@@ -2466,6 +2466,7 @@ function renderOnlineBadge() {
   const b = $('#online-badge');
   b.textContent = on ? '● Online: web search on' : '● Offline & private';
   b.classList.toggle('online', on);
+  home?.live();
   b.title = on ? 'Scorpion may search the web and read pages. Click to go offline.' : 'Scorpion makes no network requests while you chat. Click to go online.';
   // Unrestricted mode, one click below it.
   const free = S.settings.unrestricted === true;
@@ -2589,6 +2590,7 @@ function renderSettings() {
 
 // Theme palettes for the picker previews (the real colours live in themes.css).
 const THEMES = [
+  { id: 'control', name: 'Control room', note: 'glowing green', bg: '#04181a', side: '#08282a', accent: '#5dfc9a', text: '#dcfff1' },
   { id: 'classic', name: 'Classic', note: 'yellow & black', bg: '#0e0d0b', side: '#161512', accent: '#f5c518', text: '#f2eee2' },
   { id: 'hellfire', name: 'Hellfire', note: 'fire orange', bg: '#0f0807', side: '#170d0b', accent: '#ff6a1a', text: '#f7ece6' },
   { id: 'bloodmoon', name: 'Blood Moon', note: 'crimson', bg: '#0d0709', side: '#160b0f', accent: '#e0243c', text: '#f5e9ec' },
@@ -2599,8 +2601,24 @@ const THEMES = [
 ];
 
 function applyTheme() {
-  const theme = THEMES.some((t) => t.id === S.settings.theme) ? S.settings.theme : 'classic';
+  const theme = THEMES.some((t) => t.id === S.settings.theme) && !(S.lite && S.settings.theme === 'control') ? S.settings.theme : 'classic';
+  const changed = document.documentElement.dataset.theme !== theme;
   document.documentElement.dataset.theme = theme;
+  if (changed && S.view === 'home') home?.show(); // the Control room has a Home of its own
+}
+// One click between the Control room and the look you had before it; both Homes have the button.
+async function switchAppLook() {
+  const back = S.settings.theme === 'control';
+  await chooseTheme(back ? (THEMES.some((t) => t.id === S.settings.themeBefore && t.id !== 'control') ? S.settings.themeBefore : 'classic') : 'control');
+  toast(back ? 'This is the original look. The Control room button on Home brings the other one back.' : 'This is the Control room. Customize on Home adds panels, or switches back.', 6000);
+}
+async function chooseTheme(id) {
+  const patch = { theme: id };
+  if (id === 'control' && S.settings.theme !== 'control') patch.themeBefore = S.settings.theme;
+  Object.assign(S.settings, patch);
+  applyTheme();
+  renderThemePicker();
+  await setSetting(patch);
 }
 
 function renderThemePicker() {
@@ -2741,6 +2759,7 @@ async function sendMessage(text, { spoken = false, orb = false, fromQueue = fals
 function applyChatEvent(ev) {
   voiceOnChatEvent(ev);
   if (ev.type === 'done') home?.refresh(); // recent activity
+  if (['start', 'approval', 'tool-result'].includes(ev.type)) setTimeout(() => home?.live(), 0); // what needs you, what is being worked on
   if (ev.type === 'approval') { S.pending.set(ev.id, ev); if (OT.id && ev.threadId === OT.id) orbSys?.onApproval(ev); }
   if (ev.type === 'tool-result') orbSys?.clearApproval(ev.id);
   if (ev.type === 'done' && OT.id && ev.threadId === OT.id) orbSys?.clearApproval();
@@ -2934,7 +2953,7 @@ function wire() {
   const libraryView = initLibrary({ api, $, esc, toast, errText, gb });
   desktopUi = initDesktop({ api, $, esc, toast, errText, setView, S });
   orbSys = initOrbSystem({ hush, talkTurn: () => talkTurn(), voiceBusy, orbThread: () => OT.thread, api, $, S, IX, V, speaker, recorder, toast, errText, listen, sendMessage, setView, closeInteract, openInteract, startFace, stopFace, FX, desktopUi, renderInteract, insets: () => interactBar?.insets() || { top: 0, right: 0, bottom: 0, left: 0 }, pageGestures: (r) => hands?.handle(r, { globals: false }), switchLook, applySwitch, listenToRoom: async () => (await import('./voice-focus.js')).listenToRoom(), handIsMouse, orbFps, runIntent: (it) => palette?.run(it) });
-  home = initHome({ api, $, esc, toast, errText, S, setView, newThread, sendMessage, openThread, openInteract, desktopUi });
+  home = initHome({ api, $, esc, toast, errText, S, setView, newThread, sendMessage, openThread, openInteract, desktopUi, switchLook: switchAppLook, showSettings: (section) => { setView('settings'); showGeneralSection(section); } });
   api.onLiteStop?.(() => orbSys?.stopTasks());
   api.onLiteRest?.(({ on } = {}) => setResting(Boolean(on)));
   hands = initHandControl({ api, $, S, V, IX, orbSys, setView, desktopUi });
@@ -3303,10 +3322,7 @@ function wire() {
   $('#theme-grid').onclick = async (e) => {
     const card = e.target.closest('[data-theme-id]');
     if (!card) return;
-    S.settings.theme = card.dataset.themeId;
-    applyTheme();
-    renderThemePicker();
-    await setSetting({ theme: card.dataset.themeId });
+    await chooseTheme(card.dataset.themeId);
   };
   $('#glass').onchange = async (e) => {
     await setSetting({ glass: e.target.value });

@@ -35,6 +35,7 @@ contextBridge.exposeInMainWorld('scorpion', {
   workspaceRemove: invoke('workspaces:remove'),
   workspaceOpen: invoke('workspaces:open'),
   homeGet: invoke('home:get'),
+  homeLoad: invoke('home:load'),
 
   // Scorpion as the Windows desktop: taskbar, Apps and Files.
   shellStatus: invoke('shell:status'),

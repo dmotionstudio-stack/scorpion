@@ -88,6 +88,7 @@ import { findIntent, MAIN_CONTROLS } from '../shared/intents.js';
 import { asksOnline } from '../shared/online-ask.js';
 import { createDaily } from './daily.js';
 import { LITE, LITE_DEFAULTS } from './flavor.js';
+import { createPcLoad } from './pc-load.js';
 import { compactBounds, expandedBounds, resizedBounds, keepInside, sizeFor } from '../shared/lite-window.js';
 import { buildFunctions, buildSystemPrompt, withDocumentContext, withConversationRecall, isFactualQuestion, thinkingFor, createLoopGuard } from './agent.js';
 import { tidyGuide } from './file-tidy.js';
@@ -286,8 +287,9 @@ function applyGlass() {
   }
 }
 
+const pcLoad = createPcLoad(); // Home's "This computer" panel
 // Window background per theme, so nothing flashes before the page paints.
-const THEME_BG = { classic: '#0e0d0b', hellfire: '#0f0807', bloodmoon: '#0d0709', smoke: '#101214', molten: '#100c08', bone: '#f3eee3', clean: '#ffffff' };
+const THEME_BG = { control: '#04181a', classic: '#0e0d0b', hellfire: '#0f0807', bloodmoon: '#0d0709', smoke: '#101214', molten: '#100c08', bone: '#f3eee3', clean: '#ffffff' };
 const themeBg = () => THEME_BG[store.getSettings().theme] || THEME_BG.classic;
 
 // Scorpion Voice: the window stays hidden until the page has turned itself into the small orb (lite:ready), so the whole Scorpion screen never
@@ -2761,6 +2763,7 @@ function registerIpc() {
     workspaces: workspaces.listWorkspaces(),
     activity: recentActivity({ threads: store.listThreads().filter((t) => !t.orb), getThread: store.getThread, schedules: scheduler.listSchedules(), dreams: dreamState(), heartbeat: persona.heartbeatState(), library: library.libraryStatus() }),
   }));
+  h('home:load', () => pcLoad());
   h('workspace:open', (threadId) => { const t = typeof threadId === 'string' && store.getThread(threadId); const w = (t && t.workspace) || store.getSettings().workspace; if (w) openFolder(w); });
 
   // ---- Scorpion as the Windows desktop: taskbar, Apps, Files ----

@@ -7,6 +7,19 @@ html[data-theme] {
   --logo-wrap: var(--bg);
 }
 
+/* Control room: deep green glass, glowing green and cyan. Its Home and its details are in home-control.css. */
+html[data-theme="control"] {
+  color-scheme: dark;
+  --bg: #04181a; --panel: #08282a; --panel-2: #0f393a; --border: #1f5a56;
+  --text: #dcfff1; --muted: #90c5b7;
+  --accent: #5dfc9a; --accent-2: #37cfa4; --accent-ink: #042019;
+  --danger: #ff7272; --warn: #ffb547;
+  --user-bubble: #11463f; --code-bg: #021012;
+  --glow-1: #1d8f6c; --glow-2: #1c7f96; --glow-3: #0b3f39;
+  --cyan: #4fd0ee;
+  --glass-tint: rgba(4, 26, 28, 0.55); --glass-tint-css: rgba(6, 34, 36, 0.6);
+}
+
 /* Classic: ninja yellow on black */
 html[data-theme="classic"] {
   color-scheme: dark;

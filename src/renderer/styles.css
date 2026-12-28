@@ -1304,3 +1304,5 @@ body.lite-compact #interact[data-state="listening"] .ix-stage canvas { animation
    without it the orb fades into a light desktop (a Mac's usual one) and looks like a plain white circle. It fades out before the edge: no box. */
 body.lite-compact .ix-captions { display: none !important; }
 body.lite-compact .ix-stage { background: radial-gradient(circle closest-side at 50% 50%, rgba(12, 9, 5, 0.7) 0%, rgba(12, 9, 5, 0.62) 72%, rgba(12, 9, 5, 0.42) 90%, rgba(12, 9, 5, 0) 100%); }
+/* The original Home: its tools' heading, with the switch to the Control room look (home-ui.js). */
+.home-tools-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }

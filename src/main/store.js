@@ -55,7 +55,11 @@ const DEFAULT_SETTINGS = {
   heartbeatMinutes: 60,
   heartbeatHours: '08:00-22:00', // active hours; outside them no check-ins
   heartbeatThreadId: null, // the "Check-ins" chat
-  theme: 'classic', // classic | hellfire | bloodmoon | smoke | molten | bone | clean
+  // control | classic | hellfire | bloodmoon | smoke | molten | bone | clean. A fresh install starts in the Control room; an existing one
+  // keeps the look it has. Scorpion OS starts in classic, which its window frames and lock screen are made from (make-os-theme.mjs).
+  theme: process.platform === 'linux' ? 'classic' : 'control',
+  themeBefore: '', // the look to go back to from the Control room ("Switch to the original look"); empty: classic
+  homeLayout: null, // the Control room's Home: { left, right, shortcuts, scorpion, title, motion } (shared/home-layout.js); null: calm, no panels
   glass: 'auto', // 'auto' (native glass where the OS supports it) or 'off'
   voiceSpeak: false, // read replies aloud
   voiceName: 'af_heart', // Kokoro voice id (English)

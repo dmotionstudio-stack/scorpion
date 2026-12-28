@@ -1,6 +1,8 @@
 // The Scorpion shell's home screen: the ask box and Scorpion's tools (with live
 // status) as holographic tiles that fill the screen. Everything it opens is the
 // same app underneath: chats, Interact, Library, Settings tabs.
+import { createControlHome } from './home-control.js';
+
 const svg = (paths) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${paths}</svg>`;
 const ICONS = {
   chat: svg('<path d="M4 5h16v11H9l-5 4z"/>'),
@@ -20,7 +22,7 @@ const ICONS = {
   store: svg('<path d="M4 8l1.5-4h13L20 8M4 8v12h16V8M4 8h16"/><path d="M9 20v-6h6v6"/>'),
 };
 
-export function initHome({ api, $, esc, toast, errText, S, setView, newThread, sendMessage, openThread, openInteract, desktopUi }) {
+export function initHome({ api, $, esc, toast, errText, S, setView, newThread, sendMessage, openThread, openInteract, desktopUi, switchLook, showSettings }) {
   const H = { workspaces: [] }; // for "working in …" under the greeting
 
   const greeting = () => { const h = new Date().getHours(); return h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'; };
@@ -81,7 +83,13 @@ export function initHome({ api, $, esc, toast, errText, S, setView, newThread, s
     };
   }
 
+  // The Control room look has its own Home (home-control.js); every other look keeps this one.
+  const inControl = () => document.documentElement.dataset.theme === 'control';
+  const control = createControlHome({ api, $, esc, toast, errText, S, tools, icons: ICONS, openThread, openInteract, setView, showSettings, switchLook });
+
   function render() {
+    if (inControl()) { control.update({ activity: H.activity }); return; }
+    control.leave();
     const st = S;
     const heroH = savedHero();
     const ws = H.workspaces;
@@ -97,7 +105,7 @@ export function initHome({ api, $, esc, toast, errText, S, setView, newThread, s
       </section>
       <div class="home-grip" id="home-grip" role="separator" aria-orientation="horizontal" title="Drag to make the header smaller or bigger, for more room for the tools. Double-click hides it or brings it back."></div>
       <section class="home-tools-wrap">
-        <h2>Tools</h2>
+        <div class="home-tools-head"><h2>Tools</h2><button type="button" class="btn small" id="home-look" title="Scorpion's other look: a calm, glowing Home you can arrange. You can switch back any time.">Control room look</button></div>
         <div class="home-tools">${tools().map((t) => `<button type="button" class="home-tool" data-tool="${t.key}">${ICONS[t.key] || ''}<span class="name">${esc(t.name)}</span><span class="note">${esc(t.note)}</span></button>`).join('')}</div>
       </section>`;
     wireGrip();
@@ -107,6 +115,7 @@ export function initHome({ api, $, esc, toast, errText, S, setView, newThread, s
     try {
       const d = await api.homeGet();
       H.workspaces = d.workspaces;
+      H.activity = d.activity;
     } catch (err) { toast(errText(err)); }
     if (S.view === 'home') render();
   }
@@ -121,13 +130,15 @@ export function initHome({ api, $, esc, toast, errText, S, setView, newThread, s
   });
 
   $('#home-page').addEventListener('click', (e) => {
+    if (e.target.closest('#home-look')) { switchLook(); return; }
     const tool = e.target.closest('[data-tool]')?.dataset.tool;
     const t = tool && tools().find((x) => x.key === tool);
     if (t?.run) t.run(); else if (t?.view) setView(t.view);
   });
 
   return {
-    show() { render(); load(); },
+    show() { if (inControl()) control.show(); else render(); load(); },
     refresh() { if (S.view === 'home') load(); },
+    live() { if (S.view === 'home' && inControl()) control.update(); }, // a chat started, finished or waits for an OK
   };
 }
