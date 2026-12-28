@@ -31,7 +31,10 @@ const SCREENS = [
   { name: 'home', go: '' },
   { name: 'chat', go: `document.querySelector('#new-chat').click()` },
   { name: 'settings', go: `document.querySelector('#open-settings').click(); document.querySelector('[data-view=settings]').click()` },
-  { name: 'models', go: `document.querySelector('#open-settings').click(); document.querySelector('[data-view=models]').click()` },
+  // The "This computer" line prints a measured memory-bandwidth number and the CPU
+  // name, both of which vary per CI runner; mask it so the picture is deterministic.
+  { name: 'models', go: `document.querySelector('#open-settings').click(); document.querySelector('[data-view=models]').click()`,
+    mask: `(() => { const c = document.querySelector('#speed-card'); if (c && c.firstElementChild) c.firstElementChild.innerHTML = '<b>This computer</b>: test runner'; })()` },
   { name: 'memory', go: `document.querySelector('#open-settings').click(); document.querySelector('[data-view=memory]').click()` },
   { name: 'agents', go: `document.querySelector('#open-settings').click(); document.querySelector('[data-view=agents]').click()` },
   { name: 'chat-agents', go: `document.querySelector('#new-chat').click(); const i = document.querySelector('#input'); i.focus(); i.value = '/'; i.dispatchEvent(new Event('input'))` },
@@ -128,6 +131,7 @@ try {
     await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: w - 1, y: h - 1 });
     if (screen.go) await ev(screen.go);
     await sleep(screen.settle || 1500);
+    if (screen.mask) await ev(screen.mask); // blank out anything that varies per run, just before the picture
     const shot = (await send('Page.captureScreenshot', { format: 'png' })).data;
     fs.writeFileSync(path.join(OUT, `${screen.name}.png`), Buffer.from(shot, 'base64'));
     const base = BASELINE && path.join(BASELINE, `${screen.name}.png`);
