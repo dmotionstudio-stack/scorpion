@@ -2,7 +2,7 @@
 // frames and menus, the lock screen (swaylock) and the sign-in screen
 // (LightDM's GTK greeter), all from one theme in src/renderer/themes.css, so
 // they match the rail, the wheel and the app. Run it after changing a theme:
-//   node scripts/make-os-theme.mjs [theme]       (default: classic)
+//   node scripts/make-os-theme.mjs [theme]       (default: obsidian)
 //   node scripts/make-os-theme.mjs --check       (exit 1 if a file is stale)
 import fs from 'node:fs';
 import path from 'node:path';
@@ -10,7 +10,7 @@ import path from 'node:path';
 const root = path.resolve(import.meta.dirname, '..');
 const args = process.argv.slice(2);
 const check = args.includes('--check');
-const theme = args.find((a) => !a.startsWith('--')) || 'classic';
+const theme = args.find((a) => !a.startsWith('--')) || 'obsidian';
 
 // The variables of one theme block in themes.css.
 export function themeColors(css, name) {
@@ -84,7 +84,7 @@ theme-name=Yaru-dark
 icon-theme-name=Yaru
 cursor-theme-name=Yaru
 font-name=Ubuntu 11
-background=${hex(c.bg)}
+background=/usr/share/scorpion/greeter.png
 user-background=false
 default-user-image=/usr/share/pixmaps/scorpion-os.png
 indicators=~host;~spacer;~clock;~spacer;~session;~a11y;~power
