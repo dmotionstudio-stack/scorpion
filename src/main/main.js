@@ -95,7 +95,7 @@ import { createDaily } from './daily.js';
 import { LITE, LITE_DEFAULTS } from './flavor.js';
 import { createPcLoad } from './pc-load.js';
 import { compactBounds, expandedBounds, resizedBounds, keepInside, sizeFor } from '../shared/lite-window.js';
-import { buildFunctions, buildSystemPrompt, withDocumentContext, withConversationRecall, isFactualQuestion, thinkingFor, createLoopGuard } from './agent.js';
+import { buildFunctions, buildSystemPrompt, withDocumentContext, withConversationRecall, wantsRecall, isFactualQuestion, thinkingFor, createLoopGuard } from './agent.js';
 import { tidyGuide } from './file-tidy.js';
 import { currentPlan, nextRound, roundMark, endNote } from './plan-runner.js';
 import { raceAbort } from './abort-race.js';
@@ -1689,8 +1689,9 @@ async function runAgentTurn({ thread, text, displayText = text, approve, workspa
   const baseTemperature = agent.temperature ?? settings.temperature;
   const temperature = settings.preciseAnswers !== false && isFactualQuestion(text) ? Math.min(baseTemperature, 0.2) : baseTemperature;
   try {
-    if (settings.memoryEnabled && settings.recallEnabled && !orb) status('Remembering earlier chats…');
-    const recall = settings.memoryEnabled && settings.recallEnabled && !orb ? withConversationRecall(text, memory, threadId, { hasHistory: thread.messages.length > 2 }) : text;
+    const canRecall = settings.memoryEnabled && settings.recallEnabled && !orb;
+    if (canRecall && wantsRecall(text)) status('Remembering earlier chats…'); // only when this message actually looks back
+    const recall = canRecall ? withConversationRecall(text, memory, threadId, { hasHistory: thread.messages.length > 2 }) : text;
     // Standing intents: "when X comes up, do Y" (only for messages from a person).
     const due = intents && settings.memoryEnabled ? memory.fireIntents(text) : [];
     if (due.length) send('memory:changed');
