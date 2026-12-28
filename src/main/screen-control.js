@@ -6,6 +6,7 @@
 import * as win from './windows-control.js';
 import * as macControl from './mac-control.js';
 import * as macScreen from './mac-screen.js';
+import { focus, ours, isAssistant } from './screen-focus.js';
 import { windowLines, desktopLines, pickText, SHOT_CS, HITS } from './screen-text.js';
 
 const MAC = process.platform === 'darwin';
@@ -27,7 +28,7 @@ const MODS = { ctrl: 0x11, control: 0x11, shift: 0x10, alt: 0x12, win: 0x5b, win
 const NAMED = {
   enter: 0x0d, return: 0x0d, tab: 0x09, esc: 0x1b, escape: 0x1b, space: 0x20, backspace: 0x08, delete: 0x2e, del: 0x2e, insert: 0x2d,
   up: 0x26, down: 0x28, left: 0x25, right: 0x27, home: 0x24, end: 0x23, pageup: 0x21, pagedown: 0x22, pgup: 0x21, pgdn: 0x22,
-  plus: 0xbb, minus: 0xbd, comma: 0xbc, period: 0xbe, slash: 0xbf, printscreen: 0x2c,
+  plus: 0x6b, minus: 0x6d, comma: 0xbc, period: 0xbe, slash: 0xbf, printscreen: 0x2c,
 };
 for (let i = 1; i <= 12; i++) NAMED[`f${i}`] = 0x6f + i;
 
@@ -73,6 +74,9 @@ public static class ScorpionInput {
   [DllImport("user32.dll", SetLastError=true)] static extern uint SendInput(uint n, INPUT[] i, int size);
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] static extern IntPtr GetLastActivePopup(IntPtr h);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  public static IntPtr Top(IntPtr h) { IntPtr p = GetLastActivePopup(h); return p != IntPtr.Zero && IsWindowVisible(p) ? p : h; } // the dialog an app has open, when it has one
   [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr c);
   [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
   public static bool IsPassword(int h) { return h != 0 && (GetWindowLong(new IntPtr(h), -16) & 0x20) != 0; } // a classic edit box that shows dots
@@ -113,7 +117,7 @@ export async function readScreen({ window: target } = {}) {
   const w = await meant(target);
   const [out, lines] = await Promise.all([
     win.runPs(`${INPUT_CS}
-${controlsPs(`([IntPtr][long]${q(w.hwnd)})`)}
+${controlsPs(`[ScorpionInput]::Top([IntPtr][long]${q(w.hwnd)})`)}
 foreach ($x in ($list | Select-Object -First 120)) { $x.type + "\`t" + $(if ($x.name.Length -gt 70) { $x.name.Substring(0, 70) } else { $x.name }) }`, { timeout: 30000 }).catch(() => ''),
     windowLines(w.hwnd).catch(() => []), // without text recognition the controls are still there
   ]);
@@ -123,34 +127,72 @@ foreach ($x in ($list | Select-Object -First 120)) { $x.type + "\`t" + $(if ($x.
 
 // The whole desktop: the open windows front to back, what the ones that can be seen say, and the icons.
 export async function readDesktop() {
-  const wins = (await os.listWindows()).filter((w) => !ours(w));
-  if (MAC) return { windows: wins.map((w) => ({ title: w.title, app: w.process, minimized: w.minimized, text: [] })), icons: [] };
-  const seen = wins.filter((w) => !w.minimized).slice(0, 4);
+  const all = await os.listWindows();
+  const wins = all.filter((w) => !ours(w));
+  const task = focus.current(all); // during a task only its app is read: what other apps say is not part of it
+  const rows = (text) => wins.map((w) => ({ title: w.title, app: w.process, minimized: w.minimized, task: w === task, text: text(w) }));
+  if (MAC) return { windows: rows(() => []), icons: [] };
+  const seen = task ? [task].filter((w) => !w.minimized) : wins.filter((w) => !w.minimized).slice(0, 4);
   const { windows, icons } = await desktopLines(seen.map((w) => w.hwnd)).catch(() => ({ windows: new Map(), icons: [] }));
-  return { windows: wins.map((w) => ({ title: w.title, app: w.process, minimized: w.minimized, text: (windows.get(String(w.hwnd)) || []).map((l) => l.text) })), icons };
+  return { windows: rows((w) => (windows.get(String(w.hwnd)) || []).map((l) => l.text)), icons };
 }
 
-// The window that is meant for reading: the one named, or the first that is not Scorpion.
-export async function meant(target) {
-  const wins = await os.listWindows();
-  if (!target) {
-    const w = wins.find((x) => x.active && !ours(x)) || await behind(wins);
-    if (!w) throw new Error('No other app is open on the screen. Use where "desktop" to see what is there.');
-    return w;
+// ---------- the app of the task (screen-focus.js) ----------
+export const beginTask = (text) => focus.begin(text);
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+// The window a step is for, and every open one. After open_app it waits for the new window.
+async function resolve(target) {
+  let wins = await os.listWindows();
+  for (let o = focus.opened(wins); o; o = focus.opened(wins)) {
+    if (o.win) { focus.set(o.win, wins); break; }
+    if (o.late && !target) throw new Error(`${o.late} has not shown a window yet. Wait a moment and use list_windows, or open it again.`);
+    if (!o.wait) break;
+    await pause(300);
+    wins = await os.listWindows();
   }
-  const { best } = os.matchByName(target, wins.filter((w) => !ours(w)), (w) => `${w.title} ${w.process}`);
-  if (!best) throw new Error(`No open window matches "${target}". Open windows: ${wins.filter((w) => !ours(w)).map((w) => w.title).slice(0, 15).join(' | ') || 'none'}`);
-  if (best.minimized) { await os.windowByHandle(best.hwnd, 'focus'); await new Promise((r) => setTimeout(r, 700)); }
-  return best;
+  return { w: focus.pick(wins, target ? String(target).slice(0, 80) : ''), wins };
+}
+export const whichWindow = async (target) => (await resolve(target)).w;
+// Waits until words are on the task's window (or the one named), without bringing it to the front: a download, a build, an answer.
+export async function waitFor(text, { window: target, seconds = 60, signal, every = 1500 } = {}) {
+  const { w } = await resolve(target);
+  if (MAC) throw new Error('Waiting for words works on Windows only.');
+  if (w.minimized) await meant(target); // its words can't be read while it is minimized
+  const plain = (s) => String(s || '').toLowerCase().replace(/[^\p{L}\p{N}%]+/gu, ' ').trim();
+  const want = plain(text), end = Date.now() + seconds * 1000;
+  if (!want) throw new Error('Say which words to wait for.');
+  while (!signal?.aborted) {
+    if (plain((await windowLines(w.hwnd, { kept: true }).catch(() => [])).map((l) => l.text).join(' ')).includes(want)) return { title: w.title, found: true };
+    if (Date.now() >= end) break;
+    await pause(every);
+  }
+  return { title: w.title, found: false };
+}
+export async function expectApp(name) { if (supported) focus.expect(name, await os.listWindows().catch(() => [])); }
+
+// The window that is meant for reading: the one named, or the task's. Looking at another app does not move the task there.
+export async function meant(target) {
+  const { w, wins } = await resolve(target);
+  if (!focus.current(wins) || !target) focus.set(w, wins);
+  if (w.minimized) { await os.windowByHandle(w.hwnd, 'focus'); await pause(700); }
+  return w;
 }
 
-// Alt+Tab in one step: the app used before the one in front (or, from Scorpion, the one behind it).
+// switch_window: the task goes on in this app.
+export async function switchTo(target) {
+  const { w, wins } = await resolve(target);
+  await os.windowByHandle(w.hwnd, 'focus');
+  return focus.set(w, wins);
+}
+
+// Alt+Tab in one step: the app used before the task's one (never Scorpion, nor another assistant that was not asked for).
 export async function previousWindow() {
-  const wins = (await os.listWindows()).filter((w) => !w.minimized && !ours(w));
-  const next = wins.find((w) => !w.active) || null;
+  const all = await os.listWindows();
+  const now = focus.current(all) || all.find((w) => w.active && !ours(w));
+  const next = all.find((w) => !w.minimized && !ours(w) && w !== now && (!isAssistant(w) || focus.named(w)));
   if (!next) throw new Error('There is no other open window to switch to.');
   await os.windowByHandle(next.hwnd, 'focus');
-  return next;
+  return focus.set(next, all);
 }
 // Did it really come to the front? Windows sometimes only flashes the taskbar instead.
 export async function isInFront(hwnd) {
@@ -161,41 +203,28 @@ export async function isInFront(hwnd) {
   return false;
 }
 
-// The app window behind Scorpion: when the orb was tapped it is Scorpion that is in front, but the app behind it is meant.
-const ours = (w) => w.pid === process.pid || /^scorpion voice$/i.test(w.process);
-async function behind(wins) {
-  if (!MAC) return wins.find((w) => !ours(w) && !w.minimized) || null; // Windows lists them front to back
-  const pids = await macScreen.frontToBack().catch(() => []);
-  for (const { pid } of pids) { const w = wins.find((x) => x.pid === pid && !ours(x) && !x.minimized); if (w) return w; }
-  return null;
-}
-
-// Never act on Scorpion Voice itself, or on nothing: the window in front must be another app (or the one asked for). It is only brought to
-// the front when it is not already there (that takes about a second and a half).
+// The app of the step, in front: the one named, or the task's. Whatever else came to the front, it goes back to it (only when it is not
+// already there: that takes about a second and a half). others: the windows that must not get this step's keys and clicks.
 export async function frontApp(target) {
-  let wins = await os.listWindows();
-  let front = wins.find((w) => w.active);
-  const isTarget = (f) => Boolean(f) && os.matchByName(target, wins, (w) => `${w.title} ${w.process}`).best?.hwnd === f.hwnd;
-  if (target && !isTarget(front)) {
-    await os.windowAction(String(target).slice(0, 80), 'focus'); // says which windows are open when none matches
-    await new Promise((r) => setTimeout(r, 250));
-    wins = await os.listWindows();
-    front = wins.find((w) => w.active);
-    if (!isTarget(front)) throw new Error(`I could not bring "${target}" to the front, so I did nothing. The app in front is ${front?.title || 'unknown'}.`);
-  }
-  if (!target && (!front || ours(front))) {
-    const next = await behind(wins);
-    if (next) {
-      await os.windowByHandle(next.hwnd, 'focus');
-      await new Promise((r) => setTimeout(r, 200));
+  const { w, wins: before } = await resolve(target);
+  let wins = before;
+  let front = wins.find((x) => x.active);
+  if (!front || String(front.hwnd) !== String(w.hwnd)) {
+    for (let i = 0; i < 3; i++) {
+      await os.windowByHandle(w.hwnd, 'focus');
+      await pause(250);
       wins = await os.listWindows();
-      front = wins.find((w) => w.active);
+      front = wins.find((x) => x.active);
+      if (front && focus.sameApp(front, w)) break;
     }
+    if (!front || !focus.sameApp(front, w)) throw new Error(`I could not bring "${w.title}" to the front, so I did nothing. The app in front is ${front?.title || 'unknown'}.`);
   }
-  if (!front) throw new Error('No app is in front. Say which app, for example "in Notepad".');
   if (ours(front)) throw new Error('Scorpion is in front, not another app. Say which app to use, for example "in Notepad".');
-  return front;
+  focus.set(front, wins);
+  return { ...front, others: wins.filter((x) => !focus.sameApp(x, front)).map((x) => String(x.hwnd).replace(/[^0-9]/g, '')) };
 }
+// Right before a click or a key (Windows): another app may have come to the front since.
+const STAY = (front) => (front.others?.length ? `if (@(${front.others.map((h) => `'${h}'`).join(',')}) -contains [string][ScorpionInput]::GetForegroundWindow().ToInt64()) { throw 'Another app came to the front just now, so I did nothing. Do this step again: it goes back to the right app.' }` : '');
 
 // The middle of the window in front (or, when Scorpion is in front, of the one behind it), in the mouse's units.
 export async function frontCenter(target) {
@@ -226,6 +255,7 @@ export async function clickControl(name, { window: target, button = 'left', doub
     return { front, clicked: r.clicked, at: r.at };
   }
   const out = await win.runPs(`${INPUT_CS}
+${STAY(front)}
 ${controlsPs()}
 $want = ${q(String(name).trim().toLowerCase())}
 $exact = @($list | Where-Object { $_.name.ToLower() -eq $want })
@@ -266,6 +296,7 @@ export async function typeText(text, { window: target } = {}) {
   if (MAC) { await macScreen.type(s, front); return { front, count: s.length }; }
   const b64 = Buffer.from(s, 'utf8').toString('base64');
   await win.runPs(`${INPUT_CS}
+${STAY(front)}
 $f = [Windows.Automation.AutomationElement]::FocusedElement
 $CT = [Windows.Automation.ControlType]
 # The keyboard is on a button, a tab or a list: letters would go nowhere, or press shortcuts. The window's text field is used, when it has just one.
@@ -291,10 +322,12 @@ foreach ($c in $t.ToCharArray()) {
 }
 
 export async function pressKeys(combo, { window: target } = {}) {
+  // The app switcher would land on whatever was used last, often Scorpion or another assistant: the app used before is brought up instead.
+  if (/^\s*(alt|cmd|command)\s*\+\s*tab\s*$/i.test(String(combo))) return { front: await previousWindow(), label: MAC ? 'Cmd+Tab' : 'Alt+Tab' };
   if (MAC) { const k = macScreen.parseMacKeys(combo); const at = await frontApp(target); await macScreen.press(k, at); return { front: at, label: k.label }; }
   const { mods, key, label } = parseKeys(combo);
   const front = await frontApp(target);
   const steps = [...mods.map((m) => `[ScorpionInput]::Key(${m}, $false)`), `[ScorpionInput]::Key(${key}, $false)`, `[ScorpionInput]::Key(${key}, $true)`, ...[...mods].reverse().map((m) => `[ScorpionInput]::Key(${m}, $true)`)];
-  await win.runPs(`${INPUT_CS}\n${steps.join('; Start-Sleep -Milliseconds 15; ')}`, { timeout: 20000 });
+  await win.runPs(`${INPUT_CS}\n${STAY(front)}\n${steps.join('; Start-Sleep -Milliseconds 15; ')}`, { timeout: 20000 });
   return { front, label };
 }

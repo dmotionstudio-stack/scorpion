@@ -3,11 +3,12 @@
 // the window with Windows' own text recognition); elsewhere the tools answer as before. Tested in test/screen-check.test.js.
 import * as win from './windows-control.js';
 import { windowLines } from './screen-text.js';
+import { whichWindow } from './screen-control.js';
+import { focus, ours } from './screen-focus.js';
 
 const MAX = 450;
 const key = (s) => String(s).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 const cut = (s, n = MAX) => (s.length > n ? `${s.slice(0, n)}…` : s);
-const ours = (w) => w.pid === process.pid || /^scorpion voice$/i.test(w.process);
 
 // The lines that are there now and were not before (text recognition varies in spaces and marks: only letters and digits count).
 export function newLines(before, after) {
@@ -30,18 +31,18 @@ export function describeChange(before, after) {
   return before.text.length || after.text.length ? 'Nothing that can be read on it changed. If something should have, use screen_read before the next step.' : '';
 }
 
-export function createScreenCheck({ supported = process.platform === 'win32', listWindows = () => win.listWindows({ kept: true }), matchByName = win.matchByName, lines = (h) => windowLines(h, { kept: true }), wait = (ms) => new Promise((r) => setTimeout(r, ms)), now = Date.now } = {}) {
-  const look = async (w) => ({ hwnd: w.hwnd, title: w.title, text: (await lines(w.hwnd)).map((l) => l.text) });
+export function createScreenCheck({ supported = process.platform === 'win32', listWindows = () => win.listWindows({ kept: true }), which = whichWindow, sameApp = focus.sameApp, lines = (h) => windowLines(h, { kept: true }), wait = (ms) => new Promise((r) => setTimeout(r, ms)), now = Date.now } = {}) {
+  const look = async (w) => ({ hwnd: w.hwnd, pid: w.pid, process: w.process, title: w.title, text: (await lines(w.hwnd)).map((l) => l.text) });
   let last = null; // what the previous step left on the screen: the next one starts from it, so a step looks once instead of twice
   return {
     // Looks at the window that is about to be used. Never stops the action: without a look there is just no report.
     async before(target) {
       if (!supported) return null;
       try {
-        const wins = (await listWindows()).filter((w) => !ours(w));
-        const w = target ? matchByName(target, wins, (x) => `${x.title} ${x.process}`).best : wins.find((x) => x.active) || wins.find((x) => !x.minimized);
+        const w = await which(target); // the app of the task (screen-focus.js)
         if (!w || w.minimized) return null;
-        return last && String(last.hwnd) === String(w.hwnd) && now() - last.at < 60_000 ? { ...last, title: w.title } : await look(w);
+        const open = (await listWindows()).map((x) => String(x.hwnd));
+        return last && String(last.hwnd) === String(w.hwnd) && now() - last.at < 60_000 ? { ...last, title: w.title, open } : { ...(await look(w)), open };
       } catch { return null; }
     },
     async after(seen) {
@@ -49,8 +50,17 @@ export function createScreenCheck({ supported = process.platform === 'win32', li
       try {
         await wait(450); // a menu or a dialog needs a moment to open
         const wins = (await listWindows()).filter((w) => !ours(w));
-        const w = wins.find((x) => x.active) || wins.find((x) => String(x.hwnd) === String(seen.hwnd));
-        if (!w) { last = null; return `The window "${cut(seen.title, 80)}" is closed.`; }
+        const front = wins.find((x) => x.active);
+        const own = wins.find((x) => String(x.hwnd) === String(seen.hwnd));
+        // Another app in front is not part of the task just because it is there: what it says is only told when this step opened it.
+        const other = front && !sameApp(front, seen) ? front : null;
+        if (other && own) {
+          const change = await look(own).then((a) => { last = { ...a, at: now() }; return describeChange(seen, a); });
+          const opened = !seen.open?.includes(String(other.hwnd));
+          return `${change} "${cut(other.title, 80)}" ${opened ? 'opened in front of it' : 'came to the front, but it is not part of the task'}. The next step goes back to "${cut(own.title, 80)}" by itself${opened ? `; to use the new window instead, give window "${cut(other.title, 60)}"` : ''}.`.trim();
+        }
+        const w = other ? null : front || own;
+        if (!w) { last = null; return `The window "${cut(seen.title, 80)}" is closed.${other ? ` "${cut(other.title, 80)}" is in front now: use it only if the task needs it, by naming it in window.` : ''}`; }
         const after = await look(w);
         last = { ...after, at: now() };
         return describeChange(seen, after);

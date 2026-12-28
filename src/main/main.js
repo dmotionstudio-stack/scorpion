@@ -1089,6 +1089,7 @@ async function runOrder(c, confirmed) {
   if (c.do === 'keys') return screenControl.pressKeys(c.keys, { window: c.window });
   if (c.do === 'place') return mouseControl.place(c.where, c.window);
   if (c.do !== 'open') throw new Error('Unknown order');
+  await screenControl.expectApp(String(c.name).slice(0, 60));
   const r = await winctl.openApp(String(c.name).slice(0, 60));
   // The next step is meant for this app: wait until its window is in front.
   const name = String(r.opened || c.name).toLowerCase();
@@ -1568,6 +1569,7 @@ async function runAgentTurn({ thread, text, displayText = text, approve, workspa
   // not after the model is ready: leaving for Home or another chat during a load used to bring the chat back empty.
   const assistant = { role: 'assistant', blocks: [], model: sourceLabel(source), agentId: agent.id, mode: settings.mode, createdAt: Date.now() };
   thread.messages.push({ role: 'user', text: displayText, createdAt: Date.now() }, assistant);
+  screenControl.beginTask(displayText); // what is done on the screen now is about this request (screen-focus.js)
   if (thread.title === 'New chat') thread.title = displayText.replace(/\s+/g, ' ').slice(0, 60);
   store.saveThread(thread);
   liveThreads.set(threadId, thread);
@@ -2866,6 +2868,7 @@ function registerIpc() {
     const list = (Array.isArray(steps) ? steps : []).slice(0, 8);
     const task = controlOverlay().task;
     const stop = new AbortController();
+    if (!from) screenControl.beginTask('');
     if (!from) ordersNo += 1; // with several requests in one task, each step on the screen keeps its own mark
     taskThread = null;
     ordersRunning = stop;

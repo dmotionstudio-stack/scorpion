@@ -14,6 +14,8 @@ public static class ScorpionShot {
   [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
   [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr h, IntPtr dc, uint f);
   [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] static extern IntPtr GetLastActivePopup(IntPtr h);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
   [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(PT p);
   [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint f);
   [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr c);
@@ -31,6 +33,7 @@ public static class ScorpionShot {
   }
   // live: as it is on the screen right now, for a click. (An older app that Windows enlarges draws itself at another size when it is asked to.)
   public static MemoryStream Take(IntPtr h, int max, bool live) {
+    IntPtr top = GetLastActivePopup(h); if (top != IntPtr.Zero && IsWindowVisible(top)) h = top; // the dialog the app has open is what counts
     RECT r; if (!GetWindowRect(h, out r)) return null;
     int w = r.R - r.L, t = r.B - r.T; if (w < 8 || t < 8) return null;
     X = r.L; Y = r.T;

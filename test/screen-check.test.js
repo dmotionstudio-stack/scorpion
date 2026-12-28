@@ -23,7 +23,7 @@ test('the change in words: new, gone, another window, or nothing', () => {
 test('a look before and after; the next step starts from the last look, and trouble never stops the step', async () => {
   let shown = ['Name', 'OK']; let looks = 0; let at = 0;
   const wins = [{ hwnd: '1', title: 'Form', process: 'form', pid: 1, active: true }];
-  const make = (over = {}) => createScreenCheck({ supported: true, listWindows: async () => wins, matchByName: (n, l) => ({ best: l.find((w) => w.title === n) }), lines: async () => { looks++; return shown.map((text) => ({ text })); }, wait: async () => {}, now: () => at, ...over });
+  const make = (over = {}) => createScreenCheck({ supported: true, listWindows: async () => wins, which: async (n) => wins.find((w) => w.title === n), lines: async () => { looks++; return shown.map((text) => ({ text })); }, wait: async () => {}, now: () => at, ...over });
   const c = make();
   const seen = await c.before('Form');
   shown = ['Name', 'OK', 'Thank you'];

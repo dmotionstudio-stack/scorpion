@@ -54,8 +54,9 @@ public static class ScorpionHelper {
   // The same windows as windows-control.js's PowerShell list: visible, not
   // owned (dialogs belong to their app), not tool windows, not cloaked, with
   // a title. hwnd, pid, process, in front, path, minimized, title.
+  [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint f);
   static string Windows() {
-    var fg = GetForegroundWindow();
+    var fg = GetAncestor(GetForegroundWindow(), 3); // a dialog in front: its app is in front (3: the window that owns it)
     var names = new Dictionary<uint, string[]>();
     var rows = new List<string>();
     EnumWindows(delegate (IntPtr h, IntPtr l) {

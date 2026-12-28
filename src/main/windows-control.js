@@ -160,6 +160,7 @@ public static class ScorpionWindows {
   [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr h, uint f);
   [DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, uint f, UIntPtr e);
   public static List<string> List() {
     var o = new List<string>();
@@ -191,7 +192,7 @@ export async function listWindows({ kept = false } = {}) {
         .filter((w) => w.title && !/^(Program Manager|Windows Input Experience)$/.test(w.title));
     } catch { /* PowerShell below */ }
   }
-  const script = `${WINAPI} $fg = [ScorpionWindows]::GetForegroundWindow().ToInt64(); $names = @{}; $paths = @{}; Get-Process | ForEach-Object { $names[$_.Id] = $_.ProcessName; $paths[$_.Id] = $_.Path }; [ScorpionWindows]::List() | ForEach-Object { $p = $_.Split("\`t", 4); "$($p[0])\`t$($p[1])\`t$($names[[int]$p[1]])\`t$([int]($p[0] -eq $fg))\`t$($paths[[int]$p[1]])\`t$($p[2])\`t$($p[3])" }`;
+  const script = `${WINAPI} $fg = [ScorpionWindows]::GetAncestor([ScorpionWindows]::GetForegroundWindow(), 3).ToInt64(); $names = @{}; $paths = @{}; Get-Process | ForEach-Object { $names[$_.Id] = $_.ProcessName; $paths[$_.Id] = $_.Path }; [ScorpionWindows]::List() | ForEach-Object { $p = $_.Split("\`t", 4); "$($p[0])\`t$($p[1])\`t$($names[[int]$p[1]])\`t$([int]($p[0] -eq $fg))\`t$($paths[[int]$p[1]])\`t$($p[2])\`t$($p[3])" }`;
   const out = await (kept ? runPsKept(script) : runPs(script));
   return out.split(/\r?\n/).filter(Boolean).map((line) => {
     const [hwnd, pid, proc, active, exe, iconic, ...rest] = line.split('\t');

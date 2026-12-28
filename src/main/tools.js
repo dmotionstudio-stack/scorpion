@@ -1140,6 +1140,7 @@ export const TOOLS = {
     params: { type: 'object', properties: { name: { type: 'string' } } },
     describeAction: ({ name }) => `open ${name}`,
     async run({ name }) {
+      if (screen.supported) await screen.expectApp(name); // the next step on the screen is for this app
       const r = await win.openApp(name);
       return `Opened ${r.opened}.${r.others.length ? ` (Other matches: ${r.others.join(', ')}.)` : ''}`;
     },
@@ -1160,7 +1161,7 @@ export const TOOLS = {
     describeAction: ({ window: w, action = 'focus' }) => (w ? `${action} ${w}` : 'switch to the app used before'),
     async run({ window: w, action = 'focus' }) {
       if (!w && action !== 'focus') throw new Error('Say which window.');
-      const done = w ? await win.windowAction(w, action) : await screen.previousWindow();
+      const done = w ? await (action === 'focus' && screen.supported ? screen.switchTo(w) : win.windowAction(w, action)) : await screen.previousWindow();
       if (action === 'focus' && process.platform === 'win32' && !(await screen.isInFront(done.hwnd))) throw new Error(`Windows did not let ${done.title} come to the front. Try once more, or tell the user to click it on the taskbar.`);
       return `${action === 'focus' ? 'Brought to the front' : `${action[0].toUpperCase()}${action.slice(1)}d`}: ${done.title}.`;
     },
@@ -1180,18 +1181,23 @@ export const TOOLS = {
   // the rest of that task goes ahead, and what could lose work or send something ('always') asks again every time (agent.js: tool.session).
   screen_read: {
     access: 'system', requires: 'winscreen', noWorkspace: true,
-    description: 'Look at the screen. where "window": the words on the app in front (or the window named) and its buttons, fields, menus and links, so you can say what it shows and know what to click or type into. where "desktop": every open window, what each one says, and the icons on the desktop.',
-    params: { type: 'object', properties: { where: { enum: ['window', 'desktop'] }, window: { type: 'string' } } },
-    async run({ where = 'window', window: w }) {
+    description: 'Look at the screen. where "window": the words on the app of the task (or the window named) and its buttons, fields, menus and links, so you can say what it shows and know what to click or type into. where "desktop": every open window, what each one says, and the icons on the desktop. until: words to watch for (a download or build that ends); it answers when they show, or after a minute.',
+    params: { type: 'object', properties: { where: { enum: ['window', 'desktop'] }, window: { type: 'string' }, until: { type: 'string' } } },
+    async run({ where = 'window', window: w, until }, { signal, progress } = {}) {
+      if (until) {
+        progress?.(`Watching for "${String(until).slice(0, 60)}"…`);
+        const r = await screen.waitFor(until, { window: w, signal });
+        return r.found ? `"${until}" is on ${r.title} now.` : `"${until}" is not on ${r.title} yet, after a minute. Call this again to keep watching, or look with screen_read what it says.`;
+      }
       const words = (lines, max) => { const t = lines.join('\n'); return t.length > max ? `${t.slice(0, max)}…` : t; };
       if (where === 'desktop' && !w) {
         const d = await screen.readDesktop();
-        const list = d.windows.map((x, i) => `${i + 1}. ${x.title} (${x.app}${x.minimized ? ', minimized' : ''})${x.text.length ? `\n${words(x.text, 900)}` : ''}`);
+        const list = d.windows.map((x, i) => `${i + 1}. ${x.title} (${x.app}${x.minimized ? ', minimized' : ''}${x.task ? ', THE TASK IS HERE' : ''})${x.text.length ? `\n${words(x.text, 900)}` : ''}`);
         return `Open windows, front to back:\n${list.join('\n\n') || 'none'}${d.icons.length ? `\n\nOn the desktop: ${d.icons.slice(0, 60).join(', ')}` : ''}\n\n${SCREEN_NOTE}`;
       }
       const r = await screen.readScreen({ window: w });
       const seen = r.text.length ? `\n\nWhat it says:\n${words(r.text, 3000)}` : '';
-      return `${r.title}${seen}\n\nControls:\n${r.rows.length ? r.rows.join('\n') : seen ? 'None are named. screen_click also works with words you can read above.' : 'No named controls found.'}\n\n${r.front === false ? `This window is not in front: to click or type in it, give window "${r.title.slice(0, 60)}". ` : ''}${SCREEN_NOTE}`;
+      return `${r.title}${seen}\n\nControls:\n${r.rows.length ? r.rows.join('\n') : seen ? 'None are named. screen_click also works with words you can read above.' : 'No named controls found.'}\n\n${r.front === false ? 'This window is not in front; the next click or typing in it brings it there. ' : ''}${SCREEN_NOTE}`;
     },
   },
   screen_click: {

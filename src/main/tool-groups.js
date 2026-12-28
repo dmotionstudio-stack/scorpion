@@ -15,7 +15,7 @@ const HINTS = {
   processes: 'see or end programs', startup_apps: 'starts with Windows', services: 'of Windows', scheduled_tasks: 'of Windows', restore_point: 'undo system changes', clipboard: 'copied text',
   command_session: 'long or interactive commands',
   system_control: 'volume, media, brightness, dark mode, screenshot, lock, sleep, restart, shut down', system_info: 'memory, disk, battery, network',
-  find_apps: 'find a program', install_app: 'install by the id find_apps gave', remove_app: 'uninstall a program',
+  find_apps: 'find a program', install_app: 'by the id find_apps gave', remove_app: 'uninstall a program',
   windows_settings: 'open a settings page', list_apps: 'installed apps', list_windows: 'open windows', switch_window: 'focus, minimize', close_app: 'close a window',
   copy_path: 'copy a file or folder', recycle_path: 'to the Recycle Bin', pc_cleaner: 'clean junk files', music_player: 'play, pause, next, shuffle',
   screen_read: 'what an app or the desktop shows', screen_click: 'click a control or words', screen_type: 'type into an app', screen_keys: 'press a shortcut',
