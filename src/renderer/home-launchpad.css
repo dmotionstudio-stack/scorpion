@@ -52,8 +52,8 @@ html[data-theme="launchpad"] #home-page { padding: 0; }
   box-shadow: 0 0 26px rgba(var(--accent-rgb), .35), inset 0 0 16px rgba(var(--accent-rgb), .18);
 }
 .lp-badge svg { width: 34px; height: 34px; filter: drop-shadow(0 0 7px rgba(var(--accent-rgb), .8)); }
-.lp-plate { opacity: .92; }
-.lp-badge .limb { stroke: var(--accent); fill: none; stroke-linecap: round; opacity: .9; }
+.lp-plate { opacity: .92; stroke: rgba(0, 0, 0, .5); stroke-width: 1.6; }
+.lp-badge .limb { stroke: url(#lp-sg); fill: none; stroke-linecap: round; stroke-linejoin: round; }
 .lp-word { font-size: 22px; font-weight: 800; letter-spacing: .5px; color: var(--text); }
 .lp-word i { font-style: italic; color: var(--accent); text-shadow: 0 0 20px rgba(var(--accent-rgb), .6); }
 .lp-top-right { display: flex; align-items: center; gap: 14px; }
@@ -67,7 +67,7 @@ html[data-theme="launchpad"] #home-page { padding: 0; }
 
 /* ---- hero: greeting + ask ---- */
 .lp-hero { margin-top: clamp(6px, 3vh, 34px); }
-.lp-greet { margin: 0 0 4px; font-size: clamp(28px, 4vw, 44px); font-weight: 800; color: var(--text); text-shadow: 0 2px 18px rgba(0, 0, 0, .4); }
+.lp .lp-greet { margin: 0 0 4px; font-size: clamp(28px, 4vw, 44px); font-weight: 800; color: var(--text); text-shadow: 0 2px 18px rgba(0, 0, 0, .4); }
 .lp-status { margin: 0 0 16px; color: var(--muted); }
 .lp-ask {
   display: flex; align-items: center; gap: 8px;
@@ -106,7 +106,7 @@ html[data-theme="launchpad"] #home-page { padding: 0; }
 .lp-card header { font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); margin-bottom: 12px; }
 .lp-card-ai { padding: 0; }
 .lp-ai {
-  width: 100%; display: flex; align-items: center; gap: 14px; cursor: pointer; text-align: left;
+  width: 100%; height: 100%; display: flex; align-items: center; gap: 14px; cursor: pointer; text-align: left;
   padding: 18px; border-radius: 16px; color: var(--text);
   background: linear-gradient(135deg, rgba(var(--accent-rgb), .16), rgba(var(--accent-rgb), .04));
   border: 1px solid rgba(var(--accent-rgb), .3);
@@ -157,5 +157,6 @@ html[data-theme="launchpad"] #home-page { padding: 0; }
 
 @media (max-width: 720px) {
   .lp-sheet { padding: 16px 16px 14px; gap: 14px; }
+  .lp-top { padding-left: 40px; } /* clear of the button that opens the side panel */
   .lp-dock-item { width: 64px; }
 }

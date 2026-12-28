@@ -130,6 +130,7 @@ export function initHome({ api, $, esc, toast, errText, S, setView, newThread, s
     e.preventDefault();
     const text = $('#home-input').value.trim();
     if (!text) return;
+    if (S.settings.chatModel) $('#home-input').value = ''; // sent: some Homes are not drawn again (without a model it isn't sent, so it stays)
     await newThread();
     await sendMessage(text);
   });

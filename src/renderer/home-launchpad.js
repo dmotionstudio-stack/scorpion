@@ -31,10 +31,10 @@ function scorpionSvg() {
 // ---- painted scenery: ridged value-noise mountains, a water reflection and an accent-lit sky ----
 const R = new Float32Array(65536); { let s = 7; for (let i = 0; i < 65536; i++) { s = (s * 1664525 + 1013904223) >>> 0; R[i] = s / 4294967296; } }
 const noise = (x, y) => {
-  const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
-  const h = (a, b) => R[((a & 255) * 71 + (b & 255) * 157) & 65535];
-  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
-  return h(xi, yi) * (1 - u) * (1 - v) + h(xi + 1, yi) * u * (1 - v) + h(xi, yi + 1) * (1 - u) * v + h(xi + 1, yi + 1) * u * v;
+  const xi = Math.floor(x), yi = Math.floor(y); let fx = x - xi, fy = y - yi; fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
+  const top = (yi & 255) << 8, low = ((yi + 1) & 255) << 8, l = xi & 255, r = (xi + 1) & 255;
+  const a = R[top | l], b = R[top | r], c = R[low | l], d = R[low | r];
+  return a + (b - a) * fx + (c - a + (a - b - c + d) * fx) * fy;
 };
 const ridged = (x, y, o) => { let v = 0, a = 0.5, t = 0; for (let i = 0; i < o; i++) { v += a * (1 - Math.abs(2 * noise(x, y) - 1)); t += a; a *= 0.5; x = x * 2.03 + 17; y = y * 2.03 + 9; } return v / t; };
 const clamp = (v) => Math.max(0, Math.min(1, v));
@@ -77,7 +77,7 @@ function paint(cv) {
 }
 
 export function createLaunchpadHome({ api, $, esc, toast, errText, S, tools, icons, openThread, openInteract, setView, showSettings }) {
-  const H = { activity: [], load: null, timer: null, clock: null, raf: null };
+  const H = { activity: [], load: null, timer: null, clock: null, raf: null, resize: null };
   const page = () => $('#home-page');
   const root = () => page().querySelector('.lp');
   const greeting = () => { const h = new Date().getHours(); return h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'; };
@@ -180,7 +180,8 @@ export function createLaunchpadHome({ api, $, esc, toast, errText, S, tools, ico
     if (!H.clock) H.clock = setInterval(() => { const clk = root()?.querySelector('.lp-clock'); if (clk) clk.textContent = clockText(); }, 30000);
   }
 
-  window.addEventListener('resize', () => { if (root() && shown()) { const cv = root().querySelector('.lp-scene'); if (cv) cv.dataset.painted = ''; scene(); } });
+  // Painting takes a moment, so it waits until the window has stopped changing size (the picture stretches until then).
+  window.addEventListener('resize', () => { clearTimeout(H.resize); H.resize = setTimeout(() => { if (shown()) scene(); }, 200); });
   document.addEventListener('visibilitychange', () => { if (root()) tick(); });
 
   page().addEventListener('click', (e) => {
