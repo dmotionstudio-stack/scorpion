@@ -9,7 +9,7 @@ export const CURRENCY = 'usd';
 export const CURRENT_VERSION = '0.1.141';
 
 // Scorpion OS has its own version, separate from the app's.
-export const OS_VERSION = 'beta 0.1';
+export const OS_VERSION = '0.1';
 
 // Each platform lists the files a buyer of it can download. File names match
 // what the build writes (electron-builder, os/build-iso.sh).
