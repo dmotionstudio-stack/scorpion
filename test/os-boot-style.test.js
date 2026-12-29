@@ -1,0 +1,59 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const u = (p) => new URL(`../${p}`, import.meta.url);
+const read = (p) => fs.readFileSync(u(p), 'utf8');
+const bytes = (p) => fs.readFileSync(u(p));
+const isPng = (b) => b.length > 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47;
+
+const theme = 'os/rootfs/usr/share/plymouth/themes/scorpion';
+const brand = 'os/rootfs/etc/calamares/branding/scorpion';
+
+test('the boot art is the kunai, shared by splash, menu and installer', () => {
+  for (const p of [`${theme}/kunai.png`, `${brand}/kunai.png`]) {
+    assert.ok(isPng(bytes(p)), `${p} should be a PNG`);
+  }
+  // The installer and the splash use the very same kunai, so they can't drift.
+  assert.deepEqual(bytes(`${brand}/kunai.png`), bytes(`${theme}/kunai.png`), 'the installer and splash kunai should be identical — regenerate with make-os-boot-art.mjs');
+});
+
+test('the Plymouth splash shows the kunai, still (no spin)', () => {
+  const desc = read(`${theme}/scorpion.plymouth`);
+  assert.match(desc, /ModuleName=script/, 'the splash should be a Plymouth script theme');
+  assert.match(desc, /ImageDir=\/usr\/share\/plymouth\/themes\/scorpion/);
+  assert.match(desc, /ScriptFile=\/usr\/share\/plymouth\/themes\/scorpion\/scorpion\.script/);
+  const script = read(`${theme}/scorpion.script`);
+  assert.match(script, /Image\("kunai\.png"\)/, 'the splash should draw the kunai');
+  assert.doesNotMatch(script, /\.Rotate\(/, 'the logo must not spin');
+  assert.doesNotMatch(script, /SetRefreshFunction/, 'the splash is static — no per-frame animation');
+});
+
+test('the GRUB boot menu has a graphical theme with the kunai and a countdown', () => {
+  const t = read('os/grub/theme/theme.txt');
+  assert.match(t, /file = "kunai\.png"/, 'the menu theme should show the kunai');
+  assert.match(t, /\+ boot_menu/, 'the menu theme needs a boot_menu');
+  assert.match(t, /id = "__timeout__"/, 'the menu theme should show the countdown');
+  assert.match(t, /#f5c518/, 'the selection should be Scorpion gold');
+});
+
+test('the build ships and enables all three surfaces', () => {
+  const sh = read('os/build-iso.sh');
+  // Splash: the scorpion theme becomes the boot default.
+  assert.match(sh, /plymouth-set-default-theme scorpion/, 'build should set the scorpion splash as default');
+  // Menu: the theme and its art are copied onto the ISO, and GRUB is told to use it.
+  assert.match(sh, /boot\/grub\/themes\/scorpion\/theme\.txt/, 'build should install the GRUB theme onto the ISO');
+  assert.match(sh, /set theme=\/boot\/grub\/themes\/scorpion\/theme\.txt/, 'grub.cfg should select the theme');
+  // The theme needs its renderer modules built into both the BIOS and EFI images.
+  const biosEfi = [...sh.matchAll(/--install-modules="([^"]*)"/g)].map((m) => m[1]);
+  assert.ok(biosEfi.length >= 2, 'both the BIOS and EFI images should set install-modules');
+  for (const list of biosEfi) {
+    assert.ok(/\bgfxmenu\b/.test(list) && /\bpng\b/.test(list), 'each GRUB image needs gfxmenu and png for the theme');
+  }
+});
+
+test('the installer slideshow uses the same kunai, still (no spin)', () => {
+  const qml = read(`${brand}/show.qml`);
+  assert.match(qml, /source: "kunai\.png"/, 'the slideshow should show the kunai');
+  assert.doesNotMatch(qml, /RotationAnimation/, 'the installer logo must not spin');
+});

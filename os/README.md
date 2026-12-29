@@ -38,7 +38,7 @@ is slow).
 To build on your own Ubuntu 24.04 machine (about 25 GB free, an hour):
 
 ```bash
-sudo apt-get install debootstrap squashfs-tools xorriso grub-pc-bin grub-efi-amd64-bin mtools dosfstools
+sudo apt-get install debootstrap squashfs-tools xorriso grub-pc-bin grub-efi-amd64-bin mtools dosfstools qttools5-dev-tools
 npm ci && npx electron-builder --linux deb --x64
 sudo os/build-iso.sh release/scorpion_0.1.7_amd64.deb
 ```
@@ -212,7 +212,9 @@ components some of them need. Nothing to set up:
 - Scorpion's Windows-only features: taking over the Windows taskbar, apps
   framed inside the orb, the Windows Settings pages. (Windows programs themselves run, through Wine: see above.)
 - The rail's notification count and per-app mail badges.
-- The installer is in English; Calamares has translations, not yet set up here.
+- The installer follows the language picked on its first page in English, Spanish,
+  French and German (Calamares' own pages and Scorpion's slideshow); other
+  languages show Calamares' pages where it has them and the slideshow in English.
 - Tested by the automatic boot test in QEMU and by installing in VirtualBox. Real
   computers vary; please report what works and what doesn't.
 

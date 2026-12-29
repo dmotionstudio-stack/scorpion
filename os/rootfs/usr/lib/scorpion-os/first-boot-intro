@@ -1,0 +1,25 @@
+#!/bin/sh
+# The Scorpion OS welcome video, played once: the first time someone logs into
+# the installed system, fullscreen, before the desktop comes up. Never on the
+# live ISO (the installer runs there), never a second time, and never in a way
+# that can hold up the desktop — any problem here just skips the video and the
+# session carries on. The labwc session's autostart runs this before it starts
+# Scorpion.
+VIDEO=/usr/share/scorpion-os/intro.mp4
+
+# Live ISO: skip. The installer, not a welcome, belongs there.
+grep -qw boot=casper /proc/cmdline 2>/dev/null && exit 0
+[ -r "$VIDEO" ] || exit 0
+
+marker="${XDG_CONFIG_HOME:-$HOME/.config}/scorpion-os/intro-played"
+[ -e "$marker" ] && exit 0
+mkdir -p "$(dirname "$marker")" 2>/dev/null || exit 0
+# Mark it played first, so a crash part-way through never replays it every login.
+: > "$marker" 2>/dev/null || exit 0
+
+command -v mpv >/dev/null 2>&1 || exit 0
+# Fullscreen, no on-screen controls, plays once and quits; Esc or q skips it.
+# Software or missing-codec failures are swallowed so the desktop still appears.
+mpv --fullscreen --osc=no --no-config --loop-file=no --keep-open=no \
+    --ontop --really-quiet "$VIDEO" >/dev/null 2>&1 || true
+exit 0

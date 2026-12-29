@@ -1,0 +1,49 @@
+# Scorpion OS boot menu, drawn by GRUB's gfxmenu: the gold kunai above the
+# entries on matte black, with a gold selection and a countdown bar. Fonts are
+# left at GRUB's default on purpose, so no .pf2 font name has to match. The
+# kunai.png here is the same art as the boot splash (scripts/make-os-boot-art.mjs);
+# build-iso.sh copies it in next to this file.
+title-text: ""
+desktop-color: "#09080a"
+
++ image {
+    left = 50%-60
+    top = 12%
+    width = 120
+    height = 120
+    file = "kunai.png"
+}
+
++ label {
+    left = 0
+    top = 12%+128
+    width = 100%
+    align = "center"
+    color = "#f5c518"
+    text = "Scorpion OS"
+}
+
++ boot_menu {
+    left = 25%
+    width = 50%
+    top = 40%
+    height = 42%
+    item_color = "#9a958c"
+    selected_item_color = "#f5c518"
+    item_height = 28
+    item_padding = 6
+    item_spacing = 8
+}
+
++ progress_bar {
+    id = "__timeout__"
+    left = 25%
+    top = 86%
+    width = 50%
+    height = 16
+    fg_color = "#f5c518"
+    bg_color = "#201c14"
+    border_color = "#3a362e"
+    text_color = "#9a958c"
+    text = "Booting automatically in %d s"
+}

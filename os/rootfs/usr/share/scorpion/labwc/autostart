@@ -24,6 +24,11 @@ for name in scorpion shell idle; do
   [ -f "$logs/$name.log" ] && mv -f "$logs/$name.log" "$logs/$name.old.log"
 done
 
+# First login after installing: the Scorpion OS welcome video, once, over the
+# empty background before the desktop starts. Skips itself on the live ISO and
+# every login after the first; any problem just carries on to the desktop.
+/usr/lib/scorpion-os/first-boot-intro >/dev/null 2>&1
+
 # The rest are the session's services (/usr/lib/systemd/user/scorpion-*):
 # Scorpion, its shell and the idle lock, each started again by systemd if it
 # crashes. Only if they can't be started, the same by hand.
