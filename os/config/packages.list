@@ -150,6 +150,8 @@ qml-module-qtquick-window2
 squashfs-tools
 rsync
 cryptsetup
+# so an encrypted install can be unlocked at boot (the initramfs unlock hook)
+cryptsetup-initramfs
 # Qt apps (the installer is Qt 5) on Wayland
 qtwayland5
 qt6-wayland

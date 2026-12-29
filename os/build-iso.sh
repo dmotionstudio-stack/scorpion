@@ -161,6 +161,18 @@ rm -f "$CHROOT/tmp/scorpion.deb" "$CHROOT/tmp/scorpion-os-base.deb"
 # make sudo ignore /etc/sudoers.d and leave files writable by user 1001.
 cp -a --no-preserve=ownership "$OS_DIR/rootfs/." "$CHROOT/"
 sh "$OS_DIR/patch-calamares.sh" "$CHROOT" # installs onto Btrfs (see the file)
+# The installer slideshow (branding show.qml) in the languages Scorpion OS ships:
+# compile each lang/calamares-scorpion_<lang>.ts to the .qm Calamares loads by the
+# chosen language, then drop the .ts sources from the image. (Calamares' own pages
+# are translated by its package; these are Scorpion's own slideshow strings.)
+BRAND_LANG="$CHROOT/etc/calamares/branding/scorpion/lang"
+LRELEASE="$(command -v lrelease || command -v lrelease-qt5 || true)"
+[ -n "$LRELEASE" ] || { echo "build-iso: lrelease not found; install qttools5-dev-tools" >&2; exit 1; }
+for ts in "$BRAND_LANG"/calamares-scorpion_*.ts; do
+  [ -e "$ts" ] || continue
+  "$LRELEASE" -silent "$ts" -qm "${ts%.ts}.qm"
+done
+rm -f "$BRAND_LANG"/calamares-scorpion_*.ts
 chmod 755 "$CHROOT/usr/bin/scorpion-session" "$CHROOT/usr/bin/scorpion-install" "$CHROOT/usr/bin/scorpion-windows" "$CHROOT/usr/bin/scorpion-recovery" "$CHROOT"/usr/lib/scorpion-os/*
 chmod 600 "$CHROOT/etc/netplan/01-network-manager-all.yaml"
 # System snapshots: the command, its sudo rule (checked: a broken sudoers file
@@ -177,6 +189,18 @@ in_chroot apt-config dump >/dev/null
 # (unattended-upgrades).
 in_chroot apt-get purge -y update-notifier update-notifier-common >/dev/null 2>&1 || true
 rm -f "$CHROOT/etc/xdg/autostart/update-notifier.desktop"
+
+# No account, no advertising ID, no tracking. The ubuntu-minimal base ships none
+# of Ubuntu's phone-home tools, but purge them in case a dependency pulls one in,
+# and silence the motd news fetch. Scorpion phones home to no one; only security
+# updates (unattended-upgrades) ever reach the network, and those are the user's
+# to turn off. (There is no advertising ID on Linux to begin with.)
+in_chroot apt-get purge -y ubuntu-report popularity-contest apport whoopsie >/dev/null 2>&1 || true
+in_chroot systemctl disable --now motd-news.timer >/dev/null 2>&1 || true
+in_chroot systemctl mask motd-news.service motd-news.timer >/dev/null 2>&1 || true
+if [ -f "$CHROOT/etc/default/motd-news" ]; then
+  sed -i 's/^ENABLED=.*/ENABLED=0/' "$CHROOT/etc/default/motd-news"
+fi
 
 # The text console speaks for Scorpion OS, not Ubuntu (login messages, legal note).
 for f in "$CHROOT"/etc/update-motd.d/*; do [ -f "$f" ] && chmod -x "$f"; done
@@ -225,6 +249,10 @@ ln -sf ../usr/lib/os-release "$CHROOT/etc/os-release"
 for f in /usr/share/plymouth/ubuntu-logo.png /usr/share/plymouth/themes/spinner/watermark.png /usr/share/plymouth/themes/spinner/bgrt-fallback.png; do
   [ -e "$CHROOT$f" ] && install -m 644 "$OS_DIR/rootfs/usr/share/scorpion/boot/logo.png" "$CHROOT$f"
 done
+# The animated boot splash: the gold kunai with a turning ring (its theme and art
+# are in the rootfs, under themes/scorpion). The later update-initramfs bakes it in.
+# If the script theme can't be set, the logo swap above still shows the kunai.
+in_chroot plymouth-set-default-theme scorpion || echo "build-iso: could not set the scorpion plymouth theme; keeping the default" >&2
 mkdir -p "$CHROOT/etc/default/grub.d"
 cat > "$CHROOT/etc/default/grub.d/50-scorpion.cfg" <<'EOF'
 # Scorpion OS: its own name in the boot menu, and Windows listed too.
@@ -232,6 +260,8 @@ GRUB_DISTRIBUTOR="Scorpion OS"
 GRUB_DISABLE_OS_PROBER=false
 GRUB_TIMEOUT_STYLE=menu
 GRUB_TIMEOUT=10
+# Let GRUB unlock an encrypted disk at boot (harmless when nothing is encrypted).
+GRUB_ENABLE_CRYPTODISK=y
 EOF
 
 in_chroot locale-gen en_US.UTF-8
@@ -280,7 +310,11 @@ if loadfont /boot/grub/fonts/unicode.pf2; then
   insmod all_video
   insmod gfxterm
   terminal_output gfxterm
+  insmod png
+  insmod gfxmenu
+  set theme=/boot/grub/themes/scorpion/theme.txt
 fi
+# Fallback colours if the graphical theme can't load (text-mode menu).
 set menu_color_normal=light-gray/black
 set menu_color_highlight=black/yellow
 
@@ -318,6 +352,11 @@ if [ "$grub_platform" = "efi" ]; then
   menuentry "UEFI firmware settings" { fwsetup }
 fi
 EOF
+# The boot-menu theme (gold kunai on black), with the same art as the splash.
+install -d "$IMAGE/boot/grub/themes/scorpion"
+install -m 644 "$OS_DIR/grub/theme/theme.txt" "$IMAGE/boot/grub/themes/scorpion/theme.txt"
+install -m 644 "$CHROOT/usr/share/plymouth/themes/scorpion/kunai.png" "$IMAGE/boot/grub/themes/scorpion/kunai.png"
+
 # The little config built into the boot images: find this disc, read its menu.
 cat > "$WORK/embedded.cfg" <<'EOF'
 search --no-floppy --set=root --file /.disk/info
@@ -327,7 +366,7 @@ EOF
 
 # BIOS: GRUB from the El Torito boot image, and the USB stick's MBR.
 grub-mkstandalone --format=i386-pc --output="$WORK/core.img" \
-  --install-modules="linux16 linux normal iso9660 biosdisk memdisk search tar ls configfile all_video gfxterm font echo test" \
+  --install-modules="linux16 linux normal iso9660 biosdisk memdisk search tar ls configfile all_video gfxterm gfxmenu png font echo test" \
   --modules="linux16 linux normal iso9660 biosdisk search configfile" --locales="" --fonts="" \
   "boot/grub/grub.cfg=$WORK/embedded.cfg"
 cat /usr/lib/grub/i386-pc/cdboot.img "$WORK/core.img" > "$IMAGE/boot/grub/bios.img"
@@ -343,7 +382,9 @@ if [ -n "$SHIM" ] && [ -f "$GCD" ]; then
   [ -f "$MM" ] && cp "$MM" "$IMAGE/EFI/boot/mmx64.efi"
 else
   echo "WARNING: signed shim/GRUB not found; this ISO needs Secure Boot turned off." >&2
-  grub-mkstandalone --format=x86_64-efi --output="$IMAGE/EFI/boot/bootx64.efi" --locales="" --fonts="" "boot/grub/grub.cfg=$WORK/embedded.cfg"
+  grub-mkstandalone --format=x86_64-efi --output="$IMAGE/EFI/boot/bootx64.efi" \
+    --install-modules="part_gpt part_msdos fat iso9660 normal search search_fs_file configfile linux all_video gfxterm gfxmenu png font echo test" \
+    --locales="" --fonts="" "boot/grub/grub.cfg=$WORK/embedded.cfg"
 fi
 # The EFI system partition image inside the ISO.
 EFI_IMG="$WORK/efiboot.img"

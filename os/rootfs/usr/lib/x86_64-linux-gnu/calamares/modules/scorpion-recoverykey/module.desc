@@ -1,0 +1,5 @@
+---
+type:       "job"
+name:       "scorpion-recoverykey"
+interface:  "python"
+script:     "main.py"

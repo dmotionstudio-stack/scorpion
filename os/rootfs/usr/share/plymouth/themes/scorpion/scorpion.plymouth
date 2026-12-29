@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Scorpion OS
+Description=The gold kunai with a turning ring, on matte black
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/scorpion
+ScriptFile=/usr/share/plymouth/themes/scorpion/scorpion.script

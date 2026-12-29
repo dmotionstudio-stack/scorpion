@@ -27,66 +27,34 @@ Presentation {
         anchors.topMargin: parent.height * 0.12
         z: 1
 
-        // A soft glow that swells with the logo.
+        // A soft, steady glow behind the logo (it does not move).
         Rectangle {
             id: glow
             anchors.centerIn: parent
             width: 150; height: 150; radius: 75
             color: "#f5c518"
-            opacity: 0.10
-            SequentialAnimation on opacity {
-                loops: Animation.Infinite
-                NumberAnimation { to: 0.24; duration: 1400; easing.type: Easing.InOutSine }
-                NumberAnimation { to: 0.10; duration: 1400; easing.type: Easing.InOutSine }
-            }
-            SequentialAnimation on scale {
-                loops: Animation.Infinite
-                NumberAnimation { to: 1.18; duration: 1400; easing.type: Easing.InOutSine }
-                NumberAnimation { to: 1.0; duration: 1400; easing.type: Easing.InOutSine }
-            }
+            opacity: 0.16
         }
 
-        // The turning ring: two gold arcs.
-        Canvas {
-            id: ring
-            anchors.fill: parent
-            onPaint: {
-                var ctx = getContext("2d");
-                ctx.reset();
-                ctx.lineWidth = 3;
-                ctx.lineCap = "round";
-                ctx.strokeStyle = "#f5c518";
-                var c = width / 2, r = width / 2 - 4;
-                ctx.beginPath(); ctx.arc(c, c, r, 0, Math.PI * 0.55); ctx.stroke();
-                ctx.globalAlpha = 0.45;
-                ctx.beginPath(); ctx.arc(c, c, r, Math.PI, Math.PI * 1.35); ctx.stroke();
-            }
-            RotationAnimation on rotation { from: 0; to: 360; duration: 2600; loops: Animation.Infinite }
-        }
-
+        // The logo: the app's kunai, still.
         Image {
-            source: "welcome.png"
-            width: 128; height: 128
+            source: "kunai.png"
+            width: 150; height: 150
             anchors.centerIn: parent
             fillMode: Image.PreserveAspectFit
             smooth: true
-            SequentialAnimation on scale {
-                loops: Animation.Infinite
-                NumberAnimation { to: 1.06; duration: 1400; easing.type: Easing.InOutSine }
-                NumberAnimation { to: 1.0; duration: 1400; easing.type: Easing.InOutSine }
-            }
         }
     }
 
     Slide {
-        Text { anchors.horizontalCenter: parent.horizontalCenter; y: parent.height * 0.12 + 220; color: "#f2eee2"; font.pixelSize: 22; text: "Scorpion OS is being installed" }
+        Text { anchors.horizontalCenter: parent.horizontalCenter; y: parent.height * 0.12 + 220; color: "#f2eee2"; font.pixelSize: 22; text: qsTr("Scorpion OS is being installed") }
     }
     Slide {
         Text { anchors.horizontalCenter: parent.horizontalCenter; y: parent.height * 0.12 + 220; width: parent.width * 0.7; wrapMode: Text.WordWrap; horizontalAlignment: Text.AlignHCenter; color: "#f2eee2"; font.pixelSize: 18
-               text: "Your AI runs on this computer: models, voice, faces and hand gestures never leave it." }
+               text: qsTr("Your AI runs on this computer: models, voice, faces and hand gestures never leave it.") }
     }
     Slide {
         Text { anchors.horizontalCenter: parent.horizontalCenter; y: parent.height * 0.12 + 220; width: parent.width * 0.7; wrapMode: Text.WordWrap; horizontalAlignment: Text.AlignHCenter; color: "#f2eee2"; font.pixelSize: 18
-               text: "Installed alongside Windows? The boot menu lets you pick Scorpion OS or Windows each time the computer starts." }
+               text: qsTr("Installed alongside Windows? The boot menu lets you pick Scorpion OS or Windows each time the computer starts.") }
     }
 }
