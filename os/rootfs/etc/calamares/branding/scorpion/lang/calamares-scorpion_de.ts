@@ -16,4 +16,11 @@
         <translation>Neben Windows installiert? Das Startmenü lässt Sie bei jedem Start des Computers Scorpion OS oder Windows wählen.</translation>
     </message>
 </context>
+<context>
+    <name>calamares-sidebar</name>
+    <message>
+        <source>Step %1 of %2</source>
+        <translation>Schritt %1 von %2</translation>
+    </message>
+</context>
 </TS>

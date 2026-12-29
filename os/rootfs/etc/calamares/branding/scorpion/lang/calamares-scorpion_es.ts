@@ -16,4 +16,11 @@
         <translation>¿Instalado junto a Windows? El menú de arranque te permite elegir Scorpion OS o Windows cada vez que se inicia el equipo.</translation>
     </message>
 </context>
+<context>
+    <name>calamares-sidebar</name>
+    <message>
+        <source>Step %1 of %2</source>
+        <translation>Paso %1 de %2</translation>
+    </message>
+</context>
 </TS>

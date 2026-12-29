@@ -16,4 +16,11 @@
         <translation>Installé à côté de Windows ? Le menu de démarrage vous permet de choisir Scorpion OS ou Windows à chaque démarrage de l'ordinateur.</translation>
     </message>
 </context>
+<context>
+    <name>calamares-sidebar</name>
+    <message>
+        <source>Step %1 of %2</source>
+        <translation>Étape %1 sur %2</translation>
+    </message>
+</context>
 </TS>

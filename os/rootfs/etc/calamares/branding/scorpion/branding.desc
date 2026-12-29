@@ -3,10 +3,10 @@
 componentName: scorpion
 welcomeStyleCalamares: true
 welcomeExpandingLogo: false
-windowExpanding: normal
+windowExpanding: fullscreen
 windowSize: 900px,600px
 windowPlacement: center
-sidebar: widget
+sidebar: qml,top
 navigation: widget
 
 strings:

@@ -15,12 +15,13 @@ function slideshowStrings() {
 }
 
 // One language's .ts file as a map from English source to its translation.
-function translations(lang) {
+function translations(lang, context = 'show') {
   const ts = fs.readFileSync(new URL(`lang/calamares-scorpion_${lang}.ts`, brand), 'utf8');
-  const ctx = /<context>\s*<name>([^<]+)<\/name>/.exec(ts);
-  assert.equal(ctx && ctx[1], 'show', `${lang}: context must be "show" (the qsTr context is show.qml's base name)`);
+  // A qsTr context is the QML file's base name.
+  const block = [...ts.matchAll(/<context>\s*<name>([^<]+)<\/name>([\s\S]*?)<\/context>/g)].find((c) => c[1] === context);
+  assert.ok(block, `${lang}: no "${context}" context`);
   const out = {};
-  for (const [, body] of ts.matchAll(/<message>([\s\S]*?)<\/message>/g)) {
+  for (const [, body] of block[2].matchAll(/<message>([\s\S]*?)<\/message>/g)) {
     const src = /<source>([\s\S]*?)<\/source>/.exec(body);
     const tr = /<translation[^>]*>([\s\S]*?)<\/translation>/.exec(body);
     if (src) out[decode(src[1])] = tr ? decode(tr[1]) : '';
@@ -58,4 +59,10 @@ test('the lrelease tool is installed where the ISO is built', () => {
   assert.match(wf, /qttools5-dev-tools/, 'the OS workflow should install lrelease (qttools5-dev-tools)');
   const readme = fs.readFileSync(new URL('../os/README.md', import.meta.url), 'utf8');
   assert.match(readme, /qttools5-dev-tools/, 'the build instructions should list qttools5-dev-tools');
+});
+
+test('the step bar\'s text is translated, with its two numbers kept', () => {
+  const qml = fs.readFileSync(new URL('calamares-sidebar.qml', brand), 'utf8');
+  assert.match(qml, /qsTr\("Step %1 of %2"\)/);
+  for (const lang of LANGS) assert.match(translations(lang, 'calamares-sidebar')['Step %1 of %2'], /%1.*%2/, lang);
 });
