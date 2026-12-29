@@ -175,6 +175,11 @@ done
 rm -f "$BRAND_LANG"/calamares-scorpion_*.ts
 chmod 755 "$CHROOT/usr/bin/scorpion-session" "$CHROOT/usr/bin/scorpion-install" "$CHROOT/usr/bin/scorpion-windows" "$CHROOT/usr/bin/scorpion-recovery" "$CHROOT"/usr/lib/scorpion-os/*
 chmod 600 "$CHROOT/etc/netplan/01-network-manager-all.yaml"
+# The design's defaults for apps (usr/share/glib-2.0/schemas) and its fonts.
+in_chroot /usr/lib/x86_64-linux-gnu/glib-2.0/glib-compile-schemas /usr/share/glib-2.0/schemas
+in_chroot fc-cache -f
+# The terminal's prompt (etc/scorpion/bashrc).
+printf '\n. /etc/scorpion/bashrc\n' >> "$CHROOT/etc/bash.bashrc"
 # System snapshots: the command, its sudo rule (checked: a broken sudoers file
 # would lock sudo out) and apt's hook (checked: a broken one stops apt).
 chmod 755 "$CHROOT/usr/bin/scorpion-snapshot"

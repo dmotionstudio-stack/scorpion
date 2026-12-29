@@ -1,0 +1,115 @@
+// Scorpion OS's Settings: the tail spine down the side, and the everyday
+// controls of the computer itself (Network, Sound, Display, Devices). The rest
+// opens the system's own tools.
+import { SPINE, SPINE_ICONS, spineLayout } from './os-settings-core.js';
+import { bars, batteryLine, btSub, needsPassword, wifiSub } from './quick-core.js';
+
+export function initOsSettings({ api, $, esc, toast, errText, open }) {
+  const nav = $('#os-spine');
+  let state = null;
+  let joining = null;
+  let shown = null;
+
+  function drawSpine(active, ids) {
+    const items = SPINE.filter((s) => ids.includes(s.id));
+    const { nodes, sting, path, width, height } = spineLayout(items.length);
+    nav.style.width = `${width}px`;
+    nav.innerHTML = `<div class="os-spine-in" style="height:${height}px">
+      <svg width="${width}" height="${height}" aria-hidden="true"><path class="os-spine-line" d="${path}"/><path class="os-sting" d="M${sting.x - 6} ${sting.y - 8}l20 14-25 5z"/></svg>
+      ${items.map((s, i) => `<button type="button" class="os-node${s.id === active ? ' active' : ''}" data-spine="${s.id}" style="left:${nodes[i].x}px;top:${nodes[i].y}px;--r:${nodes[i].r}px"${s.id === active ? ' aria-current="page"' : ''}>
+        <span class="os-dot"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${SPINE_ICONS[s.id]}"/></svg></span><span class="os-label">${s.label}</span></button>`).join('')}
+    </div>`;
+  }
+  nav.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-spine]');
+    if (b) open(b.dataset.spine);
+  });
+
+  const row = (label, sub, control) => `<div class="os-row"><span><b>${label}</b>${sub ? `<span class="muted small">${sub}</span>` : ''}</span>${control}</div>`;
+  const toggle = (action, on, label) => `<button type="button" class="os-switch" role="switch" aria-checked="${on === true}" aria-label="${label}" data-os="${action}" data-on="${on ? '' : '1'}"></button>`;
+  const slider = (action, level, label) => `<input type="range" min="0" max="100" value="${Number(level) || 0}" aria-label="${label}" data-level="${action}">`;
+  const tool = (page, label) => `<button type="button" class="btn small" data-tool="${page}">${label}</button>`;
+
+  const PANELS = {
+    network({ wifi }) {
+      const nets = wifi.networks || [];
+      return row('Wi-Fi', esc(wifiSub(wifi)), wifi.adapter ? toggle('wifi', wifi.on, 'Wi-Fi') : '')
+        + (wifi.wired ? row('Cable', esc(wifi.wired), '') : '')
+        + nets.map((n) => row(esc(n.ssid), `${'▮'.repeat(bars(n.signal))}${n.secure ? ' · secured' : ''}${n.connected ? ' · connected' : ''}`,
+          `<button type="button" class="btn small" data-net="${esc(n.ssid)}">${n.connected ? 'Disconnect' : 'Join'}</button>`)
+          + (joining === n.ssid ? `<form class="os-join row" data-join="${esc(n.ssid)}"><input class="text-input" type="password" placeholder="Password" autocomplete="off" aria-label="Password for ${esc(n.ssid)}" required><button class="btn small primary">Join</button></form>` : '')).join('')
+        + `<div class="row wrap os-tools">${tool('network', 'Advanced network settings')}</div>`;
+    },
+    sound({ sound }) {
+      return (sound.level === null ? '<p class="muted">No sound device was found.</p>'
+        : row('Volume', `${sound.level}%`, slider('volume', sound.level, 'Volume')) + row('Sound', sound.muted ? 'Muted' : 'On', toggle('mute', !sound.muted, 'Sound')))
+        + (sound.outputs || []).map((o) => row(esc(o.name), o.active ? 'In use' : '', o.active ? '' : `<button type="button" class="btn small" data-output="${Number(o.id)}">Use this</button>`)).join('')
+        + `<div class="row wrap os-tools">${tool('sound', 'Advanced sound settings')}</div>`;
+    },
+    display({ brightness, battery }) {
+      const power = batteryLine(battery);
+      return (brightness?.level === null || brightness?.level === undefined ? '' : row('Brightness', `${brightness.level}%`, slider('brightness', brightness.level, 'Brightness')))
+        + (power ? row('Battery', esc(`${power.pct} · ${power.detail}`), '') : '')
+        + (battery?.profile ? row('Power mode', '', `<span class="row">${[['power-saver', 'Saver'], ['balanced', 'Balanced'], ['performance', 'Fast']].map(([v, l]) => `<button type="button" class="btn small${battery.profile === v ? ' primary' : ''}" data-profile="${v}" aria-pressed="${battery.profile === v}">${l}</button>`).join('')}</span>`) : '')
+        + `<div class="row wrap os-tools">${tool('display', 'Screens: arrangement and size')}</div>`;
+    },
+    devices({ bluetooth: bt }) {
+      return row('Bluetooth', esc(btSub(bt)), bt.adapter ? toggle('bluetooth', bt.on, 'Bluetooth') : '')
+        + (bt.on ? (bt.devices || []).map((d) => row(esc(d.name), d.connected ? 'Connected' : '', `<button type="button" class="btn small" data-mac="${esc(d.mac)}" data-connected="${d.connected ? 1 : ''}">${d.connected ? 'Disconnect' : 'Connect'}</button>`)).join('') : '')
+        + `<div class="row wrap os-tools">${tool('bluetooth', 'Add a Bluetooth device')}${tool('printers', 'Printers')}</div>`;
+    },
+  };
+
+  function draw() {
+    const box = shown && $(`[data-os-panel="${shown}"]`);
+    if (!box) return;
+    box.innerHTML = state?.supported ? PANELS[shown](state) : '<p class="muted">These controls work on Scorpion OS itself.</p>';
+    if (joining) box.querySelector('.os-join input')?.focus();
+  }
+  async function call(arg = {}) {
+    try {
+      state = await api.shellQuick({ wifiScan: shown === 'network', ...arg });
+      if (state?.error) toast(state.error, 'error');
+    } catch (err) { toast(errText(err), 'error'); }
+    draw();
+  }
+
+  const act = (action, value) => call({ action, value });
+  for (const box of document.querySelectorAll('[data-os-panel]')) {
+    box.addEventListener('click', (e) => {
+      const t = e.target.closest('button');
+      if (!t) return;
+      if (t.dataset.os === 'mute') act('mute');
+      else if (t.dataset.os) act(t.dataset.os, { on: t.dataset.on === '1' });
+      else if (t.dataset.tool) api.shellQuick({ action: 'settings', value: { page: t.dataset.tool } }).then((r) => { if (r?.error) toast(r.error, 'error'); }).catch((err) => toast(errText(err), 'error'));
+      else if (t.dataset.output) act('output', { id: Number(t.dataset.output) });
+      else if (t.dataset.profile) act('profile', { profile: t.dataset.profile });
+      else if (t.dataset.mac) act(t.dataset.connected ? 'btDisconnect' : 'btConnect', { mac: t.dataset.mac });
+      else if (t.dataset.net !== undefined && !t.closest('form')) {
+        const net = state.wifi.networks.find((n) => n.ssid === t.dataset.net);
+        if (net.connected) act('wifiDisconnect');
+        else if (needsPassword(net, state.wifi.known)) { joining = net.ssid; draw(); } else act('wifiConnect', { ssid: net.ssid });
+      }
+    });
+    box.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const form = e.target.closest('[data-join]');
+      const password = form.querySelector('input').value;
+      joining = null;
+      act('wifiConnect', { ssid: form.dataset.join, password });
+    });
+    box.addEventListener('change', (e) => { if (e.target.dataset.level) act(e.target.dataset.level, { level: Number(e.target.value) }); });
+  }
+
+  return {
+    // The panel of a tab is filled when it opens (null: none of these is open).
+    show(section) {
+      const next = PANELS[section] ? section : null;
+      if (next === shown) return;
+      shown = next;
+      joining = null;
+      if (shown) { draw(); call(); }
+    },
+    spine: drawSpine,
+  };
+}

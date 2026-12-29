@@ -18,6 +18,7 @@ import { initHandControl } from './hand-control.js';
 import { HandTracker, cameraError } from './gestures.js';
 import { initWelcome } from './welcome.js';
 import { initLookSettings } from './settings-look.js';
+import { cleanFonts } from './fonts-core.js';
 import { initInteractTaskbar } from './interact-taskbar.js';
 import { initPanelResize } from './panel-resize.js';
 import { initPalette } from './palette.js';
@@ -33,6 +34,8 @@ import { initBuildDock } from './build-dock.js';
 import { initModelScan } from './model-scan-ui.js';
 import { commandOf, parseAgentCommand, suggestAgents } from './agent-commands.js';
 import { groupsFor, sectionsFor, groupOf } from './settings-nav.js';
+import { SPINE, spineOf } from './os-settings-core.js';
+import { initOsSettings } from './os-settings.js';
 import { voiceTalkModelId } from '/shared/voice-model.js';
 import { autoStopDue, autoStopMinutes, isUse } from '/shared/auto-stop.js';
 
@@ -168,6 +171,7 @@ function setView(view) {
   if (view === 'home') home?.show();
   if (view === 'security') showSecurityLab();
   if (view === 'settings') { desktopUi?.renderSettings(); voiceCopyUi?.refresh(); } else voiceCopyUi?.leave();
+  if (S.scorpionOs && !inSettings) leaveOsSettings();
   extras?.show(view);
 }
 // The tab bar shows a few groups; a group with several pages shows them in a second
@@ -180,17 +184,50 @@ function renderSettingsNav(view) {
     `<button class="stab${g === group ? ' active' : ''}" data-view="${S.groupView?.[g.id] || g.views[0][0]}">${g.label}</button>`).join('');
   const pages = group && group.views.length > 1 ? group.views : [];
   // General is one page with a tab for each part of it.
-  const sections = view === 'settings' ? sectionsFor(S.lite === true, S.sectools === true) : [];
+  const sections = view === 'settings' ? allSections() : [];
   $('#settings-pages').innerHTML = sections.length
     ? sections.map(([id, label]) => `<button class="stab${id === generalSection() ? ' active' : ''}" data-section="${id}">${label}</button>`).join('')
     : pages.map(([v, label]) => `<button class="stab${v === view ? ' active' : ''}" data-view="${v}">${label}</button>`).join('');
   $('#settings-pages').classList.toggle('hidden', !pages.length && !sections.length);
   if (view === 'settings') applyGeneralSection();
+  if (S.scorpionOs) showOsSettings(view, sections);
+}
+// Scorpion OS: the tail spine beside every settings page, and the computer's own panels.
+let osSettings = null;
+const allSections = () => sectionsFor(S.lite === true, S.sectools === true, S.scorpionOs === true);
+function showOsSettings(view, sections) {
+  osSettings ||= initOsSettings({ api, $, esc, toast, errText, open: (id) => {
+    const first = SPINE.find((s) => s.id === id).sections.find((sec) => allSections().some(([x]) => x === sec));
+    S.generalSection = first;
+    setView('settings');
+    showGeneralSection(first);
+  } });
+  const have = allSections().map(([id]) => id);
+  const open = view === 'settings' ? generalSection() : null;
+  const active = spineOf(view, open);
+  document.body.classList.add('os-settings');
+  $('#os-spine').hidden = false;
+  osSettings.spine(active, SPINE.filter((s) => s.sections.some((x) => have.includes(x))).map((s) => s.id));
+  // The row of tabs shows the pages of this segment only.
+  const mine = SPINE.find((s) => s.id === active).sections;
+  if (view === 'settings') {
+    const tabs = sections.filter(([id]) => mine.includes(id));
+    $('#settings-pages').innerHTML = tabs.length > 1 ? tabs.map(([id, label]) => `<button class="stab${id === open ? ' active' : ''}" data-section="${id}">${label}</button>`).join('') : '';
+    $('#settings-pages').classList.toggle('hidden', tabs.length < 2);
+    $('#view-settings h1').textContent = SPINE.find((s) => s.id === active).label;
+  }
+  $('#settings-groups').classList.toggle('hidden', active !== 'scorpion');
+  osSettings.show(open);
+}
+function leaveOsSettings() {
+  document.body.classList.remove('os-settings');
+  $('#os-spine').hidden = true;
+  osSettings?.show(null);
 }
 // General's tab: the last one you had open (kept on this computer).
 function generalSection() {
   if (!S.generalSection) { try { S.generalSection = localStorage.getItem('generalSection') || ''; } catch { /* default */ } }
-  const list = sectionsFor(S.lite === true, S.sectools === true);
+  const list = allSections();
   return list.some(([id]) => id === S.generalSection) ? S.generalSection : list[0][0];
 }
 // Shows only the fields of the open tab.
@@ -2734,6 +2771,13 @@ const THEMES = [
 ];
 
 function applyTheme() {
+  // Scorpion OS: the fonts chosen in Settings.
+  if (S.scorpionOs) {
+    document.documentElement.toggleAttribute('data-contrast', S.settings.access?.contrast === true);
+    document.documentElement.toggleAttribute('data-still', S.settings.access?.stillness === true);
+    const f = cleanFonts(S.settings.fonts);
+    for (const [prop, name] of [['--font-ui', f.body], ['--font-display', f.body], ['--font-title', f.title]]) document.documentElement.style.setProperty(prop, `"${name}", Ubuntu, system-ui, sans-serif`);
+  }
   const theme = THEMES.some((t) => t.id === S.settings.theme) && !(S.lite && (S.settings.theme === 'control' || S.settings.theme === 'launchpad' || S.settings.theme === 'horizon' || S.settings.theme === 'canvas')) ? S.settings.theme : 'classic';
   const changed = document.documentElement.dataset.theme !== theme;
   document.documentElement.dataset.theme = theme;
@@ -3572,7 +3616,7 @@ function wire() {
   api.onSchedulesChanged(reloadSchedules);
   api.onOpenThread((id) => openThread(id));
   // The agent can set the workspace or allow a folder mid-chat.
-  api.onSettingsChanged((settings) => { S.settings = settings; interactBar?.apply(settings); renderTopbar(); renderModes(); renderSettings(); renderVoiceButtons(); IX.orb?.refreshSettings?.(); orbSys?.refreshShortcuts?.(); });
+  api.onSettingsChanged((settings) => { S.settings = settings; applyTheme(); interactBar?.apply(settings); renderTopbar(); renderModes(); renderSettings(); renderVoiceButtons(); IX.orb?.refreshSettings?.(); orbSys?.refreshShortcuts?.(); });
   const setOnline = async (on) => {
     S.settings = await api.updateSettings({ online: on });
     renderSettings();

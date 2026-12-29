@@ -13,7 +13,7 @@ body.start { color: var(--shell-ink, #f7f2df); font: 13px/1.35 var(--font-ui); u
 #search { box-sizing: border-box; width: 100%; padding: 9px 12px; border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); border-radius: 8px; background: rgba(127, 127, 127, .12); outline: none; }
 #search:focus { border-color: var(--accent); }
 .sm-body { display: flex; flex-direction: column; gap: 8px; }
-.sm-head { display: flex; justify-content: space-between; align-items: center; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; opacity: .75; }
+.sm-head { font-family: var(--font-title, "Chakra Petch", var(--font-ui)); display: flex; justify-content: space-between; align-items: center; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; opacity: .75; }
 .sm-head button { text-transform: none; letter-spacing: 0; color: var(--accent); }
 .sm-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; max-height: 320px; overflow-y: auto; align-content: start; }
 .sm-app { display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 0; }

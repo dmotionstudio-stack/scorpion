@@ -48,6 +48,7 @@
       <!-- Pages without a top bar of their own (Library, Apps, Files): a Home button, always in reach -->
       <div class="homebar hidden" id="homebar"><button type="button" class="home-pill" id="homebar-home" title="Home (Alt+Home)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h5v-6h4v6h5V10"/></svg>Home</button><span class="homebar-title" id="homebar-title"></span></div>
       <!-- SETTINGS TABS (shown on every settings page) -->
+      <nav class="os-spine" id="os-spine" aria-label="Settings" hidden></nav>
       <header class="settings-header hidden" id="settings-header">
         <button type="button" class="home-pill" id="settings-home" title="Home (Alt+Home)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h5v-6h4v6h5V10"/></svg>Home</button>
         <button class="btn small ghost" id="back-to-chat">← Back</button>
@@ -319,6 +320,10 @@
       <section class="view hidden" id="view-settings">
         <div class="page">
           <h1>General</h1>
+          <div class="field os-panel sec-off" data-sec="network" data-os-panel="network" id="os-network"></div>
+          <div class="field os-panel sec-off" data-sec="sound" data-os-panel="sound" id="os-sound"></div>
+          <div class="field os-panel sec-off" data-sec="display" data-os-panel="display" id="os-display"></div>
+          <div class="field os-panel sec-off" data-sec="devices" data-os-panel="devices" id="os-devices"></div>
           <div class="field sys-card" data-sec="system" id="sys-card" hidden>
             <label>This computer</label>
             <div class="sys-block">

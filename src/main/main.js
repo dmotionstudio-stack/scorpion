@@ -1,5 +1,7 @@
 import { app, WebContentsView, BrowserWindow, screen, ipcMain, dialog, protocol, net, shell, Notification, Tray, Menu, nativeImage, session, systemPreferences, powerMonitor, safeStorage, desktopCapturer, globalShortcut, clipboard } from 'electron';
 import { textMenuTemplate } from './text-menu.js';
+import { applyOsFonts } from './os-fonts.js';
+import { applyOsFrames } from './os-frames.js';
 import { addRecent } from '../renderer/start-core.js';
 import { TAIL_CHOICES, TAIL_SWITCHES, tailOptions } from '../renderer/tail-core.js';
 import { cleanGroups, groupOf, setGroup, freeGroupNames } from '../renderer/taskbar-core.js';
@@ -221,6 +223,8 @@ const handlers = {};
 
 function send(channel, payload) {
   shellEvent(channel, payload); // the native shell host's pages (only the shell's own events)
+  // Scorpion OS: a theme changed any other way (a voice request, say) reaches the window frames too.
+  if (channel === 'settings:changed' && desktop.hosted()) { try { applyOsFrames(payload); } catch (err) { console.error('window frames:', err.message); } }
   if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
   // The taskbar follows the theme too.
   if (channel === 'settings:changed') for (const w of BrowserWindow.getAllWindows()) if (w !== win && !w.isDestroyed()) w.webContents.send(channel, payload);
@@ -2736,7 +2740,9 @@ function registerIpc() {
       desktop.refreshRail();
       sendTaskbarInset();
     }
-    if (['taskbar', 'railAway', 'appsFull', 'orbBubbles', 'orbTiles', 'orbCaptions', 'orbTitle'].some((k) => k in patch)) send('settings:changed', next);
+    if (['taskbar', 'railAway', 'appsFull', 'orbBubbles', 'orbTiles', 'orbCaptions', 'orbTitle', 'fonts', 'access'].some((k) => k in patch)) send('settings:changed', next);
+    if (desktop.hosted() && ('fonts' in patch || 'access' in patch)) { try { applyOsFonts(next.fonts, { stillness: next.access?.stillness === true }); } catch (err) { console.error('fonts:', err.message); } }
+    if (desktop.hosted() && ('theme' in patch || 'access' in patch)) { try { applyOsFrames(next); } catch (err) { console.error('window frames:', err.message); } }
     if ('appsFull' in patch) watchWindows();
     return next;
   };
@@ -3862,6 +3868,14 @@ app.on('second-instance', (e, argv) => {
   if (argv.includes('--exit-full')) { setFullMode(false); return; }
   // --osd volume|brightness: the session's keys changed a level; show it.
   if (argv.includes('--osd')) { showOsd(argv[argv.indexOf('--osd') + 1] || 'volume'); return; }
+  // --start (Super+S): the start menu in the tail's corner; Apps where there is no tail.
+  if (argv.includes('--start')) {
+    if (desktop.hosted() && store.getSettings().taskbar?.dock !== 'rail') send('shell:start', true); else showView('apps');
+    return;
+  }
+  // --files=<folder> (Scorpion Files, usr/lib/scorpion-os/scorpion-files).
+  const folder = argv.find((a) => a.startsWith('--files='));
+  if (folder) { showView('files', { dir: folder.slice('--files='.length) }); return; }
   showWindow();
   if (argv.includes('--orb')) { if (navReady) send('nav:view', { view: 'orb', search: true }); else pendingNav = { view: 'orb', search: true }; }
 });

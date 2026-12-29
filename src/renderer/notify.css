@@ -30,3 +30,29 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .nt-x { position: absolute; top: 6px; right: 8px; width: 22px; height: 22px; border-radius: 6px; color: var(--dim); font-size: 16px; line-height: 1; }
 .nt-x:hover { background: var(--shell-press); color: var(--ink); }
 @media (prefers-reduced-motion: reduce) { .nt-card { animation: none; } }
+
+/* The Today panel: the time and week above, then the day along a tail. */
+.nt-time { font-family: var(--font-title, var(--font-ui)); font-size: 38px; font-weight: 600; line-height: 1; padding: 2px 4px 0; }
+.nt-date { color: var(--dim); padding: 4px 4px 0; }
+.nt-week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; width: 100%; padding: 0; margin: 12px 0; }
+.nt-week span { display: flex; flex-direction: column; padding: 4px 0; background: var(--shell-press); }
+.nt-week small { font-size: 10.5px; opacity: .7; }
+.nt-week .today, .nt-grid .today { background: var(--accent); color: var(--accent-ink, #141006); font-weight: 700; }
+.nt-month { margin: 0 0 12px; }
+.nt-month-head { display: flex; justify-content: space-between; align-items: center; padding: 0 4px 6px; }
+.nt-month-head button { width: 28px; font-size: 18px; }
+.nt-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; }
+.nt-grid small { color: var(--dim); }
+.nt-grid span { padding: 3px 0; }
+.nt-items .nt-step { position: relative; padding-left: 22px; flex: none; }
+.nt-items .nt-step:last-child { margin-bottom: 30px; } /* room for the stinger */
+.nt-items { position: relative; }
+.nt-tail { position: absolute; left: 0; top: 0; overflow: visible; }
+.nt-tail-line { fill: none; stroke: color-mix(in srgb, var(--accent) 35%, transparent); stroke-width: 2; }
+.nt-tail-sting { fill: var(--accent); }
+.nt-step::after { content: ''; position: absolute; left: 1px; top: calc(50% - 6px); width: 8px; height: 8px; border-radius: 50%; border: 2px solid var(--accent); background: #15130d; }
+.nt-step.now::after { left: -1px; background: var(--accent); width: 12px; height: 12px; top: calc(50% - 8px); }
+.nt-now { color: var(--accent); font-weight: 700; padding: 2px 0; }
+.nt-next { display: flex; justify-content: space-between; gap: 8px; padding: 9px 12px; background: var(--shell-press); }
+.nt-next span { color: var(--dim); white-space: nowrap; }
+.nt-settings { padding: 10px 4px 2px; }

@@ -109,7 +109,7 @@ function settle() {
   goal = next;
   opening = next === 1;
   document.body.classList.toggle('folded', next === 0);
-  if (!options.animate || still.matches) { progress = goal; draw(); report(); return; }
+  if (!options.animate || still.matches || document.documentElement.hasAttribute('data-still')) { progress = goal; draw(); report(); return; }
   report();
   if (!frame) { last = 0; frame = requestAnimationFrame(step); }
 }
@@ -188,12 +188,14 @@ $('#segments').addEventListener('click', (e) => {
 // The gold button: unfolds a folded tail; on an unfolded one, the apps.
 $('#base').addEventListener('click', () => {
   if (goal === 0) { byHand = true; settle(); return; }
-  // The start menu, just clear of the button.
-  api.host({ type: 'panel', name: 'start', corner: options.corner, offset: Math.round(layout.base.r + 56 * layout.k + 8) });
+  openStart();
 });
+// The start menu, just clear of the button (the button, or Super+S).
+const openStart = () => api.host({ type: 'panel', name: 'start', corner: options.corner, offset: Math.round(layout.base.r + 56 * layout.k + 8) });
+api.onShellStart?.(openStart);
 $('#fold').addEventListener('click', () => { byHand = false; over = false; settle(); });
 $('#sting').addEventListener('click', () => api.shellGlance('talk').catch(() => {}));
-$('#clock').addEventListener('click', () => api.shellMenu({ kind: 'clock' }));
+$('#clock').addEventListener('click', () => api.host({ type: 'panel', name: 'notify', toggle: true })); // the Today panel
 $('#power').addEventListener('click', () => api.shellMenu({ kind: 'power' }));
 const quick = (section) => api.host({ type: 'panel', name: 'quick', section });
 $('#net').addEventListener('click', () => quick('network'));

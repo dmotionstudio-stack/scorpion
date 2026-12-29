@@ -1,0 +1,15 @@
+# Scorpion OS's terminal prompt: a segment with the folder, a stinger to type after
+# (a red mark with the number when the last command failed). Read from
+# /etc/bash.bashrc; PROMPT_COMMAND, so ~/.bashrc's own PS1 doesn't replace it.
+# To use your own prompt: unset PROMPT_COMMAND in ~/.bashrc.
+case "$-:${XDG_CURRENT_DESKTOP:-}:${TERM:-}" in
+  *:*:linux | *:*:dumb) ;; # the text console has no such signs
+  *i*:Scorpion*)
+    __scorpion_prompt() {
+      local code=$? gold='\[\e[38;5;220m\]' red='\[\e[38;5;203m\]' off='\[\e[0m\]' failed=''
+      [ "$code" -ne 0 ] && failed=" ${red}✗ ${code}${off}"
+      PS1="\n${gold}●${off} \w${failed}\n${gold}➤${off} "
+    }
+    PROMPT_COMMAND=__scorpion_prompt
+    ;;
+esac

@@ -705,6 +705,7 @@ button.home-act:hover { border-color: var(--accent); }
 .files-row:hover { background: var(--panel-2); }
 .files-row.selected { background: color-mix(in srgb, var(--accent) 22%, transparent); }
 .files-row.faded { opacity: .6; }
+.files-row .ico-folder { width: 20px; height: 17px; }
 .files-row .ico { width: 18px; height: 18px; fill: none; stroke: var(--muted); stroke-width: 1.8; stroke-linejoin: round; }
 .files-row.dir .ico { stroke: var(--accent-text, var(--accent)); }
 .files-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1310,3 +1311,35 @@ body.lite-compact .ix-stage { background: radial-gradient(circle closest-side at
 /* The floating voice is up and this window cannot be seen: nothing moves in it. */
 body.unseen *, body.unseen *::before, body.unseen *::after { animation-play-state: paused !important; }
 body.lite #orb-float-row { display: none; }
+
+/* Scorpion OS's accessibility choices (Settings, Look). */
+html[data-theme][data-contrast] { --muted: var(--text); --border: var(--text); }
+html[data-contrast] :focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
+html[data-still] *, html[data-still] *::before, html[data-still] *::after { animation: none !important; transition: none !important; }
+
+/* Scorpion OS's Settings: the tail spine down the side, and cut-cornered rows. */
+.main { position: relative; }
+.os-spine[hidden] { display: none; }
+.os-spine { position: absolute; left: 0; top: 0; bottom: 0; overflow: hidden auto; padding-top: 10px; border-right: 1px solid var(--border); z-index: 2; }
+.os-spine-in { position: relative; }
+.os-spine-in > svg { position: absolute; inset: 0; }
+.os-spine-line { fill: none; stroke: color-mix(in srgb, var(--accent) 35%, transparent); stroke-width: 3; stroke-linejoin: round; }
+.os-sting { fill: var(--accent); }
+.os-node { position: absolute; display: flex; align-items: center; gap: 8px; margin: calc(var(--r) * -1) 0 0 calc(var(--r) * -1); padding: 0; background: none; border: 0; cursor: pointer; color: var(--muted); font-family: var(--font-title, var(--font-ui)); }
+.os-dot { width: calc(var(--r) * 2); height: calc(var(--r) * 2); border-radius: 50%; display: grid; place-items: center; background: var(--panel); border: 1.5px solid var(--accent); flex: none; }
+.os-dot svg { width: 60%; height: 60%; fill: none; stroke: var(--accent); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.os-node.active { color: var(--text); font-weight: 600; }
+.os-node.active .os-dot { background: var(--accent); }
+.os-node.active .os-dot svg { stroke: var(--accent-ink, #141006); }
+.os-node:hover { color: var(--text); }
+body.os-settings .main > .settings-header, body.os-settings .main > .view { margin-left: 171px; }
+body.os-settings #view-settings h1 { font-family: var(--font-title, var(--font-display)); }
+.os-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 2px; border-bottom: 1px solid var(--border); max-width: 640px; }
+.os-row > span:first-child { display: flex; flex-direction: column; min-width: 0; }
+.os-row input[type="range"] { width: 240px; accent-color: var(--accent); }
+.os-switch { width: 42px; height: 18px; border: 0; padding: 0; cursor: pointer; background: var(--border); position: relative; clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%); }
+.os-switch::after { content: ''; position: absolute; left: 6px; top: 4px; width: 12px; height: 10px; background: var(--muted); }
+.os-switch[aria-checked="true"] { background: var(--accent); }
+.os-switch[aria-checked="true"]::after { left: auto; right: 6px; background: var(--accent-ink, #141006); }
+.os-tools { margin-top: 14px; }
+.os-join { padding: 8px 0; max-width: 420px; }

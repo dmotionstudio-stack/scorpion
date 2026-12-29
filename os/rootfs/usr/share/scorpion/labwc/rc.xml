@@ -19,12 +19,12 @@
 
   <theme>
     <name>Scorpion</name>
-    <cornerRadius>8</cornerRadius>
+    <cornerRadius>10</cornerRadius>
     <keepBorder>yes</keepBorder>
-    <font place="ActiveWindow"><name>Ubuntu</name><size>10</size><weight>bold</weight></font>
-    <font place="InactiveWindow"><name>Ubuntu</name><size>10</size></font>
-    <font place="MenuItem"><name>Ubuntu</name><size>10</size></font>
-    <font place="OnScreenDisplay"><name>Ubuntu</name><size>11</size></font>
+    <font place="ActiveWindow"><name>Scorpion Title</name><size>10</size><weight>bold</weight></font>
+    <font place="InactiveWindow"><name>Scorpion Title</name><size>10</size></font>
+    <font place="MenuItem"><name>sans-serif</name><size>10</size></font>
+    <font place="OnScreenDisplay"><name>sans-serif</name><size>11</size></font>
   </theme>
 
   <windowSwitcher show="yes" preview="yes" outlines="yes" allWorkspaces="no">
@@ -43,6 +43,7 @@
     <repeatDelay>400</repeatDelay>
     <!-- Scorpion -->
     <keybind key="W-A-space"><action name="Execute" command="scorpion --orb" /></keybind>
+    <keybind key="W-s"><action name="Execute" command="scorpion --start" /></keybind>
     <keybind key="C-Escape"><action name="Execute" command="scorpion --exit-full" /></keybind>
     <!-- Windows -->
     <keybind key="A-Tab"><action name="NextWindow" /></keybind>
@@ -54,7 +55,7 @@
     <keybind key="W-Right"><action name="SnapToEdge" direction="right" /></keybind>
     <!-- The system -->
     <keybind key="W-Return"><action name="Execute" command="x-terminal-emulator" /></keybind>
-    <keybind key="W-e"><action name="Execute" command="nautilus" /></keybind>
+    <keybind key="W-e"><action name="Execute" command="/usr/lib/scorpion-os/scorpion-files" /></keybind>
     <keybind key="W-l"><action name="Execute" command="/usr/lib/scorpion-os/scorpion-lock" /></keybind>
     <keybind key="Print"><action name="Execute" command="sh -c 'mkdir -p ~/Pictures/Screenshots &amp;&amp; grim ~/Pictures/Screenshots/Screenshot-$(date +%Y%m%d-%H%M%S).png'" /></keybind>
     <keybind key="XF86AudioRaiseVolume"><action name="Execute" command="sh -c 'wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 5%+; scorpion --osd volume'" /></keybind>

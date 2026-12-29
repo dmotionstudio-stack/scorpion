@@ -113,6 +113,9 @@ adwaita-icon-theme
 fonts-ubuntu
 fonts-noto-core
 fonts-noto-color-emoji
+# the armored design: reading and code (titles use Chakra Petch)
+fonts-inter
+fonts-jetbrains-mono
 
 # --- apps (the command palette opens these) ---
 foot

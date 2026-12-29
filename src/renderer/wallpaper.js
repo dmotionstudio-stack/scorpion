@@ -4,6 +4,8 @@
 // items of the Desktop folder, as icons: double-click opens one, right-click
 // gives its menu, and right-click on the background gives New ▸ (folder,
 // documents), Refresh and the background's own menu.
+import { folderSvg } from './scorpion-icons.js';
+
 const api = window.scorpion;
 let shown = null;
 async function show(settings) {
@@ -18,7 +20,7 @@ async function show(settings) {
 // ---------- the icons ----------
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const ICON = {
-  dir: '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M5 12a3 3 0 0 1 3-3h10l4 5h18a3 3 0 0 1 3 3v21a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3z" fill="currentColor" opacity=".85"/></svg>',
+  dir: folderSvg(),
   file: '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M11 5h18l9 9v29H11z" fill="currentColor" opacity=".25"/><path d="M11 5h18l9 9v29H11z" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><path d="M29 5v9h9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><path d="M17 24h14M17 30h14M17 36h9" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>',
 };
 const box = document.createElement('div');

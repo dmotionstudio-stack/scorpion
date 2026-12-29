@@ -20,6 +20,7 @@ export const SHELL_CALLS = {
   shellInstall: 'shell:install',
   notifications: 'shell:notifications',
   notificationAct: 'shell:notificationAct',
+  listSchedules: 'schedules:list', // what's coming, on the Today panel
   shellShow: 'shell:show',
   desktopItems: 'desktop:items',
   filesOpen: 'files:open',
@@ -43,6 +44,7 @@ export const SHELL_EVENTS = {
   onFilesChanged: 'files:changed',
   onDrivesChanged: 'shell:drives',
   onVoiceState: 'shell:voice',
+  onShellStart: 'shell:start',
 };
 // Only these may come in from outside Electron (the shell host).
 export const SHELL_CHANNELS = new Set([...Object.values(SHELL_CALLS), 'shell:menuPick', 'shell:hostReady', 'shell:notifyIn', 'shell:notifyClosed']);

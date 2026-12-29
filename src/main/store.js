@@ -80,6 +80,8 @@ const DEFAULT_SETTINGS = {
   // names or icons only, centered, size, look, hiding by itself until the pointer reaches
   // its edge, and which items show.
   taskbar: { pinned: [], links: [], groups: [], combine: true, groupTray: false, labels: true, center: false, size: 'normal', style: 'holo', autoHide: false, show: { home: true, apps: true, settings: true, power: true, network: true, battery: true, volume: true, clock: true, notifications: true, mail: true, chat: true } },
+  fonts: { title: 'Chakra Petch', body: 'Inter' }, // Scorpion OS (fonts-core.js)
+  access: { contrast: false, stillness: false }, // Scorpion OS: high contrast, reduced motion
   taskbarAlwaysOn: true, // Windows: the holographic taskbar in place of the Windows one whenever Scorpion runs
   orbDesktop: true, // as the Windows desktop, show the orb (false: the Home page)
   orbGreet: true, // at sign-in, the orb greets the person it recognizes (face recognition installed)
