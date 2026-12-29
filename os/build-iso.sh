@@ -192,9 +192,9 @@ rm -f "$CHROOT/etc/xdg/autostart/update-notifier.desktop"
 
 # No account, no advertising ID, no tracking. The ubuntu-minimal base ships none
 # of Ubuntu's phone-home tools, but purge them in case a dependency pulls one in,
-# and silence the motd news fetch. Scorpion phones home to no one; only security
-# updates (unattended-upgrades) ever reach the network, and those are the user's
-# to turn off. (There is no advertising ID on Linux to begin with.)
+# and silence the motd news fetch. No usage data is sent. The system still goes
+# online for updates (all of them by default, see 52scorpion-auto-upgrades),
+# drivers and the clock. (There is no advertising ID on Linux to begin with.)
 in_chroot apt-get purge -y ubuntu-report popularity-contest apport whoopsie >/dev/null 2>&1 || true
 in_chroot systemctl disable --now motd-news.timer >/dev/null 2>&1 || true
 in_chroot systemctl mask motd-news.service motd-news.timer >/dev/null 2>&1 || true

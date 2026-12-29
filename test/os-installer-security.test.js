@@ -37,6 +37,9 @@ test('a recovery key is added when the disk is encrypted', () => {
   assert.match(py, /def run\(/, 'the module needs a run() entry point');
   assert.match(py, /luksAddKey/, 'it should add a LUKS key slot for the recovery key');
   assert.match(py, /scorpion-recovery-key\.txt/, 'it should save the key in the installed system');
+  assert.match(py, /_show_key\(recovery_key\)/, 'the key must be shown: the saved copy is on the encrypted disk');
+  assert.match(py, /input=text/, 'the key goes to the window on stdin, not the command line');
+  assert.match(read('os/config/packages.list'), /^zenity$/m, 'the window that shows the key must be installed');
   // It must never fail the install: run() ends by returning None inside a guard.
   assert.match(py, /return None\s*#[^\n]*install must not fail/, 'the recovery-key step must never fail the install');
 });

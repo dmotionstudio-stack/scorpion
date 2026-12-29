@@ -152,6 +152,8 @@ rsync
 cryptsetup
 # so an encrypted install can be unlocked at boot (the initramfs unlock hook)
 cryptsetup-initramfs
+# the installer's window that shows the disk recovery key
+zenity
 # Qt apps (the installer is Qt 5) on Wayland
 qtwayland5
 qt6-wayland

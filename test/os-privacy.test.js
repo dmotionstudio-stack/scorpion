@@ -31,5 +31,7 @@ test('the privacy promise is stated where the user acknowledges it', () => {
   assert.match(html, /No account/i);
   assert.match(html, /advertising ID/i);
   assert.match(html, /tracking/i);
-  assert.match(html, /phones home to no one/i);
+  assert.match(html, /sends no usage data/i);
+  assert.match(html, /updates and drivers/i, 'it must say what does go online');
+  assert.doesNotMatch(html, /only security updates/i);
 });

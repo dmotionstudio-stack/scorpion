@@ -1,6 +1,7 @@
 # Scorpion OS: when the disk is encrypted, add a random recovery key as a second
-# way to unlock it, and save it in the installed system for the owner to keep.
-# It is a safety net for a forgotten password. This job never fails the install:
+# way to unlock it, and show it on screen for the owner to write down (the copy
+# saved in the installed system is on the encrypted disk, so it can't be read by
+# someone who has lost the password). It is a safety net for a forgotten password. This job never fails the install:
 # if anything goes wrong it logs and returns, so a problem here can't leave the
 # computer unable to boot. Runs on the live system, where the LUKS partition and
 # the passphrase the person chose are available (Calamares global storage).
@@ -15,7 +16,8 @@ import libcalamares
 
 def _format_key():
     # 30 characters in six dash-separated groups, easy to read back and type.
-    alphabet = string.ascii_uppercase + string.digits
+    # No 0/O or 1/I: it is copied by hand.
+    alphabet = "".join(c for c in string.ascii_uppercase + string.digits if c not in "0O1I")
     return "-".join("".join(secrets.choice(alphabet) for _ in range(5)) for _ in range(6))
 
 
@@ -37,6 +39,27 @@ def _add_key(device, passphrase, recovery_key):
         for p in (existing, new):
             if p and os.path.exists(p):
                 os.unlink(p)
+
+
+def _show_key(recovery_key):
+    # Waits until the person ticks the box. The key goes in on stdin, not on the
+    # command line, where other programs could read it.
+    text = (
+        "Your disk recovery key\n\n"
+        + recovery_key + "\n\n"
+        "Write it down or take a photo of it, and keep it away from this computer.\n"
+        "If you forget your disk password, type this key at the unlock screen.\n"
+        "It will not be shown again.\n"
+    )
+    command = [
+        "zenity", "--text-info", "--title=Scorpion OS recovery key",
+        "--checkbox=I have saved this key somewhere else",
+        "--ok-label=Continue", "--width=560", "--height=360",
+    ]
+    for _ in range(5):  # closed without ticking the box: ask again
+        if subprocess.run(command, input=text, text=True).returncode == 0:
+            return
+    libcalamares.utils.warning("recovery key: it was not confirmed as saved")
 
 
 def run():
@@ -80,7 +103,7 @@ def run():
                 )
             os.chmod(target, 0o600)
 
-        gs.insert("scorpionRecoveryKey", recovery_key)
+        _show_key(recovery_key)
     except Exception as exc:
         libcalamares.utils.warning("recovery key step skipped: %s" % exc)
     return None  # always succeed: the install must not fail over the recovery key
