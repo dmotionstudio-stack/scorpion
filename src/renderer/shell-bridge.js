@@ -15,11 +15,12 @@
     shellGlance: 'shell:glance',
     shellPalette: 'shell:palette', shellQuick: 'shell:quick', shellInstall: 'shell:install', notifications: 'shell:notifications', notificationAct: 'shell:notificationAct',
     shellShow: 'shell:show', desktopItems: 'desktop:items', filesOpen: 'files:open', filesRename: 'files:rename', desktopBackground: 'desktop:background', shellRailSize: 'shell:railSize',
+    shellApps: 'shell:apps', shellAppIcons: 'shell:appIcons', shellRecent: 'shell:recent', shellPin: 'shell:pin', shellPower: 'shell:power',
   };
   const EVENTS = {
     onSettingsChanged: 'settings:changed', onPerfChanged: 'perf:changed',
     onNotify: 'shell:notify', onNotificationsChanged: 'shell:notifications', onOsd: 'shell:osd',
-    onRail: 'shell:rail', onFilesChanged: 'files:changed', onDrivesChanged: 'shell:drives',
+    onRail: 'shell:rail', onFilesChanged: 'files:changed', onDrivesChanged: 'shell:drives', onVoiceState: 'shell:voice',
   };
   // Where the pointer was last pressed: native menus open there.
   let point = { x: 0, y: 0 };

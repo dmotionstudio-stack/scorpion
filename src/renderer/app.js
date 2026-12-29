@@ -912,9 +912,13 @@ function voiceOnChatEvent(ev) {
 speaker.onIdle = () => { if (V.replyDone) { V.wakeTurn = false; talkTurn(); orbSys?.scheduleWake(300); } };
 speaker.onChange = () => { if (speaker.playing && TM.token && !TM.audio) { TM.audio = performance.now(); timingReport(); } renderVoiceButtons(); };
 
+let toldVoice = 'idle';
 function renderVoiceButtons() {
   renderInteract();
   const listening = recorder.active;
+  // Scorpion OS's tail shows it on its stinger.
+  const voiceNow = speaker.playing ? 'speaking' : listening ? 'listening' : V.transcribing ? 'thinking' : 'idle';
+  if (voiceNow !== toldVoice && S.scorpionOs) { toldVoice = voiceNow; api.voiceState?.(voiceNow); }
   $('#mic').classList.toggle('listening', listening && !V.talk);
   $('#mic').classList.toggle('busy', V.transcribing && !V.talk);
   $('#mic').setAttribute('aria-pressed', String(listening && !V.talk));

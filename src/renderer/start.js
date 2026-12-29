@@ -1,0 +1,111 @@
+// Scorpion's start menu on Scorpion OS, opened by the tail's gold button (the
+// native shell host shows this page above it): search, the pinned apps, the
+// recent ones, all apps, lock and power. What isn't an app can be asked.
+import { PINNED_SHOWN, RECENT_SHOWN, searchApps } from './start-core.js';
+
+const api = window.scorpion;
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+const M = { open: false, all: false, apps: [], icons: {}, pinned: [], recent: [], closedAt: 0, focused: false, inMenu: false };
+
+// The host makes the panel as tall as the page, and hides it when closed.
+function fit() {
+  api.host?.({ type: 'size', panel: 'start', height: Math.ceil(document.body.scrollHeight), visible: M.open });
+}
+
+const tile = (a, first = false) => {
+  const icon = a.icon || M.icons[a.id];
+  return `<button type="button" class="sm-app${first ? ' first' : ''}" data-id="${esc(a.id)}" title="${esc(a.name)}">${icon ? `<img src="${esc(icon)}" alt="">` : `<span class="initial">${esc(String(a.name).slice(0, 1).toUpperCase())}</span>`}<span class="name">${esc(a.name)}</span></button>`;
+};
+const byId = (id) => M.apps.find((a) => a.id === id) || M.pinned.find((a) => a.id === id);
+
+function render() {
+  const q = $('#search').value.trim();
+  const whole = M.all || (!q && !M.pinned.length); // nothing pinned yet: all of them
+  const list = q ? searchApps(M.apps, q) : whole ? M.apps : M.pinned.slice(0, PINNED_SHOWN);
+  $('#grid-title').textContent = q ? 'Apps' : whole ? 'All apps' : 'Pinned';
+  $('#all').hidden = Boolean(q) || !M.pinned.length;
+  $('#all').textContent = M.all ? '‹ Pinned' : 'All apps ›';
+  $('#grid').innerHTML = list.map((a, i) => tile(a, Boolean(q) && i === 0)).join('') || `<span class="sm-empty">${q ? 'No app by that name.' : 'Loading…'}</span>`;
+  const recent = M.recent.map(byId).filter(Boolean).slice(0, RECENT_SHOWN);
+  $('#recent-box').hidden = Boolean(q) || whole || !recent.length;
+  $('#recent').innerHTML = recent.map((a) => tile(a)).join('');
+  $('#ask').hidden = !q;
+  $('#ask').textContent = q ? `Ask Scorpion: ${q}` : '';
+  fit();
+}
+
+async function load() {
+  const [pinned, recent, apps, icons] = await Promise.all([
+    api.shellPinned().catch(() => M.pinned),
+    api.shellRecent().catch(() => M.recent),
+    api.shellApps().catch(() => M.apps),
+    api.shellAppIcons().catch(() => M.icons),
+  ]);
+  Object.assign(M, { pinned, recent, apps, icons });
+  if (M.open) render();
+}
+
+function open() {
+  if (Date.now() - M.closedAt < 300) return; // the click that just closed it
+  Object.assign(M, { open: true, all: false, focused: false });
+  $('#search').value = '';
+  $('#sm').hidden = false;
+  render();
+  load();
+  setTimeout(() => $('#search').focus(), 60);
+}
+function close() {
+  if (!M.open) return;
+  Object.assign(M, { open: false, focused: false, closedAt: Date.now() });
+  $('#sm').hidden = true;
+  fit();
+}
+
+function launch(id) {
+  const a = byId(id);
+  if (!a) return;
+  close();
+  api.shellLaunch({ id: a.id, name: a.name }).catch(() => {});
+}
+function ask() {
+  const q = $('#search').value.trim();
+  if (!q) return;
+  close();
+  api.shellPalette(q).catch(() => {});
+}
+
+$('#search').addEventListener('input', render);
+$('#search').addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter') return;
+  const first = $('#grid .sm-app.first');
+  if (first && !e.ctrlKey) launch(first.dataset.id); else ask();
+});
+$('.sm-body').addEventListener('click', (e) => { const b = e.target.closest('.sm-app'); if (b) launch(b.dataset.id); });
+$('#all').addEventListener('click', () => { M.all = !M.all; render(); });
+$('#ask').addEventListener('click', ask);
+$('#lock').addEventListener('click', () => { close(); api.shellPower('lock').catch(() => {}); });
+$('#power').addEventListener('click', () => { M.inMenu = true; api.shellMenu({ kind: 'power' }); });
+
+// Right-click an app: put it on the tail, or take it off.
+document.addEventListener('contextmenu', async (e) => {
+  e.preventDefault();
+  const a = byId(e.target.closest('.sm-app')?.dataset.id);
+  if (!a) return;
+  await api.shellPin({ id: a.id, name: a.name, on: !M.pinned.some((p) => p.id === a.id) }).catch(() => {});
+  M.pinned = await api.shellPinned().catch(() => M.pinned);
+  render();
+});
+
+window.scorpionPanel = { toggle: () => (M.open ? close() : open()), close };
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+// A click elsewhere closes it (not the power menu taking the focus).
+addEventListener('focus', () => { if (M.open) { M.focused = true; M.inMenu = false; } });
+addEventListener('blur', () => { if (M.focused && !M.inMenu) close(); });
+
+const theme = (s) => { if (s?.theme) document.documentElement.dataset.theme = s.theme; };
+api.state?.().then((st) => theme(st?.settings)).catch(() => {});
+api.onSettingsChanged?.(theme);
+load(); // so the first opening is quick
+fit();

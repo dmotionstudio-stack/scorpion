@@ -1,5 +1,7 @@
 import { app, WebContentsView, BrowserWindow, screen, ipcMain, dialog, protocol, net, shell, Notification, Tray, Menu, nativeImage, session, systemPreferences, powerMonitor, safeStorage, desktopCapturer, globalShortcut, clipboard } from 'electron';
 import { textMenuTemplate } from './text-menu.js';
+import { addRecent } from '../renderer/start-core.js';
+import { TAIL_CHOICES, TAIL_SWITCHES, tailOptions } from '../renderer/tail-core.js';
 import { cleanGroups, groupOf, setGroup, freeGroupNames } from '../renderer/taskbar-core.js';
 import { createClock } from './clock.js';
 import { createDevServers, localUrlFrom, isLocalUrl, webUrlFrom } from './devserver.js';
@@ -726,6 +728,7 @@ async function state() {
     sources: sourcesView(),
     engine: await engine.engineInfo().catch((e) => ({ error: e.message })),
     platform: process.platform,
+    scorpionOs: desktop.hosted(), // its own shell draws the taskbar (the tail or the rail)
     glass: glassMode(),
     nativeGlass: nativeGlassSupported(),
   };
@@ -2894,6 +2897,8 @@ function registerIpc() {
     return list;
   };
   h('shell:windows', shellWindows);
+  // What the voice is doing, for the tail's stinger.
+  h('voice:state', (s) => { send('shell:voice', ['listening', 'thinking', 'speaking'].includes(s) ? s : 'idle'); return true; });
   // The command palette (Ctrl+K in Scorpion's window) and the entries of src/shared/intents.js it runs here.
   h('shell:palette', (query) => { showView('palette', { query: String(query || '').slice(0, 100) }); });
   h('intent:run', (id) => runNamedIntent(String(id)));
@@ -2903,6 +2908,7 @@ function registerIpc() {
   h('shell:glance', (what) => {
     if (what === 'mail') return process.platform === 'darwin' ? shell.openExternal('mailto:') : openDefault('mailto', process.platform === 'linux' ? 'mailto:' : 'outlookmail:');
     if (what === 'chat') return showView('chat');
+    if (what === 'talk') return showView('orb', { talk: true }); // the tail's stinger
     if (process.platform === 'darwin') {
       if (!MAC_LINKS[what]) throw new Error('Unknown item');
       return winctl.openSettings(MAC_LINKS[what]);
@@ -3354,8 +3360,22 @@ function registerIpc() {
       const here = desktop.railEdge();
       const position = { label: 'Position', submenu: edges.map(([v, l]) => ({ label: l, type: 'radio', checked: here === v, click: () => set({ edge: v }) })) };
       const layoutMenu = { label: 'Layout', submenu: [['orbit', 'Edge rail'], ['bar', 'Classic bar']].map(([v, l]) => ({ label: l, type: 'radio', checked: t.layout === v, click: () => set({ layout: v }) })) };
+      // Scorpion OS: the tail or the side rail; the tail has choices of its own.
+      const dock = desktop.hosted() ? [{ label: 'Taskbar style', submenu: [['tail', 'Scorpion tail'], ['rail', 'Side rail']].map(([v, l]) => ({ label: l, type: 'radio', checked: (t.dock === 'rail' ? 'rail' : 'tail') === v, click: () => set({ dock: v }) })) }] : [];
+      if (desktop.hosted() && t.dock !== 'rail') {
+        const own = tailOptions(t.tail);
+        const tail = (patch) => set({ tail: { ...own, ...patch } });
+        template = [{ label: 'Scorpion tail', enabled: false }, { type: 'separator' }, ...dock,
+          ...Object.entries(TAIL_CHOICES).map(([key, c]) => ({ label: c.label, submenu: c.values.map(([v, l]) => ({ label: l, type: 'radio', checked: own[key] === v, click: () => tail({ [key]: v }) })) })),
+          ...Object.entries(TAIL_SWITCHES).map(([key, [label]]) => ({ label, type: 'checkbox', checked: own[key], click: () => tail({ [key]: !own[key] }) })),
+          autoHide,
+          { type: 'separator' },
+          { label: 'Desktop background', submenu: backgroundMenu(item) },
+          item('Add or remove apps…', () => showView('apps')),
+          item('Customize…', () => showView('settings', { section: 'layout' }))];
+      } else
       // The same choices for every taskbar.
-      template = [{ label: 'Taskbar', enabled: false }, { type: 'separator' }, layoutMenu, position, autoHide,
+      template = [{ label: 'Taskbar', enabled: false }, { type: 'separator' }, ...dock, layoutMenu, position, autoHide,
         { label: 'Show app names', type: 'checkbox', checked: t.labels, click: () => set({ labels: !t.labels }) },
         { label: 'Center the apps', type: 'checkbox', checked: t.center, click: () => set({ center: !t.center }) },
         { label: 'Group the status icons in one dropdown', type: 'checkbox', checked: t.groupTray === true, click: () => set({ groupTray: t.groupTray !== true }) },
@@ -3494,7 +3514,14 @@ function registerIpc() {
     return true;
   });
   h('shell:apps', async (fresh) => (await winctl.listApps({ fresh: Boolean(fresh) })).map((a) => ({ id: a.id, name: a.name, removable: a.removable || null })));
-  h('shell:launch', async ({ id, name }) => winctl.launchApp({ id, name }, { viaExplorer: desktop.shellMode() !== 'shell' }));
+  h('shell:launch', async ({ id, name }) => {
+    const done = await winctl.launchApp({ id, name }, { viaExplorer: desktop.shellMode() !== 'shell' });
+    // For the start menu's "Recent" (kept quietly: nothing on screen changes).
+    const t = store.getSettings().taskbar || {};
+    store.updateSettings({ taskbar: { ...t, recent: addRecent(t.recent, id) } });
+    return done;
+  });
+  h('shell:recent', () => store.getSettings().taskbar?.recent || []);
   h('files:list', (dir) => listFolder(dir));
   // What's on the desktop (the Desktop folder), for the desktop's icons.
   h('desktop:items', () => listFolder(app.getPath('desktop')));
@@ -3667,7 +3694,7 @@ app.whenReady().then(async () => {
   // Windows: the helper (windows, the mouse, the taskbar's room) is built and kept here.
   winHelper.initHelper(path.join(app.getPath('userData'), 'bin'));
   desktop.initShell({ BrowserWindow, screen, preload: path.join(__dirname, '..', 'preload.cjs'), dataDir: app.getPath('userData'), getMainWindow: () => win, showView, getLayout: () => taskbarSettings().layout, perf: currentPerf,
-    autoHide: () => taskbarSettings().autoHide === true, railAway: () => store.getSettings().railAway !== false, edge: () => taskbarSettings().edge || null, railSize: (key) => taskbarSettings().sizes?.[key] ?? null });
+    autoHide: () => taskbarSettings().autoHide === true, railAway: () => store.getSettings().railAway !== false, edge: () => taskbarSettings().edge || null, tail: () => taskbarSettings().dock !== 'rail', railSize: (key) => taskbarSettings().sizes?.[key] ?? null });
   // Performance follows the power cable when "Light on battery" is on.
   applyPerf();
   powerMonitor.on('on-battery', applyPerf);

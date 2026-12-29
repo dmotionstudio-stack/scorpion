@@ -26,6 +26,12 @@ export const SHELL_CALLS = {
   filesRename: 'files:rename',
   desktopBackground: 'desktop:background',
   shellRailSize: 'shell:railSize',
+  // The tail's start menu.
+  shellApps: 'shell:apps',
+  shellAppIcons: 'shell:appIcons',
+  shellRecent: 'shell:recent',
+  shellPin: 'shell:pin',
+  shellPower: 'shell:power',
 };
 export const SHELL_EVENTS = {
   onSettingsChanged: 'settings:changed',
@@ -36,6 +42,7 @@ export const SHELL_EVENTS = {
   onRail: 'shell:rail',
   onFilesChanged: 'files:changed',
   onDrivesChanged: 'shell:drives',
+  onVoiceState: 'shell:voice',
 };
 // Only these may come in from outside Electron (the shell host).
 export const SHELL_CHANNELS = new Set([...Object.values(SHELL_CALLS), 'shell:menuPick', 'shell:hostReady', 'shell:notifyIn', 'shell:notifyClosed']);

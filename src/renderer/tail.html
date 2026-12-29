@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' scorpion:; img-src 'self' scorpion: data:; style-src 'self' scorpion: 'unsafe-inline'">
+  <title>Scorpion tail</title>
+  <link rel="stylesheet" href="themes.css">
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="tail.css">
+  <script src="shell-bridge.js"></script>
+  <script type="module" src="tail.js"></script>
+</head>
+<body class="tail">
+  <svg id="spine" aria-hidden="true"><polyline id="spine-line" fill="none"/></svg>
+  <nav id="segments" aria-label="Pinned apps and open windows"></nav>
+  <button id="base" class="base" title="Start"><svg viewBox="-24 -28 48 56" aria-hidden="true"><g transform="rotate(45)"><path d="M0-22 8-6 0 4-8-6Z"/><rect x="-2" y="4" width="4" height="9"/><circle class="ring" cy="17" r="4"/></g></svg></button>
+  <button id="sting" class="sting" title="Talk to Scorpion"><svg viewBox="-28 -40 96 70" aria-hidden="true"><g id="sting-art"><path class="needle" d="M14 9C40 20 62 2 54-36C50-14 38-6 16-10Z"/><ellipse class="bulb" rx="23" ry="18"/><circle class="eye" r="6"/></g></svg></button>
+  <div id="card" class="card">
+    <button id="clock" title="Calendar"><span id="time"></span><span id="date"></span></button>
+    <div class="row">
+      <button id="net" title="Network"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 9a14 14 0 0 1 19 0"/><path d="M5.8 12.4a9.3 9.3 0 0 1 12.4 0"/><path d="M9.1 15.8a4.6 4.6 0 0 1 5.8 0"/><circle cx="12" cy="19" r="1.1"/></svg></button>
+      <button id="battery" title="Battery" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="7" width="17" height="10" rx="2.2"/><path d="M21.5 10.5v3"/></svg><span id="battery-pct"></span></button>
+      <button id="volume" title="Sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/></svg></button>
+      <button id="bell" title="Notifications"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg><span id="badge" hidden></span></button>
+      <button id="power" title="Power"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v9"/><path d="M6.3 6.8a8 8 0 1 0 11.4 0"/></svg></button>
+      <button id="fold" title="Fold the tail"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 9v8H9"/></svg></button>
+    </div>
+    <button id="install" hidden>Install Scorpion OS</button>
+  </div>
+</body>
+</html>

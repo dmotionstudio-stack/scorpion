@@ -74,7 +74,8 @@ export const railThickness = (e = railEdge()) => {
 // keeps no room.
 export const taskbarInsets = () => {
   const none = { top: 0, right: 0, bottom: 0, left: 0 };
-  if (deps?.autoHide?.() || (!hostMode && !mode && !railFloats)) return none;
+  // Scorpion OS's tail sits in a corner and takes no room.
+  if (deps?.autoHide?.() || (hostMode && deps?.tail?.()) || (!hostMode && !mode && !railFloats)) return none;
   return { ...none, [railEdge()]: railThickness() };
 };
 const file = (name) => path.join(deps.dataDir, name);
@@ -88,6 +89,9 @@ export function recordShellStart(now = Date.now()) {
   return starts.length >= 3;
 }
 export function clearShellStarts() { fs.rmSync(file('shell-starts.json'), { force: true }); }
+
+// Drawn by Scorpion OS's native shell host.
+export const hosted = () => hostMode;
 
 // The bar only as Scorpion's desktop; floating, it's the rail.
 const barLayout = () => Boolean(mode) && layout === 'bar';
