@@ -251,7 +251,7 @@ jobs:
   publish-r2:
     name: Copy the ISO to Cloudflare R2
     needs: [iso, boot-test]
-    if: startsWith(github.ref, 'refs/tags/os-v') || startsWith(github.ref, 'refs/tags/os-lite-v') || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+    if: startsWith(github.ref, 'refs/tags/os-v') || startsWith(github.ref, 'refs/tags/os-lite-v') || (github.event_name == 'workflow_dispatch' && inputs.publish) || github.event_name == 'schedule'
     runs-on: ubuntu-24.04
     permissions:
       contents: write

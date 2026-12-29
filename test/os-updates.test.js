@@ -73,6 +73,8 @@ test('a fresh OS image is built by itself every week, but only when worth it, an
   assert.match(decide, /-- os package\.json src/); // changes since the last good build
   assert.match(decide, /-ge 28/); // or Ubuntu's updates have waited four weeks
   assert.match(w.jobs['publish-r2'].if, /github\.event_name == 'schedule'/);
+  // A test build (publish turned off) must not replace the image buyers download, or change the website.
+  assert.match(w.jobs['publish-r2'].if, /\(github\.event_name == 'workflow_dispatch' && inputs\.publish\)/);
   assert.deepEqual(w.jobs['publish-r2'].needs, ['iso', 'boot-test']);
   assert.equal(w.jobs['apt-repo'].if.includes('schedule'), false); // only by hand
 });
