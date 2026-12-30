@@ -46,3 +46,23 @@ test('the desktop menu sits above the icons layer, or nothing on it can be click
   const html = fs.readFileSync(new URL('../src/renderer/wallpaper.html', import.meta.url), 'utf8');
   assert.match(html, /\.drawer \{ z-index: 1; position: fixed;/);
 });
+
+test('the desktop menu closes on a click outside, and desktop folders open in Scorpion\'s Files', () => {
+  const read = (p) => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+  assert.match(read('src/renderer/dashboard.js'), /pointerdown[^\n]*!drawer\.contains\(e\.target\)\) show\(false\)/);
+  assert.match(read('src/main/main.js'), /h\('files:open'[\s\S]{0,400}showView\('files', \{ dir: String\(p\) \}\)/);
+});
+
+test('Scorpion OS has no taskbar inside the orb, and the tail and tray go behind Scorpion\'s window', () => {
+  const read = (p) => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+  assert.match(read('src/renderer/interact-taskbar.js'), /const visible = .*!S\.scorpionOs/);
+  assert.match(read('src/main/main.js'), /send\('shell:behind'/);
+  assert.match(read('os/rootfs/usr/lib/scorpion-os/scorpion-shell'), /event == "shell:behind"[\s\S]{0,120}set_behind/);
+});
+
+test('a right-click menu stays open after the button is let go', () => {
+  const host = fs.readFileSync(new URL('../os/rootfs/usr/lib/scorpion-os/scorpion-shell', import.meta.url), 'utf8');
+  assert.match(host, /button-release-event", self\.on_release/);
+  assert.match(host, /if panel\.held:\s+panel\.waiting = pop/);
+  assert.match(host, /popup_at_rect\([^\n]*, panel\.press\)/);
+});

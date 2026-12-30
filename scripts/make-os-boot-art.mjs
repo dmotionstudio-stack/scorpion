@@ -1,7 +1,8 @@
 // Scorpion OS boot art: the same gold kunai as the app icon (scripts/make-icon.mjs),
 // at its own 45-degree angle, on a transparent background, for the boot splash
 // (Plymouth), the themed boot menu (GRUB) and the installer slideshow — one logo
-// across all three, matching the app icon's shape and angle. It does not move.
+// across all three, matching the app icon's shape and angle. It does not move;
+// on the boot splash a ring turns around it and a glow behind it breathes.
 //   node scripts/make-os-boot-art.mjs           (writes the PNG)
 //   node scripts/make-os-boot-art.mjs --check    (exit 1 if the file is missing/invalid)
 import fs from 'node:fs';
@@ -83,12 +84,25 @@ function kunai(N) {
   };
 }
 
+// The splash's ring: a dim circle with a gold comet on it, one picture for each
+// step of a turn. And the soft glow that breathes behind the kunai.
+const RING_FRAMES = 30;
+const ringFrame = (turn) => (x, y) => {
+  const dx = x - 0.5, dy = y - 0.5, N = 280;
+  const a = clamp(1.5 - Math.abs(Math.hypot(dx, dy) - 0.45) * N); // a line about 3 pixels wide
+  const behind = ((turn - Math.atan2(dy, dx) / (2 * Math.PI)) % 1 + 1) % 1; // how far behind the comet's head
+  const tail = clamp(1 - behind / 0.33);
+  return [...mix([74, 58, 8], YELLOW, tail), a];
+};
+const glow = (x, y) => [...YELLOW, 0.42 * clamp(1 - Math.hypot(x - 0.5, y - 0.5) * 2) ** 2];
 const kunaiPng = png(256, kunai(256));
 // One logo for all three surfaces: the boot splash (Plymouth), the boot menu
 // (GRUB, which reads this at build time) and the installer slideshow.
 const outputs = [
   [path.join(themeDir, 'kunai.png'), kunaiPng],
   [path.join(brandDir, 'kunai.png'), kunaiPng],
+  [path.join(themeDir, 'glow.png'), png(300, glow)],
+  ...Array.from({ length: RING_FRAMES }, (_, i) => [path.join(themeDir, `ring-${i}.png`), png(280, ringFrame(i / RING_FRAMES))]),
 ];
 
 if (check) {

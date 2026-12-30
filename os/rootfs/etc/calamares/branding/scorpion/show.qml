@@ -38,7 +38,7 @@ Presentation {
         spacing: 8
         z: 1
         Repeater {
-            model: 6
+            model: 12
             Rectangle {
                 width: index === presentation.currentSlide ? 26 : 8
                 height: 8; radius: 4
@@ -54,26 +54,56 @@ Presentation {
         words: qsTr("Sit back: here is what you are getting.")
     }
     Feature {
-        picture: "slide-desktop.png"
-        heading: qsTr("A desktop of its own")
-        words: qsTr("Your folders, the tail for your apps, and the assistant bar below.")
-    }
-    Feature {
         picture: "slide-start.png"
-        heading: qsTr("Everything starts here")
-        words: qsTr("The gold button opens your apps, recent things and settings. Or just type a question.")
+        heading: qsTr("One button for everything")
+        words: qsTr("Apps, recent things and settings. Or just type a question.")
     }
     Feature {
         picture: "slide-assistant.png"
         heading: qsTr("An assistant beside your work")
-        words: qsTr("Type or talk to Scorpion in the glowing bar, without leaving what you are doing.")
+        words: qsTr("Type or talk in the glowing bar without leaving what you are doing.")
+    }
+    Feature {
+        picture: "slide-orb.jpg"
+        heading: qsTr("The Orb")
+        words: qsTr("Say its name or click it, then talk face to face.")
+    }
+    Feature {
+        picture: "slide-human.jpg"
+        heading: qsTr("The Humanoid")
+        words: qsTr("A hologram figure that turns to you, listens and speaks.")
+    }
+    Feature {
+        picture: "slide-settings.jpg"
+        heading: qsTr("Make it yours")
+        words: qsTr("Themes, sizes and accessibility in Settings.")
+    }
+    Feature {
+        picture: "slide-chat.jpg"
+        heading: qsTr("Chat, plan and build")
+        words: qsTr("Ask anything. It works with your files and can write and run code.")
+    }
+    Feature {
+        picture: "slide-agents.jpg"
+        heading: qsTr("A team of agents")
+        words: qsTr("Coder, researcher, writer, file organizer and more.")
+    }
+    Feature {
+        picture: "slide-skills.jpg"
+        heading: qsTr("Skills and schedules")
+        words: qsTr("Teach it a job once, then run it again or on a timer.")
+    }
+    Feature {
+        picture: "slide-memory.jpg"
+        heading: qsTr("It remembers what you tell it")
+        words: qsTr("Stored only on this computer. Edit or delete any of it.")
     }
     Feature {
         heading: qsTr("Private by design")
-        words: qsTr("Your AI runs on this computer: models, voice, faces and hand gestures never leave it.")
+        words: qsTr("Models, voice, faces and hand gestures never leave this computer.")
     }
     Feature {
         heading: qsTr("Before you restart")
-        words: qsTr("Installed alongside Windows? The boot menu lets you pick Scorpion OS or Windows each time the computer starts.")
+        words: qsTr("Installed beside Windows? The boot menu lets you pick either one.")
     }
 }

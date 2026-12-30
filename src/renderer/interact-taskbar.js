@@ -95,7 +95,7 @@ export function initInteractTaskbar({ api, $, S, isOpen, go, openWindow, onChang
     const cs = getComputedStyle(document.documentElement);
     return ['--tb-t', '--tb-w', '--tb-h', '--tb-l'].some((v) => parseFloat(cs.getPropertyValue(v)) > 0);
   };
-  const visible = () => isOpen() && !realBar();
+  const visible = () => isOpen() && !realBar() && !S.scorpionOs; // Scorpion OS has its own desktop: no second taskbar in the orb
   // The room it takes from the orb's stage (none when it hides by itself).
   const insets = () => {
     const none = { top: 0, right: 0, bottom: 0, left: 0 };

@@ -311,6 +311,11 @@ const themeBg = () => THEME_BG[store.getSettings().theme] || THEME_BG.classic;
 let liteShow = () => {};
 // Scorpion OS starts on the desktop, the live USB too; an installed system's first start (the welcome) and a set lock still show Scorpion's window.
 const startsOnDesktop = () => OS_DESKTOP && (Boolean(store.getSettings().welcomeDone) || winctl.isLiveSession()) && !lock.lockEnabled();
+// Scorpion OS: while Scorpion's window (the orb) is in use, the shell's tail and tray sit behind it rather than over it.
+function sayBehind() {
+  send('shell:behind', Boolean(win && !win.isDestroyed() && win.isVisible() && !win.isMinimized() && win.isFocused()));
+}
+
 function createWindow() {
   const native = glassMode() === 'native';
   navReady = false;
@@ -389,6 +394,7 @@ function createWindow() {
   win.on('focus', () => floatSync()); // Scorpion OS: the desktop in use, or an app
   win.on('blur', () => floatSync());
   win.on('closed', () => orbFloat?.stop()); // a small orb left behind would keep Scorpion running
+  if (OS_DESKTOP) for (const e of ['show', 'hide', 'minimize', 'restore', 'focus', 'blur', 'closed']) win.on(e, sayBehind);
   win.on('closed', () => orbPet?.stop());
   win.loadURL('scorpion://app/index.html');
   if (LITE && !startHidden && !process.env.SCORPION_SCREENSHOT) {
@@ -3569,7 +3575,11 @@ function registerIpc() {
   // macOS asks before an app reads Desktop, Documents, Downloads or other disks; Full Disk Access is how it is told
   // yes for everything. Only the system's own Privacy page is opened: the choice is the user's.
   h('files:privacy', () => (process.platform === 'darwin' ? shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles').then(() => true) : false));
-  h('files:open', (p) => winctl.openPath(p));
+  h('files:open', (p) => {
+    // Scorpion OS: a folder opens straight in Scorpion's Files, not by way of the system's file handler and a second start of the app.
+    if (OS_DESKTOP && fs.statSync(String(p), { throwIfNoEntry: false })?.isDirectory()) { showView('files', { dir: String(p) }); return p; }
+    return winctl.openPath(p);
+  });
   h('local:ask', (ask) => localFiles(ask || {}));
   // A website (an orb bubble of your own), in the default browser: only web addresses.
   h('link:open', (url) => {

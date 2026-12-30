@@ -47,6 +47,7 @@ export const SHELL_EVENTS = {
   onDrivesChanged: 'shell:drives',
   onVoiceState: 'shell:voice',
   onShellStart: 'shell:start',
+  onShellBehind: 'shell:behind',
 };
 // Only these may come in from outside Electron (the shell host).
 export const SHELL_CHANNELS = new Set([...Object.values(SHELL_CALLS), 'shell:menuPick', 'shell:hostReady', 'shell:notifyIn', 'shell:notifyClosed']);

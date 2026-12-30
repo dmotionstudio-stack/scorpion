@@ -31,7 +31,7 @@ function translations(lang, context = 'show') {
 
 test('the installer slideshow marks its strings translatable', () => {
   const strings = slideshowStrings();
-  assert.equal(strings.length, 12, 'show.qml should wrap each slide\'s heading and words in qsTr()');
+  assert.equal(strings.length, 24, 'show.qml should wrap each slide\'s heading and words in qsTr()');
 });
 
 test('every shipped language translates every slideshow string, and none has drifted', () => {

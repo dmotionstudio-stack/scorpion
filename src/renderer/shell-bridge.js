@@ -20,7 +20,7 @@
   const EVENTS = {
     onSettingsChanged: 'settings:changed', onPerfChanged: 'perf:changed',
     onNotify: 'shell:notify', onNotificationsChanged: 'shell:notifications', onOsd: 'shell:osd',
-    onRail: 'shell:rail', onFilesChanged: 'files:changed', onDrivesChanged: 'shell:drives', onVoiceState: 'shell:voice', onShellStart: 'shell:start',
+    onRail: 'shell:rail', onFilesChanged: 'files:changed', onDrivesChanged: 'shell:drives', onVoiceState: 'shell:voice', onShellStart: 'shell:start', onShellBehind: 'shell:behind',
   };
   // Where the pointer was last pressed: native menus open there.
   let point = { x: 0, y: 0 };

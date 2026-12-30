@@ -1,6 +1,7 @@
 // Scorpion OS boot splash: the gold kunai (kunai.png, the app icon at its 45-degree
-// angle) sits still on matte black with the name below it. It does not move. The
-// art is made from the app icon by scripts/make-os-boot-art.mjs.
+// angle) sits still on matte black with the name below it. It does not move; a gold
+// ring turns around it and a soft glow behind it breathes. The art is made from the
+// app icon by scripts/make-os-boot-art.mjs.
 
 Window.SetBackgroundTopColor(0.055, 0.051, 0.043);     // #0e0d0b
 Window.SetBackgroundBottomColor(0.035, 0.033, 0.027);  // a touch darker below
@@ -16,17 +17,37 @@ kunai.sprite.SetX(cx - kunai.width / 2);
 kunai.sprite.SetY(cy - kunai.height / 2);
 kunai.sprite.SetZ(10);
 
+glow.sprite = Sprite(Image("glow.png"));
+glow.sprite.SetX(cx - 150);
+glow.sprite.SetY(cy - 150);
+glow.sprite.SetZ(1);
+
+for (i = 0; i < 30; i++) ring.frame[i] = Image("ring-" + i + ".png");
+ring.sprite = Sprite(ring.frame[0]);
+ring.sprite.SetX(cx - 140);
+ring.sprite.SetY(cy - 140);
+ring.sprite.SetZ(5);
+
+// Called about 50 times a second: a turn of the ring every 1.8 seconds.
+step = 0;
+fun refresh() {
+    step++;
+    ring.sprite.SetImage(ring.frame[Math.Int(step / 3) % 30]);
+    glow.sprite.SetOpacity(0.55 + 0.45 * Math.Sin(step / 16));
+}
+Plymouth.SetRefreshFunction(refresh);
+
 label.image = Image.Text("Scorpion OS", 0.81, 0.79, 0.75);
 label.sprite = Sprite(label.image);
 label.sprite.SetX(cx - label.image.GetWidth() / 2);
-label.sprite.SetY(cy + kunai.height / 2 + 36);
+label.sprite.SetY(cy + 162);
 
 // A message from the boot (fsck and the like) shows just under the name.
 message.sprite = Sprite();
 fun message(text) {
     message.sprite.SetImage(Image.Text(text, 0.55, 0.53, 0.48));
     message.sprite.SetX(cx - message.sprite.GetImage().GetWidth() / 2);
-    message.sprite.SetY(cy + kunai.height / 2 + 66);
+    message.sprite.SetY(cy + 192);
 }
 Plymouth.SetMessageFunction(message);
 
@@ -36,13 +57,13 @@ bullets.sprite = Sprite();
 fun display_password(prompt, bullet_count) {
     prompt.sprite.SetImage(Image.Text(prompt, 0.81, 0.79, 0.75));
     prompt.sprite.SetX(cx - prompt.sprite.GetImage().GetWidth() / 2);
-    prompt.sprite.SetY(cy + kunai.height / 2 + 66);
+    prompt.sprite.SetY(cy + 192);
     dots = "";
     i = 0;
     while (i < bullet_count) { dots += "*"; i++; }
     bullets.sprite.SetImage(Image.Text(dots, 0.96, 0.77, 0.09));
     bullets.sprite.SetX(cx - bullets.sprite.GetImage().GetWidth() / 2);
-    bullets.sprite.SetY(cy + kunai.height / 2 + 92);
+    bullets.sprite.SetY(cy + 218);
 }
 fun hide_password() {
     prompt.sprite.SetImage(NULL);

@@ -12,44 +12,92 @@
         <translation>Lehnen Sie sich zurück: Das bekommen Sie.</translation>
     </message>
     <message>
-        <source>A desktop of its own</source>
-        <translation>Ein eigener Desktop</translation>
+        <source>One button for everything</source>
+        <translation>Ein Knopf für alles</translation>
     </message>
     <message>
-        <source>Your folders, the tail for your apps, and the assistant bar below.</source>
-        <translation>Ihre Ordner, der Schwanz für Ihre Apps und unten die Leiste von Scorpion.</translation>
-    </message>
-    <message>
-        <source>Everything starts here</source>
-        <translation>Alles beginnt hier</translation>
-    </message>
-    <message>
-        <source>The gold button opens your apps, recent things and settings. Or just type a question.</source>
-        <translation>Der goldene Knopf öffnet Ihre Apps, Zuletzt Benutztes und die Einstellungen. Oder stellen Sie einfach eine Frage.</translation>
+        <source>Apps, recent things and settings. Or just type a question.</source>
+        <translation>Apps, Zuletzt Benutztes und Einstellungen. Oder stellen Sie einfach eine Frage.</translation>
     </message>
     <message>
         <source>An assistant beside your work</source>
         <translation>Ein Assistent neben Ihrer Arbeit</translation>
     </message>
     <message>
-        <source>Type or talk to Scorpion in the glowing bar, without leaving what you are doing.</source>
-        <translation>Schreiben oder sprechen Sie in der leuchtenden Leiste mit Scorpion, ohne Ihre Arbeit zu verlassen.</translation>
+        <source>Type or talk in the glowing bar without leaving what you are doing.</source>
+        <translation>Schreiben oder sprechen Sie in der leuchtenden Leiste, ohne Ihre Arbeit zu verlassen.</translation>
+    </message>
+    <message>
+        <source>The Orb</source>
+        <translation>Der Orb</translation>
+    </message>
+    <message>
+        <source>Say its name or click it, then talk face to face.</source>
+        <translation>Nennen Sie seinen Namen oder klicken Sie ihn an und sprechen Sie von Angesicht zu Angesicht.</translation>
+    </message>
+    <message>
+        <source>The Humanoid</source>
+        <translation>Der Humanoid</translation>
+    </message>
+    <message>
+        <source>A hologram figure that turns to you, listens and speaks.</source>
+        <translation>Eine Hologrammfigur, die sich Ihnen zuwendet, zuhört und spricht.</translation>
+    </message>
+    <message>
+        <source>Make it yours</source>
+        <translation>Ganz nach Ihrem Geschmack</translation>
+    </message>
+    <message>
+        <source>Themes, sizes and accessibility in Settings.</source>
+        <translation>Themen, Größen und Bedienungshilfen in den Einstellungen.</translation>
+    </message>
+    <message>
+        <source>Chat, plan and build</source>
+        <translation>Chatten, planen, bauen</translation>
+    </message>
+    <message>
+        <source>Ask anything. It works with your files and can write and run code.</source>
+        <translation>Fragen Sie alles. Es arbeitet mit Ihren Dateien und kann Code schreiben und ausführen.</translation>
+    </message>
+    <message>
+        <source>A team of agents</source>
+        <translation>Ein Team von Agenten</translation>
+    </message>
+    <message>
+        <source>Coder, researcher, writer, file organizer and more.</source>
+        <translation>Programmierer, Rechercheur, Autor, Dateiordner und mehr.</translation>
+    </message>
+    <message>
+        <source>Skills and schedules</source>
+        <translation>Fähigkeiten und Zeitpläne</translation>
+    </message>
+    <message>
+        <source>Teach it a job once, then run it again or on a timer.</source>
+        <translation>Zeigen Sie ihm eine Aufgabe einmal und starten Sie sie erneut oder nach Zeitplan.</translation>
+    </message>
+    <message>
+        <source>It remembers what you tell it</source>
+        <translation>Es merkt sich, was Sie ihm sagen</translation>
+    </message>
+    <message>
+        <source>Stored only on this computer. Edit or delete any of it.</source>
+        <translation>Nur auf diesem Computer gespeichert. Alles lässt sich ändern oder löschen.</translation>
     </message>
     <message>
         <source>Private by design</source>
         <translation>Von Grund auf privat</translation>
     </message>
     <message>
-        <source>Your AI runs on this computer: models, voice, faces and hand gestures never leave it.</source>
-        <translation>Ihre KI läuft auf diesem Computer: Modelle, Stimme, Gesichter und Handgesten verlassen ihn nie.</translation>
+        <source>Models, voice, faces and hand gestures never leave this computer.</source>
+        <translation>Modelle, Stimme, Gesichter und Handgesten verlassen diesen Computer nie.</translation>
     </message>
     <message>
         <source>Before you restart</source>
         <translation>Vor dem Neustart</translation>
     </message>
     <message>
-        <source>Installed alongside Windows? The boot menu lets you pick Scorpion OS or Windows each time the computer starts.</source>
-        <translation>Neben Windows installiert? Das Startmenü lässt Sie bei jedem Start des Computers Scorpion OS oder Windows wählen.</translation>
+        <source>Installed beside Windows? The boot menu lets you pick either one.</source>
+        <translation>Neben Windows installiert? Im Startmenü wählen Sie eines von beiden.</translation>
     </message>
 </context>
 <context>

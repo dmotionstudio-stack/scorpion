@@ -29,10 +29,6 @@ done
 # every login after the first; any problem just carries on to the desktop.
 /usr/lib/scorpion-os/first-boot-intro >/dev/null 2>&1
 
-# The live system opens on "Install" or "Try it first". The desktop starts after
-# the choice (or after the installer is closed). Skips itself everywhere else.
-/usr/lib/scorpion-os/scorpion-start >/dev/null 2>&1
-
 # The rest are the session's services (/usr/lib/systemd/user/scorpion-*):
 # Scorpion, its shell and the idle lock, each started again by systemd if it
 # crashes. Only if they can't be started, the same by hand.

@@ -165,8 +165,23 @@ class Panel(Gtk.Window):
         settings.set_enable_developer_extras(False)
         settings.set_enable_write_console_messages_to_stdout(True)
         self.view.connect("context-menu", lambda *a: True)  # the pages have their own
+        # The click a native menu comes from (menu()): GTK needs it, or letting go of the button closes the menu.
+        self.press, self.held, self.waiting = None, False, None
+        self.view.connect("button-press-event", self.on_press)
+        self.view.connect("button-release-event", self.on_release)
         self.add(self.view)
         self.load()
+
+    def on_press(self, _view, event):
+        self.press, self.held = event.copy(), True
+        return False  # the page still gets it
+
+    def on_release(self, _view, _event):
+        self.held = False
+        if self.waiting:
+            GLib.idle_add(self.waiting)
+            self.waiting = None
+        return False
 
     def place(self, *, layer, anchors, width, height, exclusive=0, margins=None, keyboard="none"):
         GtkLayerShell.set_layer(self, layer)
@@ -450,7 +465,21 @@ class Host:
 
         threading.Thread(target=run, daemon=True).start()
 
+    def shell_layer(self):
+        """Where the tail and the tray sit: over everything, but behind Scorpion's window while it is in use."""
+        return GtkLayerShell.Layer.BOTTOM if getattr(self, "behind", False) else GtkLayerShell.Layer.OVERLAY
+
+    def set_behind(self, behind):
+        self.behind = behind
+        for name in ("tray", "edge"):
+            panel = self.panels.get(name)
+            if panel and (name == "tray" or RAIL_AT["tail"]):
+                GtkLayerShell.set_layer(panel, self.shell_layer())
+
     def dispatch(self, event, data):
+        if event == "shell:behind":
+            self.set_behind(data.strip() == "true")
+            return False
         code = f"window.scorpionEvent && window.scorpionEvent({json.dumps(event)}, {data})"
         for p in self.panels.values():
             p.js(code)
@@ -562,7 +591,7 @@ class Host:
             return
         anchors = {E.TOP if corner.startswith("top") else E.BOTTOM, E.RIGHT if corner.endswith("right") else E.LEFT}
         panel = self.panels["edge"]
-        panel.place(layer=GtkLayerShell.Layer.OVERLAY, anchors=anchors, width=width, height=height, exclusive=0)
+        panel.place(layer=self.shell_layer(), anchors=anchors, width=width, height=height, exclusive=0)
         panel.clicks_in(msg.get("rects") or [])
 
     def place_tray(self, msg):
@@ -576,6 +605,7 @@ class Host:
         for edge in (E.LEFT, E.RIGHT):
             GtkLayerShell.set_anchor(tray, edge, edge == side)
             GtkLayerShell.set_margin(tray, edge, 12 if edge == side else 0)
+        GtkLayerShell.set_layer(tray, self.shell_layer())
         tray.set_size_request(width, height)
         tray.resize(width, height)
         tray.show_all()
@@ -674,7 +704,15 @@ class Host:
         anchor = Gdk.Gravity.NORTH_WEST
         if panel.page == "edge.html":
             anchor = {"right": Gdk.Gravity.NORTH_EAST, "bottom": Gdk.Gravity.SOUTH_WEST}.get(RAIL_AT["edge"], Gdk.Gravity.NORTH_WEST)
-        m.popup_at_rect(panel.get_window(), rect, Gdk.Gravity.NORTH_WEST, anchor, None)
+        def pop():
+            m.popup_at_rect(panel.get_window(), rect, Gdk.Gravity.NORTH_WEST, anchor, panel.press)
+            return False
+
+        # With the button still down, the menu waits for it to come up: its release would close the menu.
+        if panel.held:
+            panel.waiting = pop
+        else:
+            pop()
 
     def handle(self, panel, msg):
         kind = msg.get("type")

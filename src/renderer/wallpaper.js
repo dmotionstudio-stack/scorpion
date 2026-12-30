@@ -64,7 +64,8 @@ box.addEventListener('click', (e) => {
   const b = e.target.closest('.dt-item');
   if (e.target.closest('.dt-rename')) return;
   selected = b ? b.dataset.path : null;
-  render();
+  // Marked in place: redrawing here replaced the icon between the two clicks of a double-click.
+  for (const el of box.querySelectorAll('.dt-item')) el.classList.toggle('selected', el === b);
 });
 box.addEventListener('dblclick', (e) => {
   const b = e.target.closest('.dt-item');

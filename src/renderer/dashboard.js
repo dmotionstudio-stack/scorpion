@@ -67,7 +67,10 @@ async function refresh() {
   $('#dash-pc').innerHTML = `<p>${d.freeGb >= 0 ? `Disk ${d.freeGb} GB free` : 'Disk unknown'}</p><p>${d.model ? esc(d.model) : 'No model yet'}</p>`;
 }
 
+// A click anywhere else on the desktop puts the menu away (without forgetting how the handle left it).
+document.addEventListener('pointerdown', (e) => { if (!drawer.contains(e.target)) show(false); });
 dash.addEventListener('click', (e) => {
+  if (e.target.closest('button')) show(false);
   const chat = e.target.closest('[data-chat]');
   if (chat) { api.shellOpenChat(chat.dataset.chat).catch(() => {}); return; }
   const tool = e.target.closest('[data-tool]')?.dataset.tool;
