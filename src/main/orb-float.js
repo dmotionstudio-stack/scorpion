@@ -39,7 +39,7 @@ export function createOrbFloat({ BrowserWindow, screen, preload, getSaved, save,
   }
 
   function startBounds() {
-    if (desktop) return barBounds(screen.getPrimaryDisplay().workArea, lift());
+    if (desktop) return barBounds(screen.getPrimaryDisplay().bounds, lift()); // the whole screen: the work area stops above the bar
     const saved = getSaved() || null;
     const at = saved && Number.isFinite(saved.x) && Number.isFinite(saved.y) ? screen.getDisplayNearestPoint({ x: Math.round(saved.x), y: Math.round(saved.y) }) : screen.getPrimaryDisplay();
     return floatBounds(at.workArea, saved);

@@ -91,6 +91,10 @@
   </libinput>
 
   <windowRules>
+    <!-- The installer covers the whole screen, past the margin other windows keep at the bottom. -->
+    <windowRule identifier="*calamares*" matchOnce="true">
+      <action name="ToggleFullscreen" />
+    </windowRule>
     <!-- Scorpion's own window, opened from the orb: an ordinary window, filling the screen. -->
     <windowRule title="Scorpion" matchOnce="true">
       <action name="Maximize" />

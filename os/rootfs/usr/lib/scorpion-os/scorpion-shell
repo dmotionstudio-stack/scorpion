@@ -189,7 +189,8 @@ class Panel(Gtk.Window):
             GtkLayerShell.set_anchor(self, edge, edge in anchors)
         for edge in (E.LEFT, E.RIGHT, E.TOP, E.BOTTOM):
             GtkLayerShell.set_margin(self, edge, (margins or {}).get(edge, 0))
-        GtkLayerShell.set_exclusive_zone(self, exclusive)
+        # -1: a panel that keeps no room of its own stays at the screen's edge, inside the margin windows keep clear.
+        GtkLayerShell.set_exclusive_zone(self, exclusive or -1)
         mode = {"none": GtkLayerShell.KeyboardMode.NONE, "exclusive": GtkLayerShell.KeyboardMode.EXCLUSIVE, "on-demand": GtkLayerShell.KeyboardMode.ON_DEMAND}[keyboard]
         GtkLayerShell.set_keyboard_mode(self, mode)
         self.set_size_request(width, height)
