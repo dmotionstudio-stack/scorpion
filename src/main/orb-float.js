@@ -10,7 +10,7 @@ const TITLE = 'Scorpion voice'; // Scorpion OS keeps windows with this title on 
 
 // desktop: Scorpion OS's desktop assistant: a bar at the bottom centre instead of the orb, typed into (so it takes the keyboard), with
 // its words and panel just above it. It stays where it is: no dragging or resizing. lift(): how far up, to clear the taskbar.
-export function createOrbFloat({ BrowserWindow, screen, preload, getSaved, save, onMode, desktop = false, lift = () => 0 }) {
+export function createOrbFloat({ BrowserWindow, screen, preload, getSaved, save, onMode, desktop = false, lift = () => 0, mirrors = () => [] }) {
   let orb = null;
   let card = null;
   let on = false; // Scorpion is away: its window was told to go on with the voice
@@ -24,7 +24,7 @@ export function createOrbFloat({ BrowserWindow, screen, preload, getSaved, save,
   const areaOf = (b) => screen.getDisplayMatching(b).workArea;
 
   const state = (r) => ({ ...r, desktop, panel });
-  const tell = () => { for (const w of [orb, card]) if (last && alive(w) && !w.webContents.isLoading()) w.webContents.send('float:state', state(last)); };
+  const tell = () => { for (const w of [orb, card, ...mirrors()]) if (last && alive(w) && !w.webContents.isLoading()) w.webContents.send('float:state', state(last)); };
   function make(page, title, size, focusable = false) {
     const w = new BrowserWindow({
       ...size, show: false, frame: false, transparent: true, resizable: false, movable: false, minimizable: false, maximizable: false,
@@ -101,6 +101,8 @@ export function createOrbFloat({ BrowserWindow, screen, preload, getSaved, save,
       tell();
       return true;
     },
+    // Another view of the voice (the Orb app) has just loaded: what is being said now.
+    catchUp() { tell(); },
     // Opens or closes the assistant's panel (open: which; left out, the other one).
     panel(open) {
       if (!desktop || !on) return false;

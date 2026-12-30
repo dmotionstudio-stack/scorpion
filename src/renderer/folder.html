@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en" data-theme="classic">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'">
+  <title>Files</title>
+  <link rel="stylesheet" href="themes.css">
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="folder.css">
+  <script type="module" src="folder.js"></script>
+</head>
+<body>
+  <header class="bar">
+    <button type="button" id="back" title="Back (Alt+Left)" aria-label="Back">←</button>
+    <button type="button" id="up" title="Up (Alt+Up)" aria-label="Up one folder">↑</button>
+    <nav id="crumbs" aria-label="Path"></nav>
+    <input id="search" type="search" placeholder="Search this folder" aria-label="Search this folder" autocomplete="off">
+  </header>
+  <div class="bar" id="commands">
+    <button type="button" data-do="new">New folder</button>
+    <button type="button" data-do="cut">Cut</button>
+    <button type="button" data-do="copy">Copy</button>
+    <button type="button" data-do="paste">Paste</button>
+    <button type="button" data-do="rename">Rename</button>
+    <button type="button" data-do="delete">Delete</button>
+    <span class="spacer"></span>
+    <select id="sort" aria-label="Sort by"><option value="name">Name</option><option value="date">Date</option><option value="size">Size</option></select>
+    <label><input type="checkbox" id="hidden"> Hidden items</label>
+  </div>
+  <main>
+    <nav id="places" aria-label="Places"></nav>
+    <div id="items" tabindex="0"></div>
+  </main>
+  <footer id="status" aria-live="polite"></footer>
+  <div id="menu" role="menu" hidden></div>
+</body>
+</html>

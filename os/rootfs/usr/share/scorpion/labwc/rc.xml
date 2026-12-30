@@ -33,6 +33,12 @@
     </fields>
   </windowSwitcher>
 
+  <!-- Drag a window to the left or right edge for half the screen, to the top to maximize; drag it away to restore. -->
+  <snapping>
+    <range>24</range>
+    <topMaximize>yes</topMaximize>
+  </snapping>
+
   <focus>
     <followMouse>no</followMouse>
     <raiseOnFocus>no</raiseOnFocus>

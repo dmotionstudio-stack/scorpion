@@ -4,7 +4,7 @@
 // items of the Desktop folder, as icons: double-click opens one, right-click
 // gives its menu, and right-click on the background gives New ▸ (folder,
 // documents), Refresh and the background's own menu.
-import { folderSvg } from './scorpion-icons.js';
+import { ORB_ICON, folderSvg } from './scorpion-icons.js';
 import './dashboard.js';
 
 const api = window.scorpion;
@@ -26,7 +26,7 @@ const ICON = {
 };
 // The Recycle Bin: an armored can in the folders' gold.
 const TRASH = '<svg viewBox="0 0 84 68" aria-hidden="true"><path d="M22 14h40l-5 50H27z" fill="#f5c518"/><path d="M18 8h48v7H18zM33 3h18v5H33z" fill="#7a600c"/><path d="M34 22v34M42 22v34M50 22v34" stroke="#141006" stroke-width="3"/></svg>';
-const iconOf = (i) => (i.emblem === 'trash' ? TRASH : i.emblem ? folderSvg(i.emblem) : i.dir ? ICON.dir : ICON.file);
+const iconOf = (i) => (i.emblem === 'orb' ? ORB_ICON : i.emblem === 'trash' ? TRASH : i.emblem ? folderSvg(i.emblem) : i.dir ? ICON.dir : ICON.file);
 const box = document.createElement('div');
 box.className = 'dt-icons';
 box.id = 'dt-icons';

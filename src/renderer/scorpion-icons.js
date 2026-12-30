@@ -17,6 +17,9 @@ export const EMBLEMS = {
   desktop: line('M29 35h26v17H29zM36 59h12M42 52v7', 2.6),
 };
 
+// The Orb app: the eye in its ring.
+export const ORB_ICON = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 84 68" aria-hidden="true"><circle cx="42" cy="34" r="31" fill="#141006" stroke="#f5c518" stroke-width="4"/><path d="M18 34q24-24 48 0-24 24-48 0z" fill="none" stroke="#f5c518" stroke-width="4" stroke-linejoin="round"/><circle cx="42" cy="34" r="8" fill="#f5c518"/></svg>';
+
 // A folder: an armored back with a tab, a sheet of paper, and the front plate.
 export function folderSvg(kind = 'plain') {
   return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 84 68" aria-hidden="true">'

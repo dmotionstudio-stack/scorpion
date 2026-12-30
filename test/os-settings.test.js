@@ -50,7 +50,7 @@ test('the desktop menu sits above the icons layer, or nothing on it can be click
 test('the desktop menu closes on a click outside, and desktop folders open in Scorpion\'s Files', () => {
   const read = (p) => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
   assert.match(read('src/renderer/dashboard.js'), /pointerdown[^\n]*!drawer\.contains\(e\.target\)\) show\(false\)/);
-  assert.match(read('src/main/main.js'), /h\('files:open'[\s\S]{0,400}showView\('files', \{ dir: String\(p\) \}\)/);
+  assert.match(read('src/main/main.js'), /h\('files:open'[\s\S]{0,400}showFolder\(String\(p\)\)/);
 });
 
 test('Scorpion OS has no taskbar inside the orb, and the tail and tray go behind Scorpion\'s window', () => {
@@ -70,4 +70,27 @@ test('a right-click menu stays open after the button is let go', () => {
 test('a fresh account gets the folders its desktop icons open', () => {
   const main = fs.readFileSync(new URL('../src/main/main.js', import.meta.url), 'utf8');
   assert.match(main, /\['desktop', 'downloads', 'documents'\]\) fs\.mkdirSync\(app\.getPath\(n\)/);
+});
+
+test('a new install starts on the desktop, Start closes on an outside click, and windows snap and restore', () => {
+  const read = (f) => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
+  const main = read('src/main/main.js');
+  assert.match(main, /const startsOnDesktop = \(\) => OS_DESKTOP && !lock\.lockEnabled\(\);/);
+  assert.match(main, /width: room \? Math\.round\(room\.width \* 0\.72\)/);
+  const host = read('os/rootfs/usr/lib/scorpion-os/scorpion-shell');
+  assert.equal(host.match(/for name in \(\*BESIDE_RAIL, "start"\):/g).length, 2);
+  assert.match(read('os/rootfs/usr/share/scorpion/labwc/rc.xml'), /<snapping>\s*<range>24<\/range>\s*<topMaximize>yes<\/topMaximize>/);
+});
+
+test('small screens: the bar clears the clock, Start fits above the tail, and the licence text wraps', async () => {
+  const { barBounds } = await import('../src/shared/orb-float.js');
+  for (const [width, height] of [[1024, 768], [1280, 720], [1366, 768], [1920, 1080], [3840, 2160]]) {
+    const b = barBounds({ x: 0, y: 0, width, height });
+    assert.ok(b.x + b.width <= width - 342, `${width}: the bar reaches the clock`);
+    assert.ok(b.width >= 320 && b.width <= 540);
+  }
+  const read = (f) => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
+  assert.match(read('src/renderer/start.css'), /max-height: var\(--room, none\)/);
+  assert.match(read('os/rootfs/usr/lib/scorpion-os/scorpion-shell'), /setProperty\('--room'/);
+  assert.match(read('os/rootfs/etc/calamares/branding/scorpion/disclaimer.html'), /<table width="720">/);
 });

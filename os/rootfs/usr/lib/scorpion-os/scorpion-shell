@@ -410,8 +410,9 @@ class Host:
             self.panels[name].hide()
         # The panels beside the rail close once the keyboard moves to something
         # else (a window, the installer), or the bare desktop is clicked.
-        for name in BESIDE_RAIL:
+        for name in (*BESIDE_RAIL, "start"):
             self.panels[name].connect("focus-out-event", self.on_panel_focus_out)
+        self.panels["tray"].view.connect("button-press-event", lambda *_: self.close_beside_rail())
         self.panels["wallpaper"].view.connect("button-press-event", lambda *_: self.close_beside_rail())
         # The pointer on the rail (it stays) or leaving it (a hiding rail goes).
         edge = self.panels["edge"]
@@ -619,10 +620,12 @@ class Host:
         panel = self.panels["start"]
         panel.place(layer=GtkLayerShell.Layer.OVERLAY, anchors={v, h}, width=START_WIDTH, height=max(1, panel.get_allocated_height()), margins={v: offset, h: 12})
         panel.start_offset = offset
+        # A small screen: the menu is no taller than the room above the tail, and its middle scrolls.
+        panel.js(f"document.documentElement.style.setProperty('--room', '{self.get_screen_height() - offset - 16}px')")
         panel.js("window.scorpionPanel && window.scorpionPanel.toggle()")
 
     def close_beside_rail(self):
-        for name in BESIDE_RAIL:
+        for name in (*BESIDE_RAIL, "start"):
             if self.panels[name].get_visible():
                 self.panels[name].js("window.scorpionPanel && window.scorpionPanel.close()")
         return False  # the click still reaches the desktop

@@ -4,6 +4,7 @@ import { keepInside } from './lite-window.js';
 
 // Scorpion OS's desktop has no floating orb: the assistant is a glowing bar at the bottom centre. The window has room around it for the glow.
 export const BAR = { width: 540, height: 86, reply: 520, lift: 96 };
+const BESIDE = 356; // the clock's panel in the corner and a gap: the bar, in the middle, stays clear of it
 export const FLOAT = { size: 200, min: 100, max: 420, label: 26, margin: 16 };
 export const CARD = { width: 354, gap: 2, minHeight: 60, maxHeight: 460 };
 
@@ -20,7 +21,7 @@ export function floatBounds(area, saved = null) {
 }
 // The bar's window: the middle of the bottom of the screen's free part; `lift` higher when the taskbar lies along the bottom.
 export function barBounds(area, lift = 0) {
-  const width = Math.min(BAR.width, area.width);
+  const width = Math.min(area.width, Math.max(320, Math.min(BAR.width, area.width - 2 * BESIDE))); // narrower on a small screen
   return { x: Math.round(area.x + (area.width - width) / 2), y: Math.round(area.y + area.height - BAR.height - lift), width, height: BAR.height };
 }
 // The words and the panel: centred just above the bar.

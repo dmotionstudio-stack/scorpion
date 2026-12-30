@@ -77,6 +77,7 @@ contextBridge.exposeInMainWorld('scorpion', {
   onFloatAction: on('float:action'),
   onFloatState: on('float:state'), // the small orb and its card: what to show, and what was clicked
   floatDo: invoke('float:do'),
+  floatNow: invoke('float:now'),
   floatMove: invoke('float:move'),
   floatResize: invoke('float:resize'),
   floatCard: invoke('float:card'),
@@ -162,6 +163,11 @@ contextBridge.exposeInMainWorld('scorpion', {
   filesRename: invoke('files:rename'),
   filesPaste: invoke('files:paste'),
   filesRecycle: invoke('files:recycle'),
+  // Scorpion OS's folder windows (folder.html): their places, the clipboard they share, and telling the others to look again.
+  folderPlaces: invoke('folder:places'),
+  folderClip: invoke('folder:clip'),
+  folderChanged: invoke('folder:changed'),
+  folderOpen: invoke('folder:open'),
   onNavView: on('nav:view'),
   navReady: invoke('nav:ready'),
   pcEvents: invoke('pc:events'),
