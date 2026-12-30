@@ -17,7 +17,7 @@ async function draw() {
   if (want === look) return;
   look = want;
   const mine = ++turn;
-  const options = { accent: accent(), quality: 'low' };
+  const options = { accent: accent(), quality: 'low', transparent: true }; // no box behind the figure
   try {
     const make = want === 'humanoid'
       ? (await import('./humanoid.js')).createHumanoid

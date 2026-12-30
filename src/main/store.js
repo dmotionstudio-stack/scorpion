@@ -90,6 +90,7 @@ const DEFAULT_SETTINGS = {
   orbBubbles: null, // the bubbles around the orb (orb-bubbles.js; null: the usual ones)
   orbPet: true, // Scorpion as the Windows desktop: the orb stays on the screen, in the free space, while apps are open (orb-pet.js)
   orbFloat: true, // while Scorpion is minimized, in the tray or (Scorpion OS) covered by apps, a small orb floats over them to talk to (orb-float.js)
+  barCollapsed: false, // Scorpion OS: the assistant's bar is put away, only its handle showing
   orbFloatPlace: null, // where it was left, and its size: { x, y, size }
   talkPauseSec: 2.5, // talking with Scorpion (the orb, the Talk button): it answers after this many seconds of quiet once you stop; 0: it decides (voice.js endPause)
   trackingShown: true, // hand gestures and face tracking show their camera view and status on the screen; off: they work, nothing of them shows

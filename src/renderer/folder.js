@@ -12,7 +12,8 @@ const F = { dir: '', items: [], places: {}, history: [], selected: new Set(), an
 
 const shown = () => shownItems(F.items, F);
 const picked = () => shown().filter((i) => F.selected.has(i.path)).map((i) => i.path);
-const inTrash = () => F.dir === F.places.trash;
+const inTrash = () => F.dir === F.places.trash || F.dir.startsWith(`${F.places.trash}/`);
+const binTop = () => F.dir === F.places.trash; // only what was thrown away itself can be restored
 const say = (text) => { $('#status').textContent = text; };
 
 function marks() {
@@ -20,7 +21,8 @@ function marks() {
   const n = picked().length;
   for (const b of $('#commands').querySelectorAll('[data-do]')) {
     const d = b.dataset.do;
-    b.disabled = d === 'new' ? inTrash() : d === 'paste' ? inTrash() || !F.clip?.items?.length : d === 'rename' ? inTrash() || n !== 1 : d === 'delete' ? inTrash() || !n : !n;
+    b.hidden = d === 'restore' || d === 'empty' ? !inTrash() : inTrash() && d !== 'copy';
+    b.disabled = d === 'restore' ? !binTop() || !n : d === 'empty' ? !binTop() || !F.items.length : d === 'new' ? inTrash() : d === 'paste' ? inTrash() || !F.clip?.items?.length : d === 'rename' ? inTrash() || n !== 1 : d === 'delete' ? inTrash() || !n : !n;
   }
   const count = shown().length;
   say(`${count} item${count === 1 ? '' : 's'}${n ? ` · ${n} selected` : ''}`);
@@ -96,6 +98,8 @@ const ACT = {
   },
   rename() { const [one] = picked(); if (one && !inTrash()) { F.renaming = one; render(); } },
   async delete() { const items = picked(); if (items.length && !inTrash()) await change(() => api.filesRecycle(items)); },
+  async restore() { const items = picked(); if (items.length && binTop()) await change(() => api.folderRestore(items)); },
+  async empty() { if (binTop() && F.items.length && confirm('Empty the Recycle Bin? Everything in it is deleted for good.')) await change(() => api.folderEmpty()); },
   open() { for (const p of picked()) { const i = F.items.find((x) => x.path === p); if (i) open(i); } },
   window() { for (const p of picked().length ? picked() : [F.dir]) api.folderOpen(p).catch(() => {}); },
   all() { F.selected = new Set(shown().map((i) => i.path)); marks(); },
@@ -173,8 +177,8 @@ document.addEventListener('contextmenu', (e) => {
   if (!el) F.selected = new Set();
   marks();
   const entries = el
-    ? [['open', 'Open'], ['window', 'Open in new window'], null, ...(inTrash() ? [['copy', 'Copy']] : [['cut', 'Cut'], ['copy', 'Copy'], null, ['rename', 'Rename'], ['delete', 'Move to the Recycle Bin']])]
-    : [...(inTrash() ? [] : [['new', 'New folder'], ['paste', 'Paste'], null]), ['all', 'Select all'], ['refresh', 'Refresh'], ['window', 'Open in new window']];
+    ? [['open', 'Open'], ['window', 'Open in new window'], null, ...(inTrash() ? [...(binTop() ? [['restore', 'Restore']] : []), ['copy', 'Copy']] : [['cut', 'Cut'], ['copy', 'Copy'], null, ['rename', 'Rename'], ['delete', 'Move to the Recycle Bin']])]
+    : [...(inTrash() ? (binTop() && F.items.length ? [['empty', 'Empty Recycle Bin'], null] : []) : [['new', 'New folder'], ['paste', 'Paste'], null]), ['all', 'Select all'], ['refresh', 'Refresh'], ['window', 'Open in new window']];
   const menu = $('#menu');
   menu.innerHTML = entries.map((x) => (x ? `<button type="button" role="menuitem" data-do="${x[0]}">${x[1]}</button>` : '<hr>')).join('');
   menu.hidden = false;

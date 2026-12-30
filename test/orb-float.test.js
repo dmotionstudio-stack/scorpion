@@ -137,4 +137,7 @@ test("on Scorpion OS's desktop the assistant is a bar at the bottom centre that 
   assert.equal(barBounds(AREA, 96).y, b.y - 96);
   const c = cardAbove(b, 200, AREA);
   assert.ok(c.y + c.height <= b.y + 10 && c.y >= AREA.y);
+  const away = barBounds(AREA, 0, true); // collapsed: only the handle, still at the bottom centre
+  assert.equal(away.y + away.height, AREA.y + AREA.height);
+  assert.ok(away.height < b.height && away.width < b.width);
 });

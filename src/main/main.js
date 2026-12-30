@@ -17,6 +17,7 @@ import { downloadFile, fetchJson, humanSize } from './fetcher.js';
 import { recommend, replyTokens } from './speed.js';
 import { idleDue } from './idle-unload.js';
 import { NEW_KINDS, createItem } from './new-items.js';
+import { emptyTrash, restoreFromTrash } from './trash.js';
 import { createAppWindows } from './app-windows.js';
 import { ORB_ICON, folderSvg } from '../renderer/scorpion-icons.js';
 import path from 'node:path';
@@ -3267,6 +3268,7 @@ function registerIpc() {
     else if (['talk', 'stop', 'yes', 'no'].includes(what)) send('float:action', { what, id });
     else if (what === 'panel') orbFloat?.panel();
     else if (what === 'close') orbFloat?.panel(false);
+    else if (what === 'collapse') orbFloat?.collapse(Boolean(id));
     else if (what === 'say') send('float:action', { what, id: String(id || '').slice(0, 4000) });
     else if (what === 'go' && ['chat', 'library', 'people', 'settings'].includes(id)) { orbFloat?.panel(false); showView(id); }
     return true;
@@ -3607,6 +3609,8 @@ function registerIpc() {
     if (next) fileClip = { items: (Array.isArray(next.items) ? next.items : []).map(String), move: Boolean(next.move) };
     return fileClip;
   });
+  h('folder:restore', (items) => restoreFromTrash(trashDir(), (items || []).map(String)));
+  h('folder:empty', () => emptyTrash(trashDir()));
   h('folder:changed', (dir) => { send('files:changed', {}); appWindows?.send('files:changed', { dir: String(dir || '') }); return true; });
   h('folder:open', (dir) => showFolder(String(dir), { fresh: true }));
   // What's on the desktop (the Desktop folder), for the desktop's icons.
@@ -3874,7 +3878,7 @@ app.whenReady().then(async () => {
   orbPet = createOrbPet({ BrowserWindow, screen, preload: path.join(__dirname, '..', 'preload.cjs'), windowRects: winctl.windowRects, enabled: () => store.getSettings().orbPet !== false,
     onClick: () => { if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } } });
   if (!LITE) {
-    orbFloat = createOrbFloat({ mirrors: () => (appWindows?.orb ? [appWindows.orb] : []), BrowserWindow, screen, preload: path.join(__dirname, '..', 'preload.cjs'), getSaved: () => store.getSettings().orbFloatPlace, save: (p) => store.updateSettings({ orbFloatPlace: p }), onMode: (m) => send('float:mode', { ...m, desktop: OS_DESKTOP }), desktop: OS_DESKTOP,
+    orbFloat = createOrbFloat({ mirrors: () => (appWindows?.orb ? [appWindows.orb] : []), BrowserWindow, screen, preload: path.join(__dirname, '..', 'preload.cjs'), getSaved: () => store.getSettings().orbFloatPlace, save: (p) => store.updateSettings({ orbFloatPlace: p }), getCollapsed: () => store.getSettings().barCollapsed, saveCollapsed: (v) => store.updateSettings({ barCollapsed: v }), onMode: (m) => send('float:mode', { ...m, desktop: OS_DESKTOP }), desktop: OS_DESKTOP,
       // A tail lying along the bottom would be under the bar.
       lift: () => { const t = store.getSettings().taskbar?.tail; return t?.shape === 'straight' && !String(t.corner || 'bottom-left').startsWith('top') ? BAR.lift : 0; } });
     for (const e of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(e, () => orbFloat.keep());

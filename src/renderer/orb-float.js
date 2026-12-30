@@ -22,6 +22,23 @@ function bar() {
     const busy = m.state !== 'standby' || Boolean(m.talk);
     document.body.classList.toggle('busy', busy);
     $('#bar-text').placeholder = busy && m.label ? m.label : 'Ask Scorpion anything';
+    put(Boolean(m.collapsed));
+  });
+  // The handle, as on the desktop's side menu: it puts the bar away and brings it back.
+  const handle = $('#bar-handle');
+  function put(away) {
+    document.body.classList.toggle('collapsed', away);
+    handle.querySelector('span').textContent = away ? '\u2039' : '\u203a'; // turned a quarter: up, and down
+    handle.title = away ? 'Show the assistant bar' : 'Hide the assistant bar';
+    handle.setAttribute('aria-label', handle.title);
+    handle.setAttribute('aria-expanded', String(!away));
+    $('#bar-say').inert = away;
+  }
+  put(false);
+  handle.addEventListener('click', () => {
+    const away = !document.body.classList.contains('collapsed');
+    put(away);
+    api.floatDo({ what: 'collapse', id: away ? '1' : '' });
   });
   $('#bar-say').addEventListener('submit', (e) => {
     e.preventDefault();

@@ -78,6 +78,8 @@ contextBridge.exposeInMainWorld('scorpion', {
   onFloatState: on('float:state'), // the small orb and its card: what to show, and what was clicked
   floatDo: invoke('float:do'),
   floatNow: invoke('float:now'),
+  folderRestore: invoke('folder:restore'),
+  folderEmpty: invoke('folder:empty'),
   floatMove: invoke('float:move'),
   floatResize: invoke('float:resize'),
   floatCard: invoke('float:card'),

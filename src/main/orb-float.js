@@ -10,7 +10,7 @@ const TITLE = 'Scorpion voice'; // Scorpion OS keeps windows with this title on 
 
 // desktop: Scorpion OS's desktop assistant: a bar at the bottom centre instead of the orb, typed into (so it takes the keyboard), with
 // its words and panel just above it. It stays where it is: no dragging or resizing. lift(): how far up, to clear the taskbar.
-export function createOrbFloat({ BrowserWindow, screen, preload, getSaved, save, onMode, desktop = false, lift = () => 0, mirrors = () => [] }) {
+export function createOrbFloat({ getCollapsed = () => false, saveCollapsed = () => {}, BrowserWindow, screen, preload, getSaved, save, onMode, desktop = false, lift = () => 0, mirrors = () => [] }) {
   let orb = null;
   let card = null;
   let on = false; // Scorpion is away: its window was told to go on with the voice
@@ -23,7 +23,8 @@ export function createOrbFloat({ BrowserWindow, screen, preload, getSaved, save,
   const alive = (w) => Boolean(w && !w.isDestroyed());
   const areaOf = (b) => screen.getDisplayMatching(b).workArea;
 
-  const state = (r) => ({ ...r, desktop, panel });
+  let collapsed = desktop && Boolean(getCollapsed()); // the bar, put away behind its handle
+  const state = (r) => ({ ...r, desktop, panel, collapsed });
   const tell = () => { for (const w of [orb, card, ...mirrors()]) if (last && alive(w) && !w.webContents.isLoading()) w.webContents.send('float:state', state(last)); };
   function make(page, title, size, focusable = false) {
     const w = new BrowserWindow({
@@ -39,7 +40,7 @@ export function createOrbFloat({ BrowserWindow, screen, preload, getSaved, save,
   }
 
   function startBounds() {
-    if (desktop) return barBounds(screen.getPrimaryDisplay().bounds, lift()); // the whole screen: the work area stops above the bar
+    if (desktop) return barBounds(screen.getPrimaryDisplay().bounds, lift(), collapsed); // the whole screen: the work area stops above the bar
     const saved = getSaved() || null;
     const at = saved && Number.isFinite(saved.x) && Number.isFinite(saved.y) ? screen.getDisplayNearestPoint({ x: Math.round(saved.x), y: Math.round(saved.y) }) : screen.getPrimaryDisplay();
     return floatBounds(at.workArea, saved);
@@ -103,6 +104,18 @@ export function createOrbFloat({ BrowserWindow, screen, preload, getSaved, save,
     },
     // Another view of the voice (the Orb app) has just loaded: what is being said now.
     catchUp() { tell(); },
+    // Puts the bar away behind its handle, or brings it back. The window shrinks with it, so clicks beside the handle reach the desktop.
+    collapse(next) {
+      if (!desktop || !alive(orb)) return false;
+      collapsed = Boolean(next);
+      saveCollapsed(collapsed);
+      if (collapsed) panel = false;
+      tell();
+      // Collapsing waits for the bar to slide out; extending makes the room first.
+      const fit = () => { if (alive(orb)) { orb.setBounds(startBounds()); placeCard(); } };
+      if (collapsed) setTimeout(fit, 280); else fit();
+      return true;
+    },
     // Opens or closes the assistant's panel (open: which; left out, the other one).
     panel(open) {
       if (!desktop || !on) return false;

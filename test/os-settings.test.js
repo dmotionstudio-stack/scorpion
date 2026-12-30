@@ -113,5 +113,5 @@ test('window buttons are a normal size', () => {
 test('the bottom margin for windows leaves the tail, the bar and the clock where they were', () => {
   const read = (f) => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
   assert.match(read('os/rootfs/usr/lib/scorpion-os/scorpion-shell'), /set_exclusive_zone\(self, exclusive or -1\)/);
-  assert.match(read('src/main/orb-float.js'), /barBounds\(screen\.getPrimaryDisplay\(\)\.bounds, lift\(\)\)/);
+  assert.match(read('src/main/orb-float.js'), /barBounds\(screen\.getPrimaryDisplay\(\)\.bounds, lift\(\), collapsed\)/);
 });
