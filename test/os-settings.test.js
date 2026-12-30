@@ -41,3 +41,8 @@ test('the app knows it is on Scorpion OS before the shell host has connected', a
   const fs = await import('node:fs');
   assert.match(fs.readFileSync(new URL('../src/main/main.js', import.meta.url), 'utf8'), /scorpionOs: desktop\.hosted\(\) \|\| OS_DESKTOP,/);
 });
+
+test('the desktop menu sits above the icons layer, or nothing on it can be clicked', () => {
+  const html = fs.readFileSync(new URL('../src/renderer/wallpaper.html', import.meta.url), 'utf8');
+  assert.match(html, /\.drawer \{ z-index: 1; position: fixed;/);
+});

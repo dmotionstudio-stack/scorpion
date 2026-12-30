@@ -28,7 +28,9 @@
     .dt-name { max-width: 100%; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-word; text-align: center; text-shadow: 0 1px 3px rgba(0,0,0,.9); }
     .dt-rename input { width: 86px; box-sizing: border-box; font: inherit; text-align: center; color: #111; background: #fff; border: 1px solid var(--accent, #f5c518); border-radius: 4px; padding: 2px; }
     /* The dashboard (dashboard.js): a drawer on the right, clear of the tail, the assistant bar and the tray. Its handle slides it away. */
-    .drawer { position: fixed; top: 24px; bottom: 96px; right: 0; width: min(786px, calc(100vw - 230px)); display: flex; align-items: center; }
+    /* Above the icons' layer, which covers the whole screen and would take its clicks; the icons keep to what is left of the menu. */
+    body:has(.drawer:not(.shut)) .dt-icons { right: min(786px, calc(100vw - 230px)); }
+    .drawer { z-index: 1; position: fixed; top: 24px; bottom: 96px; right: 0; width: min(786px, calc(100vw - 230px)); display: flex; align-items: center; }
     .drawer.ready { transition: transform .35s cubic-bezier(.3, .8, .3, 1); }
     .drawer.shut { transform: translateX(calc(100% - 26px)); }
     .handle { flex: none; width: 26px; height: 150px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 0; border: 0; border-radius: 13px 0 0 13px; background: var(--accent, #f5c518); color: #141006; font: 700 18px system-ui; cursor: pointer; box-shadow: 0 0 16px color-mix(in srgb, var(--accent, #f5c518) 40%, transparent); }
