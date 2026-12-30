@@ -5,6 +5,7 @@
 // gives its menu, and right-click on the background gives New ▸ (folder,
 // documents), Refresh and the background's own menu.
 import { folderSvg } from './scorpion-icons.js';
+import './dashboard.js';
 
 const api = window.scorpion;
 let shown = null;
@@ -34,6 +35,7 @@ let items = [];
 let selected = null;
 let renaming = null;
 let dir = null;
+let again = 0;
 
 function render() {
   box.innerHTML = items.map((i) => {
@@ -51,7 +53,7 @@ async function load({ select = null, rename = false } = {}) {
     dir = r.dir;
     items = (r.items || []).filter((i) => !i.hidden && !i.name.startsWith('.'));
     items.sort((a, b) => (Boolean(b.system) - Boolean(a.system)) || (a.system ? 0 : (b.dir - a.dir) || a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' })));
-  } catch { items = []; }
+  } catch { items = []; clearTimeout(again); again = setTimeout(load, 3000); } // Scorpion may still be starting
   selected = select || (items.some((i) => i.path === selected) ? selected : null);
   renaming = rename && select ? select : null;
   render();

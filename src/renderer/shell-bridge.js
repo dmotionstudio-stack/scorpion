@@ -15,7 +15,7 @@
     shellGlance: 'shell:glance',
     shellPalette: 'shell:palette', shellQuick: 'shell:quick', shellInstall: 'shell:install', notifications: 'shell:notifications', notificationAct: 'shell:notificationAct', listSchedules: 'schedules:list',
     shellShow: 'shell:show', desktopItems: 'desktop:items', filesOpen: 'files:open', filesRename: 'files:rename', desktopBackground: 'desktop:background', shellRailSize: 'shell:railSize',
-    shellApps: 'shell:apps', shellAppIcons: 'shell:appIcons', shellRecent: 'shell:recent', shellPin: 'shell:pin', shellPower: 'shell:power',
+    shellApps: 'shell:apps', shellAppIcons: 'shell:appIcons', shellRecent: 'shell:recent', shellDashboard: 'shell:dashboard', shellOpenChat: 'shell:openChat', shellPin: 'shell:pin', shellPower: 'shell:power',
   };
   const EVENTS = {
     onSettingsChanged: 'settings:changed', onPerfChanged: 'perf:changed',

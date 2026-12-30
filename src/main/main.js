@@ -309,8 +309,8 @@ const themeBg = () => THEME_BG[store.getSettings().theme] || THEME_BG.classic;
 // Scorpion Voice: the window stays hidden until the page has turned itself into the small orb (lite:ready), so the whole Scorpion screen never
 // shows for a moment at launch (it did on a Mac); a few seconds is the most it waits.
 let liteShow = () => {};
-// Scorpion OS starts on the desktop; the first start (the welcome) and a set lock still show Scorpion's window.
-const startsOnDesktop = () => OS_DESKTOP && Boolean(store.getSettings().welcomeDone) && !lock.lockEnabled();
+// Scorpion OS starts on the desktop, the live USB too; an installed system's first start (the welcome) and a set lock still show Scorpion's window.
+const startsOnDesktop = () => OS_DESKTOP && (Boolean(store.getSettings().welcomeDone) || winctl.isLiveSession()) && !lock.lockEnabled();
 function createWindow() {
   const native = glassMode() === 'native';
   navReady = false;
@@ -408,7 +408,8 @@ function createWindow() {
     if (LITE && !quitting && !leaving) { e.preventDefault(); if (win.isResizable()) send('lite:back'); else { win.hide(); ensureTray(); } return; }
     // As the Windows desktop, closing Scorpion's window only hides it (the
     // taskbar's Scorpion button brings it back).
-    if (!quitting && desktop.shellMode() === 'shell') { e.preventDefault(); win.hide(); return; }
+    // On Scorpion OS too: the assistant bar lives as long as this window does.
+    if (!quitting && (desktop.shellMode() === 'shell' || OS_DESKTOP)) { e.preventDefault(); win.hide(); return; }
     if (quitting || !keepsRunning()) return;
     e.preventDefault();
     win.hide();
@@ -740,7 +741,7 @@ async function state() {
     sources: sourcesView(),
     engine: await engine.engineInfo().catch((e) => ({ error: e.message })),
     platform: process.platform,
-    scorpionOs: desktop.hosted(), // its own shell draws the taskbar (the tail or the rail)
+    scorpionOs: desktop.hosted() || OS_DESKTOP, // its own shell draws the taskbar (the tail or the rail); it connects after the page first asks, so the session says it too
     glass: glassMode(),
     nativeGlass: nativeGlassSupported(),
   };
@@ -3541,9 +3542,19 @@ function registerIpc() {
     return done;
   });
   h('shell:recent', () => store.getSettings().taskbar?.recent || []);
+  // Scorpion OS's desktop dashboard (dashboard.js): the last chats, the free disk space and the model in use.
+  h('shell:dashboard', (arg) => {
+    if (typeof arg?.open === 'boolean') store.updateSettings({ dashboardOpen: arg.open }); // its handle
+    let freeGb = -1;
+    try { const s = fs.statfsSync(app.getPath('home')); freeGb = Math.round((s.bavail * s.bsize) / 1e9); } catch { /* unknown */ }
+    const chats = store.listThreads().filter((t) => !t.orb).slice(0, 3).map((t) => ({ id: t.id, title: t.title || 'New chat' }));
+    return { open: store.getSettings().dashboardOpen !== false, chats, freeGb, model: path.basename(String(store.getSettings().chatModel || '')).replace(/\.gguf$/i, '') };
+  });
+  h('shell:openChat', (id) => { showView('chat'); send('open-thread', String(id)); return true; });
   h('files:list', (dir) => listFolder(dir));
   // What's on the desktop (the Desktop folder), for the desktop's icons.
   h('desktop:items', async () => {
+    if (OS_DESKTOP) fs.mkdirSync(app.getPath('desktop'), { recursive: true }); // a fresh account may have none yet
     const list = await listFolder(app.getPath('desktop'));
     if (!OS_DESKTOP) return list;
     // Scorpion OS's desktop also has its own folders, which can't be renamed or removed.

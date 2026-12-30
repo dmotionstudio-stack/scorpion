@@ -31,6 +31,8 @@ export const SHELL_CALLS = {
   shellApps: 'shell:apps',
   shellAppIcons: 'shell:appIcons',
   shellRecent: 'shell:recent',
+  shellDashboard: 'shell:dashboard',
+  shellOpenChat: 'shell:openChat',
   shellPin: 'shell:pin',
   shellPower: 'shell:power',
 };

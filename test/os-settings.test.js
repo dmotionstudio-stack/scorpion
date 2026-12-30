@@ -36,3 +36,8 @@ test('the terminal has its own prompt on Scorpion OS', () => {
   assert.match(read('os/build-iso.sh'), /\. \/etc\/scorpion\/bashrc/);
   assert.match(read('os/rootfs/etc/scorpion/bashrc'), /PROMPT_COMMAND=__scorpion_prompt/);
 });
+
+test('the app knows it is on Scorpion OS before the shell host has connected', async () => {
+  const fs = await import('node:fs');
+  assert.match(fs.readFileSync(new URL('../src/main/main.js', import.meta.url), 'utf8'), /scorpionOs: desktop\.hosted\(\) \|\| OS_DESKTOP,/);
+});
