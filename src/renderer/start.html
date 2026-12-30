@@ -12,14 +12,30 @@
 </head>
 <body class="start">
   <section class="sm" id="sm" aria-label="Start" hidden>
-    <input id="search" type="text" placeholder="Search, or just ask" aria-label="Search, or just ask" autocomplete="off" spellcheck="false">
+    <input id="search" type="text" placeholder="Search apps and files, or just ask Scorpion" aria-label="Search, or just ask" autocomplete="off" spellcheck="false">
     <div class="sm-body">
       <header class="sm-head"><span id="grid-title">Pinned</span><button id="all" type="button">All apps ›</button></header>
       <div id="grid" class="sm-grid"></div>
       <div id="recent-box"><header class="sm-head"><span>Recent</span></header><div id="recent" class="sm-list"></div></div>
+      <div id="ai-box">
+        <header class="sm-head"><span>Scorpion AI</span></header>
+        <div class="sm-ai">
+          <button type="button" data-view="chat">Chats</button>
+          <button type="button" data-view="talk">Talk</button>
+          <button type="button" data-view="agents">Agents</button>
+          <button type="button" data-view="schedules">Schedules</button>
+          <button type="button" data-view="memory">Memory</button>
+          <button type="button" data-view="people">People</button>
+          <button type="button" data-view="skills">Skills</button>
+          <button type="button" data-view="models">Models</button>
+        </div>
+      </div>
       <button id="ask" type="button" hidden></button>
     </div>
     <footer class="sm-foot">
+      <button id="files" type="button" class="wide" data-view="files">Files</button>
+      <button id="settings" type="button" class="wide" data-view="settings">Settings</button>
+      <span class="sm-gap"></span>
       <button id="lock" type="button" title="Lock" aria-label="Lock"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></button>
       <button id="power" type="button" title="Power" aria-label="Power"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v9"/><path d="M6.3 6.8a8 8 0 1 0 11.4 0"/></svg></button>
     </footer>

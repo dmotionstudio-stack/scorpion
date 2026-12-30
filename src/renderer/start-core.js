@@ -1,5 +1,5 @@
 // Scorpion's start menu (start.html): the parts with no page.
-export const PINNED_SHOWN = 8;
+export const PINNED_SHOWN = 12;
 export const RECENT_SHOWN = 4;
 
 // Apps matching what was typed: names that start with it first, then a word

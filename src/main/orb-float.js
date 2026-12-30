@@ -4,12 +4,13 @@
 // and answering (app.js: the floating voice) and reports here what it does.
 //
 // Two windows, not one, so that the card coming and going never moves the orb, and the free space around them stays clickable.
-import { CARD, DESKTOP_SIZE, cardBounds, floatBounds, floatResized } from '../shared/orb-float.js';
+import { CARD, barBounds, cardAbove, cardBounds, floatBounds, floatResized } from '../shared/orb-float.js';
 
 const TITLE = 'Scorpion voice'; // Scorpion OS keeps windows with this title on top (labwc rc.xml)
 
-// desktop: Scorpion OS's desktop assistant: a smaller orb, and a panel opened by clicking it (typed into, so it takes the keyboard).
-export function createOrbFloat({ BrowserWindow, screen, preload, getSaved, save, onMode, desktop = false }) {
+// desktop: Scorpion OS's desktop assistant: a bar at the bottom centre instead of the orb, typed into (so it takes the keyboard), with
+// its words and panel just above it. It stays where it is: no dragging or resizing. lift(): how far up, to clear the taskbar.
+export function createOrbFloat({ BrowserWindow, screen, preload, getSaved, save, onMode, desktop = false, lift = () => 0 }) {
   let orb = null;
   let card = null;
   let on = false; // Scorpion is away: its window was told to go on with the voice
@@ -24,8 +25,6 @@ export function createOrbFloat({ BrowserWindow, screen, preload, getSaved, save,
 
   const state = (r) => ({ ...r, desktop, panel });
   const tell = () => { for (const w of [orb, card]) if (last && alive(w) && !w.webContents.isLoading()) w.webContents.send('float:state', state(last)); };
-  const saved0 = () => { const s = getSaved() || null; return desktop ? { ...s, size: s?.size || DESKTOP_SIZE } : s; };
-
   function make(page, title, size, focusable = false) {
     const w = new BrowserWindow({
       ...size, show: false, frame: false, transparent: true, resizable: false, movable: false, minimizable: false, maximizable: false,
@@ -40,7 +39,8 @@ export function createOrbFloat({ BrowserWindow, screen, preload, getSaved, save,
   }
 
   function startBounds() {
-    const saved = saved0();
+    if (desktop) return barBounds(screen.getPrimaryDisplay().workArea, lift());
+    const saved = getSaved() || null;
     const at = saved && Number.isFinite(saved.x) && Number.isFinite(saved.y) ? screen.getDisplayNearestPoint({ x: Math.round(saved.x), y: Math.round(saved.y) }) : screen.getPrimaryDisplay();
     return floatBounds(at.workArea, saved);
   }
@@ -52,7 +52,7 @@ export function createOrbFloat({ BrowserWindow, screen, preload, getSaved, save,
     if (!alive(card)) return;
     if (!on || !cardHeight || !alive(orb) || !orb.isVisible()) { if (card.isVisible()) card.hide(); return; }
     const b = orb.getBounds();
-    card.setBounds(cardBounds(b, cardHeight, areaOf(b)));
+    card.setBounds((desktop ? cardAbove : cardBounds)(b, cardHeight, areaOf(b)));
     if (!card.isVisible()) { card.showInactive(); card.moveTop(); if (panel) card.focus(); placeAgain(placeCard); } // the panel is typed into
   }
   // On Linux the window manager places a new window itself (labwc cascades them); a move asked for once it is on
@@ -62,7 +62,7 @@ export function createOrbFloat({ BrowserWindow, screen, preload, getSaved, save,
     for (const ms of [150, 600, 1500]) setTimeout(move, ms);
   }
   function show() {
-    if (!alive(orb)) { orb = make('orb-float.html', TITLE, startBounds()); orb.on('closed', () => { orb = null; }); }
+    if (!alive(orb)) { orb = make(desktop ? 'orb-float.html?bar' : 'orb-float.html', TITLE, startBounds(), desktop); orb.on('closed', () => { orb = null; }); }
     if (!alive(card)) { card = make('orb-float.html?card', `${TITLE} card`, { width: CARD.width, height: CARD.minHeight }, desktop); card.on('closed', () => { card = null; }); }
     if (!orb.isVisible()) {
       const at = startBounds();
@@ -110,7 +110,7 @@ export function createOrbFloat({ BrowserWindow, screen, preload, getSaved, save,
       return panel;
     },
     move({ dx, dy } = {}) {
-      if (!alive(orb)) return false;
+      if (!alive(orb) || desktop) return false;
       const b = orb.getBounds();
       const next = { ...b, x: b.x + Math.round(Number(dx) || 0), y: b.y + Math.round(Number(dy) || 0) };
       orb.setBounds(floatBounds(areaOf(next), { x: next.x, y: next.y, size: b.width }));
@@ -119,7 +119,7 @@ export function createOrbFloat({ BrowserWindow, screen, preload, getSaved, save,
       return true;
     },
     resize(factor) {
-      if (!alive(orb)) return false;
+      if (!alive(orb) || desktop) return false;
       const b = orb.getBounds();
       orb.setBounds(floatResized(b, factor, areaOf(b)));
       placeCard();

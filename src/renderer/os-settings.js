@@ -1,7 +1,7 @@
-// Scorpion OS's Settings: the tail spine down the side, and the everyday
+// Scorpion OS's Settings: a list of categories down the side, and the everyday
 // controls of the computer itself (Network, Sound, Display, Devices). The rest
 // opens the system's own tools.
-import { SPINE, SPINE_ICONS, spineLayout } from './os-settings-core.js';
+import { SPINE, SPINE_ICONS } from './os-settings-core.js';
 import { bars, batteryLine, btSub, needsPassword, wifiSub } from './quick-core.js';
 
 export function initOsSettings({ api, $, esc, toast, errText, open }) {
@@ -12,14 +12,21 @@ export function initOsSettings({ api, $, esc, toast, errText, open }) {
 
   function drawSpine(active, ids) {
     const items = SPINE.filter((s) => ids.includes(s.id));
-    const { nodes, sting, path, width, height } = spineLayout(items.length);
-    nav.style.width = `${width}px`;
-    nav.innerHTML = `<div class="os-spine-in" style="height:${height}px">
-      <svg width="${width}" height="${height}" aria-hidden="true"><path class="os-spine-line" d="${path}"/><path class="os-sting" d="M${sting.x - 6} ${sting.y - 8}l20 14-25 5z"/></svg>
-      ${items.map((s, i) => `<button type="button" class="os-node${s.id === active ? ' active' : ''}" data-spine="${s.id}" style="left:${nodes[i].x}px;top:${nodes[i].y}px;--r:${nodes[i].r}px"${s.id === active ? ' aria-current="page"' : ''}>
-        <span class="os-dot"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${SPINE_ICONS[s.id]}"/></svg></span><span class="os-label">${s.label}</span></button>`).join('')}
-    </div>`;
+    const find = nav.querySelector('input')?.value || '';
+    nav.innerHTML = `<div class="os-user">Settings</div><input type="search" class="text-input os-find" placeholder="Find a setting" aria-label="Find a setting">
+      ${items.map((s) => `<button type="button" class="os-node${s.id === active ? ' active' : ''}" data-spine="${s.id}"${s.id === active ? ' aria-current="page"' : ''}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="${SPINE_ICONS[s.id]}"/></svg><span class="os-label">${s.label}</span></button>`).join('')}`;
+    nav.querySelector('input').value = find;
+    filter();
   }
+  function filter() {
+    const q = (nav.querySelector('input')?.value || '').trim().toLowerCase();
+    for (const b of nav.querySelectorAll('.os-node')) {
+      const s = SPINE.find((x) => x.id === b.dataset.spine);
+      b.hidden = Boolean(q) && !`${s.label} ${s.sections.join(' ')}`.toLowerCase().includes(q);
+    }
+  }
+  nav.addEventListener('input', filter);
   nav.addEventListener('click', (e) => {
     const b = e.target.closest('[data-spine]');
     if (b) open(b.dataset.spine);

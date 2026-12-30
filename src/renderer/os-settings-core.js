@@ -2,12 +2,12 @@
 // General's tabs each one holds, and where they sit on the curve.
 
 export const SPINE = [
-  { id: 'network', label: 'Network', sections: ['network'] },
+  { id: 'network', label: 'Network and Wi-Fi', sections: ['network'] },
   { id: 'sound', label: 'Sound', sections: ['sound'] },
   { id: 'display', label: 'Display', sections: ['display'] },
-  { id: 'devices', label: 'Devices', sections: ['devices'] },
-  { id: 'look', label: 'Look', sections: ['look', 'desktop'] },
-  { id: 'scorpion', label: 'Scorpion', sections: ['voice', 'orb', 'chat', 'privacy'] },
+  { id: 'devices', label: 'Devices and Bluetooth', sections: ['devices'] },
+  { id: 'look', label: 'Personalization', sections: ['look', 'desktop'] },
+  { id: 'scorpion', label: 'Scorpion AI', sections: ['voice', 'orb', 'chat', 'privacy'] },
   { id: 'system', label: 'System', sections: ['system', 'security'] },
 ];
 

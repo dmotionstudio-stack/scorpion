@@ -10,6 +10,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const still = matchMedia('(prefers-reduced-motion: reduce)');
 
 let windows = [];
+let minimized = new Set();
 let pinned = [];
 let look = { groups: [], combine: true };
 let options = tailOptions({});
@@ -23,7 +24,6 @@ let last = 0;
 let byHand = null; // folded or unfolded by the person, until the app in front changes
 let over = false; // the pointer is on the tail
 let layout = null;
-let showBattery = true;
 let installing = false; // the installer is open: no tail
 
 const PLATE = {
@@ -46,11 +46,17 @@ function entries() {
 
 function render() {
   items = tailItems(entries());
+  // A window that was just minimized drops into its segment.
+  const down = new Set(windows.filter((w) => w.minimized).map((w) => w.hwnd));
+  const arrived = new Set([...down].filter((h) => !minimized.has(h)));
+  minimized = down;
   const list = items.more.length ? [...items.shown, { kind: 'more', name: `${items.more.length} more` }] : items.shown;
   $('#segments').innerHTML = list.map((it, i) => {
     const face = it.kind === 'more' ? '<span class="initial">•••</span>'
       : it.icon ? `<img src="${esc(it.icon)}" alt="">` : `<span class="initial">${esc(String(it.name).slice(0, 1).toUpperCase())}</span>`;
-    return `<button class="seg${it.running ? ' running' : ''}${it.active ? ' active' : ''}" data-i="${i}" title="${esc(it.name)}" aria-label="${esc(it.name)}"><svg class="plate" viewBox="0 0 64 64" aria-hidden="true">${PLATE[options.segment]}</svg><span class="face">${face}</span><span class="name">${esc(it.name)}</span></button>`;
+    const min = it.windows?.length && it.windows.every((w) => w.minimized) ? ' min' : '';
+    const drop = it.windows?.some((w) => arrived.has(w.hwnd)) ? ' arrive' : '';
+    return `<button class="seg${it.running ? ' running' : ''}${it.active ? ' active' : ''}${min}${drop}" data-i="${i}" title="${esc(it.name)}" aria-label="${esc(it.name)}"><svg class="plate" viewBox="0 0 64 64" aria-hidden="true">${PLATE[options.segment]}</svg><span class="face">${face}</span><span class="name">${esc(it.name)}</span></button>`;
   }).join('');
   draw();
   report();
@@ -73,23 +79,15 @@ function draw() {
   // The stinger's middle is at (28, 40) of its 96 × 70 box.
   Object.assign($('#sting').style, { left: `${sting.x - 28}px`, top: `${sting.y - 40}px`, transformOrigin: '28px 40px', transform: `scale(${k * sting.scale})` });
   $('#sting-art').setAttribute('transform', `rotate(${sting.angle})${sting.flip ? ' scale(1,-1)' : ''}`);
-  // The card sits inside the curl.
-  const card = $('#card').style;
-  card.left = layout.right ? '' : `${16 * k}px`;
-  card.right = layout.right ? `${16 * k}px` : '';
-  card.top = layout.top ? `${108 * k}px` : '';
-  card.bottom = layout.top ? '' : `${108 * k}px`;
 }
 
 // Tell the host where the window goes and what of it takes the pointer.
 function report() {
   if (!layout) return;
   const folded = goal === 0;
-  const c = $('#card');
-  const card = folded ? null : [c.offsetLeft, c.offsetTop, c.offsetWidth, c.offsetHeight];
   // While it moves, the whole window listens; settled, only its parts.
   // Hidden for the installer: nothing of it takes the pointer.
-  const rects = installing ? [] : progress === goal ? tailClicks(layout, folded, card) : [[0, 0, layout.width, layout.height]];
+  const rects = installing ? [] : progress === goal ? tailClicks(layout, folded, null) : [[0, 0, layout.width, layout.height]];
   api.host?.({ type: 'tail', corner: options.corner, width: layout.width, height: layout.height, rects });
 }
 
@@ -127,11 +125,6 @@ async function applySettings(settings) {
   look = { groups: t.groups || [], combine: t.combine !== false };
   document.body.classList.toggle('glow', options.glow);
   document.body.classList.toggle('names', options.names);
-  // "The taskbar shows" (Settings) is honoured on the card too.
-  const show = t.show || {};
-  for (const [key, id] of [['clock', 'clock'], ['network', 'net'], ['volume', 'volume'], ['notifications', 'bell'], ['power', 'power']]) $(`#${id}`).hidden = show[key] === false;
-  showBattery = show.battery !== false;
-  refreshTray();
   pinned = await api.shellPinned().catch(() => pinned);
   render();
   settle();
@@ -140,7 +133,7 @@ async function applySettings(settings) {
 async function refreshWindows() {
   try {
     const next = await api.shellWindows();
-    const key = (list) => list.map((w) => `${w.hwnd}|${w.title}|${w.active}`).join('\n');
+    const key = (list) => list.map((w) => `${w.hwnd}|${w.title}|${w.active}|${w.minimized}`).join('\n');
     if (key(next) === key(windows)) return;
     const front = (list) => list.find((w) => w.active)?.hwnd;
     if (front(next) !== front(windows)) byHand = null;
@@ -150,22 +143,6 @@ async function refreshWindows() {
     render();
     settle();
   } catch { /* locked or busy: keep the last list */ }
-}
-
-function tick() {
-  const now = new Date();
-  $('#time').textContent = now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-  $('#date').textContent = now.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
-}
-
-async function refreshTray() {
-  const t = await api.shellTray().catch(() => ({}));
-  $('#install').hidden = !t.live;
-  $('#net').classList.toggle('off', !t.network);
-  $('#net').title = t.network ? `Connected: ${t.network}` : 'Not connected';
-  $('#battery').hidden = typeof t.battery !== 'number' || !showBattery;
-  if (typeof t.battery === 'number') $('#battery').title = `Battery ${t.battery}%${t.charging ? ', charging' : ''}`;
-  report();
 }
 
 const toggleWindow = async (w) => {
@@ -197,18 +174,7 @@ $('#base').addEventListener('click', () => {
 // The start menu, just clear of the button (the button, or Super+S).
 const openStart = () => !installing && api.host({ type: 'panel', name: 'start', corner: options.corner, offset: Math.round(layout.base.r + 56 * layout.k + 8) });
 api.onShellStart?.(openStart);
-$('#fold').addEventListener('click', () => { byHand = false; over = false; settle(); });
 $('#sting').addEventListener('click', () => api.shellGlance('talk').catch(() => {}));
-$('#clock').addEventListener('click', () => api.host({ type: 'panel', name: 'notify', toggle: true })); // the Today panel
-$('#power').addEventListener('click', () => api.shellMenu({ kind: 'power' }));
-const quick = (section) => api.host({ type: 'panel', name: 'quick', section });
-$('#net').addEventListener('click', () => quick('network'));
-$('#battery').addEventListener('click', () => quick('battery'));
-$('#volume').addEventListener('click', () => quick('sound'));
-$('#volume').addEventListener('wheel', (e) => { e.preventDefault(); api.shellVolume(e.deltaY < 0 ? 'up' : 'down'); }, { passive: false });
-$('#bell').addEventListener('click', () => { api.host({ type: 'panel', name: 'notify', toggle: true }); api.notificationAct({ action: 'read' }).catch(() => {}); });
-$('#install').addEventListener('click', () => api.shellInstall().catch(() => {}));
-
 // A tail that hides itself comes out while the pointer is on it.
 let away = 0;
 document.addEventListener('pointerover', () => { clearTimeout(away); if (autoHide && !over) { over = true; settle(); } });
@@ -225,9 +191,6 @@ document.addEventListener('contextmenu', (e) => {
   else api.shellMenu({ kind: 'bar' });
 });
 
-const setBadge = (s) => { const n = s?.unread || 0; $('#badge').hidden = !n; $('#badge').textContent = n > 9 ? '9+' : String(n); };
-api.notifications?.().then(setBadge).catch(() => {});
-api.onNotificationsChanged?.(setBadge);
 api.onSettingsChanged?.((s) => applySettings(s));
 const VOICE = { idle: 'Talk to Scorpion', listening: 'Listening…', thinking: 'Thinking…', speaking: 'Speaking…' };
 api.onVoiceState?.((state) => {
@@ -237,8 +200,5 @@ api.onVoiceState?.((state) => {
   $('#sting').setAttribute('aria-label', VOICE[s]);
 });
 applySettings();
-tick();
 refreshWindows();
-setInterval(tick, 1000);
 setInterval(refreshWindows, 1500);
-setInterval(refreshTray, 30_000);

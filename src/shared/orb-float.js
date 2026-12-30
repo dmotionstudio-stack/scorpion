@@ -2,8 +2,8 @@
 // by apps, and the card beside it with the words. Where they go, and when they show. Pure functions, tested on their own.
 import { keepInside } from './lite-window.js';
 
-// On Scorpion OS's desktop the orb rests in the corner, so it starts small.
-export const DESKTOP_SIZE = 120;
+// Scorpion OS's desktop has no floating orb: the assistant is a glowing bar at the bottom centre. The window has room around it for the glow.
+export const BAR = { width: 540, height: 86, reply: 520, lift: 96 };
 export const FLOAT = { size: 200, min: 100, max: 420, label: 26, margin: 16 };
 export const CARD = { width: 354, gap: 2, minHeight: 60, maxHeight: 460 };
 
@@ -17,6 +17,17 @@ export function floatBounds(area, saved = null) {
   return keepInside(num(saved?.x) && num(saved?.y)
     ? { x: Math.round(saved.x), y: Math.round(saved.y), ...b }
     : { x: area.x + area.width - b.width - FLOAT.margin, y: area.y + area.height - b.height - FLOAT.margin, ...b }, area);
+}
+// The bar's window: the middle of the bottom of the screen's free part; `lift` higher when the taskbar lies along the bottom.
+export function barBounds(area, lift = 0) {
+  const width = Math.min(BAR.width, area.width);
+  return { x: Math.round(area.x + (area.width - width) / 2), y: Math.round(area.y + area.height - BAR.height - lift), width, height: BAR.height };
+}
+// The words and the panel: centred just above the bar.
+export function cardAbove(bar, height, area) {
+  const width = Math.min(BAR.reply, area.width);
+  const h = Math.round(Math.max(CARD.minHeight, Math.min(CARD.maxHeight, bar.y - area.y, Number(height) || CARD.minHeight)));
+  return keepInside({ x: Math.round(bar.x + (bar.width - width) / 2), y: bar.y - h + 10, width, height: h }, area);
 }
 // The wheel: bigger or smaller around its middle.
 export function floatResized(b, factor, area) {

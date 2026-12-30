@@ -45,6 +45,14 @@
     </aside>
 
     <main class="main">
+      <!-- Scorpion OS: the sidebar's places as tabs across the top (app.js; the chats open as a drawer) -->
+      <nav class="os-top" id="os-top" aria-label="Scorpion" hidden>
+        <button type="button" data-top="home">Home</button>
+        <button type="button" data-top="chats" aria-expanded="false">Chats</button>
+        <button type="button" data-top="new">+ New chat</button>
+        <button type="button" data-top="library">Library</button>
+        <button type="button" data-top="settings">Settings</button>
+      </nav>
       <!-- Pages without a top bar of their own (Library, Apps, Files): a Home button, always in reach -->
       <div class="homebar hidden" id="homebar"><button type="button" class="home-pill" id="homebar-home" title="Home (Alt+Home)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h5v-6h4v6h5V10"/></svg>Home</button><span class="homebar-title" id="homebar-title"></span></div>
       <!-- SETTINGS TABS (shown on every settings page) -->

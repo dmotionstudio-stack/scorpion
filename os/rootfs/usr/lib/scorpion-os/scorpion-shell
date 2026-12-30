@@ -51,7 +51,8 @@ except ImportError:
 
 RAIL = 76  # the rail down a side
 RAIL_ACROSS = 64  # the rail along the top or bottom
-START_WIDTH = 340  # the start menu, opened from the tail
+START_WIDTH = 560  # the start menu, opened from the tail
+TRAY_WIDTH, TRAY_HEIGHT = 330, 52  # the clock and the computer's state, bottom right
 EDGE = 3  # the strip at a screen edge that brings a hidden panel back
 DEBUG = bool(os.environ.get("SCORPION_SHELL_DEBUG"))  # every message from the pages, in the log
 NOTIFY_WIDTH = 380
@@ -73,9 +74,21 @@ def rail_thickness(edge=None):
 
 
 def beside_rail():
-    """The top and right margins of a panel in the top-right corner, clear of the rail."""
-    edge = None if RAIL_AT["tail"] else RAIL_AT["edge"]  # the tail is in a corner: no edge to keep clear of
+    """The margins of a panel beside the taskbar: above the tray with the tail, else top right, clear of the rail."""
+    if RAIL_AT["tail"]:
+        return {E.BOTTOM: 12 + TRAY_HEIGHT + 8, E.RIGHT: 12}
+    edge = RAIL_AT["edge"]
     return {E.TOP: 8 + (rail_thickness() if edge == "top" else 0), E.RIGHT: 8 + (rail_thickness() if edge == "right" else 0)}
+
+
+def keep_beside(window, extra=0):
+    """Puts a panel in its corner (beside_rail), `extra` further from the top or bottom."""
+    margins = beside_rail()
+    for side in (E.TOP, E.BOTTOM):
+        GtkLayerShell.set_anchor(window, side, side in margins)
+        GtkLayerShell.set_margin(window, side, margins[side] + extra if side in margins else 0)
+    GtkLayerShell.set_anchor(window, E.RIGHT, True)
+    GtkLayerShell.set_margin(window, E.RIGHT, margins[E.RIGHT])
 
 
 def log(*args):
@@ -220,11 +233,7 @@ class Notice(Gtk.Window):
         GtkLayerShell.init_for_window(self)
         GtkLayerShell.set_namespace(self, "scorpion-notice")
         GtkLayerShell.set_layer(self, GtkLayerShell.Layer.OVERLAY)
-        GtkLayerShell.set_anchor(self, E.TOP, True)
-        GtkLayerShell.set_anchor(self, E.RIGHT, True)
-        margins = beside_rail()
-        GtkLayerShell.set_margin(self, E.TOP, margins[E.TOP] + 96 * len(Notice.shown))
-        GtkLayerShell.set_margin(self, E.RIGHT, margins[E.RIGHT])
+        keep_beside(self, 96 * len(Notice.shown))
         css = Gtk.CssProvider()
         css.load_from_data(self.CSS)
         Gtk.StyleContext.add_provider_for_screen(self.get_screen(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
@@ -375,6 +384,9 @@ class Host:
         self.panels["osd"] = Panel(self, "osd.html", layer=overlay, anchors={E.BOTTOM}, width=340, height=90, margins={E.BOTTOM: 90})
         # The desktop's background, behind every window (right-click it for its menu).
         self.panels["wallpaper"] = Panel(self, "wallpaper.html", layer=GtkLayerShell.Layer.BACKGROUND, anchors={E.LEFT, E.RIGHT, E.TOP, E.BOTTOM}, width=-1, height=-1, exclusive=-1)
+        # The clock and the computer's state, bottom right (the tray's page hides it while the taskbar is the rail).
+        self.panels["tray"] = Panel(self, "tray.html", layer=overlay, anchors={E.BOTTOM, E.RIGHT}, width=TRAY_WIDTH, height=TRAY_HEIGHT, margins={E.BOTTOM: 12, E.RIGHT: 12})
+        self.panels["tray"].show_all()
         self.panels["wallpaper"].show_all()
         self.panels["edge"].show_all()
         self.panels["start"] = Panel(self, "start.html", layer=overlay, anchors={E.BOTTOM, E.LEFT}, width=START_WIDTH, height=1)
@@ -470,8 +482,7 @@ class Host:
         along = {E.LEFT, E.RIGHT} if across else {E.TOP, E.BOTTOM}
         self.panels["edge"].place(layer=GtkLayerShell.Layer.OVERLAY, anchors={EDGES[edge], *along}, width=w if across else t, height=t if across else h, exclusive=0 if self.rail_hides else t)
         for name in BESIDE_RAIL:
-            for side, margin in beside_rail().items():
-                GtkLayerShell.set_margin(self.panels[name], side, margin)
+            keep_beside(self.panels[name])
         if changed:
             log("rail:", edge)
             if self.rail_hidden:
@@ -541,8 +552,7 @@ class Host:
         panel.page = page
         panel.clicks(None)
         for name in BESIDE_RAIL:
-            for side, margin in beside_rail().items():
-                GtkLayerShell.set_margin(self.panels[name], side, margin)
+            keep_beside(self.panels[name])
         panel.load()
 
     def place_tail(self, msg):
@@ -554,6 +564,21 @@ class Host:
         panel = self.panels["edge"]
         panel.place(layer=GtkLayerShell.Layer.OVERLAY, anchors=anchors, width=width, height=height, exclusive=0)
         panel.clicks_in(msg.get("rects") or [])
+
+    def place_tray(self, msg):
+        tray = self.panels["tray"]
+        if not msg.get("visible"):
+            tray.hide()
+            return
+        width = max(160, min(600, int(msg.get("width") or TRAY_WIDTH)))
+        height = max(TRAY_HEIGHT, min(self.get_screen_height() - 24, int(msg.get("height") or TRAY_HEIGHT)))
+        side = E.LEFT if msg.get("side") == "left" else E.RIGHT
+        for edge in (E.LEFT, E.RIGHT):
+            GtkLayerShell.set_anchor(tray, edge, edge == side)
+            GtkLayerShell.set_margin(tray, edge, 12 if edge == side else 0)
+        tray.set_size_request(width, height)
+        tray.resize(width, height)
+        tray.show_all()
 
     def toggle_start(self, msg):
         """The start menu in the tail's corner, clear of its button."""
@@ -655,6 +680,8 @@ class Host:
         kind = msg.get("type")
         if kind == "dock":
             self.set_dock(str(msg.get("dock")))
+        elif kind == "tray":
+            self.place_tray(msg)
         elif kind == "tail":
             self.place_tail(msg)
         elif kind == "rail":

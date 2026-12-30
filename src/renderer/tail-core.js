@@ -8,7 +8,7 @@
 // menu are built from this.
 export const TAIL_CHOICES = {
   corner: { label: 'Position', values: [['bottom-left', 'Bottom left'], ['bottom-right', 'Bottom right'], ['top-left', 'Top left'], ['top-right', 'Top right']] },
-  shape: { label: 'Shape', values: [['curl', 'Curl'], ['straight', 'Straight']] },
+  shape: { label: 'Direction', values: [['curl', 'Curl'], ['straight', 'Across'], ['up', 'Up or down the side']] },
   size: { label: 'Size', values: [['medium', 'Medium'], ['small', 'Small'], ['large', 'Large']] },
   segment: { label: 'Segments', values: [['armor', 'Armor'], ['round', 'Round'], ['blade', 'Blade']] },
   unfold: { label: 'Unfolding', values: [['uncurl', 'Uncurl'], ['whip', 'Whip'], ['together', 'All at once']] },
@@ -27,18 +27,22 @@ export function tailOptions(saved) {
 
 // What goes on the segments: everything, or the first few and a "More" one.
 export function tailItems(items, max = SEGMENTS) {
-  return items.length <= max ? { shown: items, more: [] } : { shown: items.slice(0, max - 1), more: items.slice(max - 1) };
+  if (items.length <= max) return { shown: items, more: [] };
+  // Open and minimized windows keep their place on the tail: it is the closed pins that go under "More" first.
+  const keep = new Set([...items.filter((it) => it?.running), ...items.filter((it) => !it?.running)].slice(0, max - 1));
+  return { shown: items.filter((it) => keep.has(it)), more: items.filter((it) => !keep.has(it)) };
 }
 
 const RADII = [30, 28, 26, 24, 23, 21, 20];
 const SCALE = { small: 0.82, medium: 1, large: 1.15 };
-const PANEL = { curl: [380, 370], straight: [600, 260] }; // the window it needs, at medium size
+const PANEL = { curl: [380, 370], straight: [600, 260], up: [260, 600] }; // the window it needs, at medium size
 const MARGIN = 56; // the base button's middle, from both edges of the corner
 
 // The curve, from the base (0,0), to the right and up (up is negative).
 const bezier = (p, t) => [0, 1].map((k) => (1 - t) ** 3 * p[0][k] + 3 * t * (1 - t) ** 2 * p[1][k] + 3 * t * t * (1 - t) * p[2][k] + t ** 3 * p[3][k]);
 function samples(shape) {
   if (shape === 'straight') return Array.from({ length: 81 }, (_, i) => [i * 7, 6]);
+  if (shape === 'up') return Array.from({ length: 81 }, (_, i) => [-6, -i * 7]);
   const a = [[0, 0], [130, 35], [232, -25], [232, -125]];
   const b = [[232, -125], [232, -210], [190, -255], [135, -233]];
   return [...Array.from({ length: 41 }, (_, i) => bezier(a, i / 40)), ...Array.from({ length: 40 }, (_, i) => bezier(b, (i + 1) / 40))];

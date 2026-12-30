@@ -66,7 +66,7 @@ import { createAppUpdates } from './app-updates.js';
 import { createDictation } from './dictation.js';
 import { createOrbPet } from './orb-pet.js';
 import { createOrbFloat } from './orb-float.js';
-import { floatWanted } from '../shared/orb-float.js';
+import { BAR, floatWanted } from '../shared/orb-float.js';
 import { installerOpen } from '../renderer/tail-core.js';
 import { listFolder } from './files-list.js';
 import { scanForModels, commonFolders, wholeComputerRoots, isGguf } from './model-scan.js';
@@ -3799,7 +3799,9 @@ app.whenReady().then(async () => {
   orbPet = createOrbPet({ BrowserWindow, screen, preload: path.join(__dirname, '..', 'preload.cjs'), windowRects: winctl.windowRects, enabled: () => store.getSettings().orbPet !== false,
     onClick: () => { if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } } });
   if (!LITE) {
-    orbFloat = createOrbFloat({ BrowserWindow, screen, preload: path.join(__dirname, '..', 'preload.cjs'), getSaved: () => store.getSettings().orbFloatPlace, save: (p) => store.updateSettings({ orbFloatPlace: p }), onMode: (m) => send('float:mode', { ...m, desktop: OS_DESKTOP }), desktop: OS_DESKTOP });
+    orbFloat = createOrbFloat({ BrowserWindow, screen, preload: path.join(__dirname, '..', 'preload.cjs'), getSaved: () => store.getSettings().orbFloatPlace, save: (p) => store.updateSettings({ orbFloatPlace: p }), onMode: (m) => send('float:mode', { ...m, desktop: OS_DESKTOP }), desktop: OS_DESKTOP,
+      // A tail lying along the bottom would be under the bar.
+      lift: () => { const t = store.getSettings().taskbar?.tail; return t?.shape === 'straight' && !String(t.corner || 'bottom-left').startsWith('top') ? BAR.lift : 0; } });
     for (const e of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(e, () => orbFloat.keep());
     floatSync({ again: true });
   }

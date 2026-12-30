@@ -128,3 +128,13 @@ test("on Scorpion OS's desktop the orb is there unless Scorpion's window is in u
   assert.equal(cardShows({ panel: true }), true);
   assert.equal(floatWanted({ desktop: true, hidden: true, installing: true }), false, 'nothing floats over the installer');
 });
+
+test("on Scorpion OS's desktop the assistant is a bar at the bottom centre that stays put", async () => {
+  const { barBounds, cardAbove } = await import('../src/shared/orb-float.js');
+  const b = barBounds(AREA);
+  assert.equal(b.x + b.width / 2, AREA.x + AREA.width / 2);
+  assert.equal(b.y + b.height, AREA.y + AREA.height);
+  assert.equal(barBounds(AREA, 96).y, b.y - 96);
+  const c = cardAbove(b, 200, AREA);
+  assert.ok(c.y + c.height <= b.y + 10 && c.y >= AREA.y);
+});

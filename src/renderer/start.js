@@ -31,6 +31,7 @@ function render() {
   const recent = M.recent.map(byId).filter(Boolean).slice(0, RECENT_SHOWN);
   $('#recent-box').hidden = Boolean(q) || whole || !recent.length;
   $('#recent').innerHTML = recent.map((a) => tile(a)).join('');
+  $('#ai-box').hidden = Boolean(q) || whole;
   $('#ask').hidden = !q;
   $('#ask').textContent = q ? `Ask Scorpion: ${q}` : '';
   fit();
@@ -85,6 +86,14 @@ $('#search').addEventListener('keydown', (e) => {
 $('.sm-body').addEventListener('click', (e) => { const b = e.target.closest('.sm-app'); if (b) launch(b.dataset.id); });
 $('#all').addEventListener('click', () => { M.all = !M.all; render(); });
 $('#ask').addEventListener('click', ask);
+// Scorpion AI's places, Files and Settings: opened in Scorpion's window.
+$('#sm').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-view]');
+  if (!b) return;
+  close();
+  const view = b.dataset.view;
+  (view === 'talk' ? api.shellGlance('talk') : api.shellShow(view)).catch(() => {});
+});
 $('#lock').addEventListener('click', () => { close(); api.shellPower('lock').catch(() => {}); });
 $('#power').addEventListener('click', () => { M.inMenu = true; api.shellMenu({ kind: 'power' }); });
 

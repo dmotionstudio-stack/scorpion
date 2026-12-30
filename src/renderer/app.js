@@ -2775,7 +2775,31 @@ const THEMES = [
   { id: 'clean', name: 'Clean', note: 'white & red', bg: '#ffffff', side: '#f6f3f1', accent: '#c23a21', text: '#1a1614' },
 ];
 
+// Scorpion OS: no sidebar. Its places are tabs across the top of the window, and the chats open as a drawer.
+function osDesktopLayout() {
+  if (!S.scorpionOs || document.body.classList.contains('os-desktop')) return;
+  document.body.classList.add('os-desktop');
+  const top = $('#os-top');
+  top.hidden = false;
+  const chats = (open) => {
+    document.body.classList.toggle('os-chats', open);
+    top.querySelector('[data-top="chats"]').setAttribute('aria-expanded', String(open));
+  };
+  top.addEventListener('click', (e) => {
+    const what = e.target.closest('[data-top]')?.dataset.top;
+    if (!what) return;
+    if (what === 'chats') { chats(!document.body.classList.contains('os-chats')); return; }
+    chats(false);
+    if (what === 'home') setView('home');
+    else if (what === 'new') $('#new-chat').click();
+    else if (what === 'library') $('#open-library').click();
+    else $('#open-settings').click();
+  });
+  $('#threads').addEventListener('click', () => chats(false));
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') chats(false); });
+}
 function applyTheme() {
+  osDesktopLayout();
   // Scorpion OS: the fonts chosen in Settings.
   if (S.scorpionOs) {
     document.documentElement.toggleAttribute('data-contrast', S.settings.access?.contrast === true);

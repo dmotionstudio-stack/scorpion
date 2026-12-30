@@ -28,5 +28,5 @@ test('the day: notifications oldest first, then what is due within a day', () =>
 
 test('the panel may read schedules, and the clock opens it', () => {
   assert.equal(SHELL_CALLS.listSchedules, 'schedules:list');
-  assert.match(fs.readFileSync(new URL('../src/renderer/tail.js', import.meta.url), 'utf8'), /#clock'\)\.addEventListener\('click', \(\) => api\.host\(\{ type: 'panel', name: 'notify'/);
+  assert.match(fs.readFileSync(new URL('../src/renderer/tray.js', import.meta.url), 'utf8'), /#today'\)\.addEventListener\('click', today\)/);
 });

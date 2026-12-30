@@ -1,18 +1,37 @@
-// The floating voice's two small windows (src/main/orb-float.js): the orb, and with "?card" the card beside it. They show what
+// The floating voice's two small windows (src/main/orb-float.js): the orb (on Scorpion OS's desktop, "?bar": the assistant's bar), and with "?card" the card beside it. They show what
 // Scorpion's own window reports (listening, thinking, the words) and pass clicks on to it.
 import { cardShows } from '../shared/orb-float.js';
 
 const api = window.scorpion;
 const $ = (s) => document.querySelector(s);
 const isCard = location.search === '?card';
-$(isCard ? '#card' : '#orb').hidden = false;
+const isBar = location.search === '?bar';
+$(isCard ? '#card' : isBar ? '#bar' : '#orb').hidden = false;
 document.addEventListener('click', (e) => { const b = e.target.closest('[data-do]'); if (b) api.floatDo({ what: b.dataset.do, id: b.dataset.id }); });
 const setAccent = (m) => {
   if (m.accent) document.documentElement.style.setProperty('--accent', m.accent);
   document.body.classList.toggle('desktop', Boolean(m.desktop)); // Scorpion OS: the armored look
 };
 
-if (isCard) card(); else orb();
+if (isCard) card(); else if (isBar) bar(); else orb();
+
+// The glowing bar: type to Scorpion or talk. It glows in the theme's colour and pulses while Scorpion is busy.
+function bar() {
+  api.onFloatState((m) => {
+    setAccent(m);
+    const busy = m.state !== 'standby' || Boolean(m.talk);
+    document.body.classList.toggle('busy', busy);
+    $('#bar-text').placeholder = busy && m.label ? m.label : 'Ask Scorpion anything';
+  });
+  $('#bar-say').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const said = $('#bar-text').value.trim();
+    if (!said) return;
+    $('#bar-text').value = '';
+    api.floatDo({ what: 'say', id: said });
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') api.floatDo({ what: 'close' }); });
+}
 
 function orb() {
   const stage = $('#stage');

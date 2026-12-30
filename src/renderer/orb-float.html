@@ -9,6 +9,14 @@
   <script type="module" src="orb-float.js"></script>
 </head>
 <body>
+  <div id="bar" hidden>
+    <form id="bar-say">
+      <button type="button" data-do="panel" id="bar-mark" title="Scorpion AI" aria-label="Open the assistant's panel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l9 5v10l-9 5-9-5V7z"/><circle cx="12" cy="12" r="3.5"/></svg></button>
+      <input id="bar-text" aria-label="Ask Scorpion" placeholder="Ask Scorpion anything" autocomplete="off">
+      <button type="button" data-do="talk" id="bar-mic" title="Talk" aria-label="Talk"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg></button>
+      <button type="submit" id="bar-send" title="Send" aria-label="Send">&#8593;</button>
+    </form>
+  </div>
   <div id="orb" hidden>
     <svg id="armor" viewBox="-54 -59 108 118" aria-hidden="true">
       <path class="hex" d="M0-52 45-26V26L0 52-45 26V-26Z"/>
