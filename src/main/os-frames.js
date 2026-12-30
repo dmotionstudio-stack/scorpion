@@ -12,7 +12,7 @@ const THEMES_CSS = new URL('../renderer/themes.css', import.meta.url);
 export function applyOsFrames(settings, { home = os.homedir(), run = execFile, css = fs.readFileSync(THEMES_CSS, 'utf8') } = {}) {
   const options = { contrast: settings?.access?.contrast === true };
   const colors = frameColors(css, settings?.theme, options);
-  const dir = path.join(home, '.local', 'share', 'themes', 'Scorpion', 'labwc');
+  const dir = path.join(home, '.local', 'share', 'themes', 'Scorpion', 'openbox-3');
   let now = null;
   try { now = fs.readFileSync(path.join(dir, 'themerc'), 'utf8'); } catch { /* none of their own yet */ }
   // The image's own theme is the armored one: nothing to write until it differs.

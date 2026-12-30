@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { SEGMENTS, TAIL_CHOICES, tailClicks, tailItems, tailLayout, tailOptions } from '../src/renderer/tail-core.js';
+import { installerOpen } from '../src/renderer/tail-core.js';
 import { SHELL_CALLS, SHELL_EVENTS } from '../src/shared/shell-channels.js';
 import { addRecent, searchApps } from '../src/renderer/start-core.js';
 
@@ -69,4 +70,10 @@ test('the tail\'s gold button opens the start menu, which the shell host places 
   assert.match(host, /"start\.html"/);
   assert.match(host, /def toggle_start/);
   for (const name of ['shellApps', 'shellAppIcons', 'shellRecent', 'shellPin', 'shellPower']) assert.ok(SHELL_CALLS[name], name);
+});
+
+test('the tail hides while the installer is open', () => {
+  assert.equal(installerOpen([{ appId: 'firefox', exe: 'firefox.desktop' }]), false);
+  assert.equal(installerOpen([{ appId: 'io.calamares.calamares', exe: 'calamares.desktop' }]), true);
+  assert.equal(installerOpen([{ appId: 'calamares' }]), true);
 });

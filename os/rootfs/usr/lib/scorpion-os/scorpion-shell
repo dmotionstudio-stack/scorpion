@@ -381,6 +381,11 @@ class Host:
         for name in ("notify", "quick", "osd", "start"):
             self.panels[name].show_all()
             self.panels[name].hide()
+        # The panels beside the rail close once the keyboard moves to something
+        # else (a window, the installer), or the bare desktop is clicked.
+        for name in BESIDE_RAIL:
+            self.panels[name].connect("focus-out-event", self.on_panel_focus_out)
+        self.panels["wallpaper"].view.connect("button-press-event", lambda *_: self.close_beside_rail())
         # The pointer on the rail (it stays) or leaving it (a hiding rail goes).
         edge = self.panels["edge"]
         edge.add_events(Gdk.EventMask.ENTER_NOTIFY_MASK | Gdk.EventMask.LEAVE_NOTIFY_MASK)
@@ -561,6 +566,26 @@ class Host:
         panel.start_offset = offset
         panel.js("window.scorpionPanel && window.scorpionPanel.toggle()")
 
+    def close_beside_rail(self):
+        for name in BESIDE_RAIL:
+            if self.panels[name].get_visible():
+                self.panels[name].js("window.scorpionPanel && window.scorpionPanel.close()")
+        return False  # the click still reaches the desktop
+
+    def on_panel_focus_out(self, panel, _event):
+        menu = getattr(panel, "menu", None)
+        if not (menu and menu.get_visible()):  # its own menu takes the focus too
+            panel.js("window.scorpionPanel && window.scorpionPanel.close()")
+        return False
+
+    def take_keyboard(self, panel):
+        """As the start menu does: take the keyboard on opening (Esc works),
+        then give it up to whatever is clicked next."""
+        GtkLayerShell.set_keyboard_mode(panel, GtkLayerShell.KeyboardMode.EXCLUSIVE)
+        panel.show_all()
+        panel.view.grab_focus()
+        GLib.timeout_add(250, lambda: GtkLayerShell.set_keyboard_mode(panel, GtkLayerShell.KeyboardMode.ON_DEMAND) or False)
+
     def size_start(self, msg):
         panel = self.panels["start"]
         if not msg.get("visible"):
@@ -666,11 +691,18 @@ class Host:
                 h = max(1, min(int(msg.get("height") or 1), self.get_screen_height() - 16))
                 p.set_size_request(width, h)
                 p.resize(width, h)
-                GtkLayerShell.set_keyboard_mode(p, GtkLayerShell.KeyboardMode.ON_DEMAND if msg.get("visible") else GtkLayerShell.KeyboardMode.NONE)
-            if msg.get("visible"):
+            # A notification popping up must not take the keyboard; a panel the
+            # person opened does, once.
+            opened = bool(width and msg.get("visible") and msg.get("opened", True))
+            if opened and not getattr(p, "opened", False):
+                self.take_keyboard(p)
+            elif msg.get("visible"):
                 p.show_all()
             else:
+                if width:
+                    GtkLayerShell.set_keyboard_mode(p, GtkLayerShell.KeyboardMode.NONE)
                 p.hide()
+            p.opened = opened
         elif kind == "notifyAction":
             self.notifications.action(int(msg.get("id", 0)), str(msg.get("key", "default")))
         elif kind == "notifyClose":

@@ -39,6 +39,12 @@ function orb() {
     v.setLevel?.(m.level || 0);
   });
   setTimeout(() => { if (state === 'standby') $('#label').classList.remove('on'); }, 8200);
+  // On Scorpion OS's desktop a click opens the assistant's panel, and there is no hiding it.
+  let desktop = false;
+  api.onFloatState((m) => {
+    desktop = Boolean(m.desktop);
+    $('[data-do="hide"]').hidden = desktop;
+  });
 
   // A click talks, a drag moves it, the wheel makes it bigger or smaller.
   let drag = null;
@@ -50,7 +56,7 @@ function orb() {
     drag = { x: e.screenX, y: e.screenY, far: true };
     api.floatMove({ dx, dy });
   });
-  stage.addEventListener('pointerup', () => { if (drag && !drag.far) api.floatDo({ what: 'talk' }); drag = null; });
+  stage.addEventListener('pointerup', () => { if (drag && !drag.far) api.floatDo({ what: desktop ? 'panel' : 'talk' }); drag = null; });
   stage.addEventListener('pointercancel', () => { drag = null; });
   window.addEventListener('wheel', (e) => { e.preventDefault(); api.floatResize(e.deltaY < 0 ? 1.08 : 0.92); }, { passive: false });
 }
@@ -78,8 +84,12 @@ function card() {
       b.hidden = what === 'yes' || what === 'no' ? !ask : what === 'stop' ? Boolean(ask) || m.state === 'standby' && !m.talk : false;
       if (what === 'yes' || what === 'no') b.dataset.id = m.askId || ''; // the answer goes to the question that was on the card
     }
-    const shows = over || cardShows({ ask, you, reply, state: m.talk ? 'talk' : m.state, quietFor: Date.now() - quietSince });
-    const height = shows && (ask || you || reply) ? Math.ceil(box.getBoundingClientRect().height) + 24 : 0;
+    const panel = Boolean(m.panel);
+    $('#panel').hidden = $('#panel-head').hidden = !panel;
+    text('#panel-state', m.state && m.state !== 'standby' ? `Scorpion · ${m.label || m.state}` : 'Scorpion');
+    if (panel) $('.row [data-do="open"]').hidden = true; // "Full view" is in the panel
+    const shows = over || cardShows({ ask, you, reply, state: m.talk ? 'talk' : m.state, quietFor: Date.now() - quietSince, panel });
+    const height = shows && (panel || ask || you || reply) ? Math.ceil(box.getBoundingClientRect().height) + 24 : 0;
     if (height !== sent) { sent = height; api.floatCard(height); }
   }
   api.onFloatState((next) => {
@@ -89,6 +99,14 @@ function card() {
     if (now !== words || m.state !== 'standby') { words = now; quietSince = Date.now(); }
     draw();
   });
+  $('#say').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const said = $('#say-text').value.trim();
+    if (!said) return;
+    $('#say-text').value = '';
+    api.floatDo({ what: 'say', id: said });
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') api.floatDo({ what: 'close' }); });
   box.addEventListener('pointerenter', () => { over = true; }); // being read: it stays
   box.addEventListener('pointerleave', () => { over = false; quietSince = Date.now(); });
   setInterval(draw, 1000);

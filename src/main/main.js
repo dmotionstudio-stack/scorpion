@@ -202,6 +202,8 @@ function setLoginStart(mode) {
 // Started by Windows at sign-in as this account's desktop (Settings → Desktop).
 // --shell: Scorpion is the desktop (Windows' Winlogon shell, or Scorpion OS's session).
 const shellLaunch = process.argv.includes('--shell') && (process.platform === 'win32' || process.platform === 'linux');
+// Scorpion OS's session: a normal desktop, with Scorpion as its assistant (the orb in the corner) rather than the screen itself.
+const OS_DESKTOP = shellLaunch && process.platform === 'linux' && process.env.XDG_SESSION_DESKTOP === 'scorpion';
 const running = new Map(); // threadId -> AbortController
 let lastModelUse = Date.now(); // when the chat model last answered or loaded (for the idle unload)
 // The chats being answered right now, as they are in memory: the answer so far is not in the saved file yet, so opening such a chat
@@ -306,6 +308,8 @@ const themeBg = () => THEME_BG[store.getSettings().theme] || THEME_BG.classic;
 // Scorpion Voice: the window stays hidden until the page has turned itself into the small orb (lite:ready), so the whole Scorpion screen never
 // shows for a moment at launch (it did on a Mac); a few seconds is the most it waits.
 let liteShow = () => {};
+// Scorpion OS starts on the desktop; the first start (the welcome) and a set lock still show Scorpion's window.
+const startsOnDesktop = () => OS_DESKTOP && Boolean(store.getSettings().welcomeDone) && !lock.lockEnabled();
 function createWindow() {
   const native = glassMode() === 'native';
   navReady = false;
@@ -391,6 +395,8 @@ function createWindow() {
     const w = win;
     liteShow = () => { if (shown || w.isDestroyed()) return; shown = true; w.show(); };
     w.once('ready-to-show', () => setTimeout(liteShow, 4000));
+  } else if (startsOnDesktop()) {
+    // Scorpion OS starts on the desktop: the window opens when asked for (the first start and a set lock still show it).
   } else if (!startHidden || process.env.SCORPION_SCREENSHOT) win.once('ready-to-show', () => win.show());
   else away(true);
 
@@ -591,7 +597,7 @@ function floatSync({ again = false } = {}) {
   if (!orbFloat || !navReady || !win || win.isDestroyed()) return;
   const covers = process.platform === 'linux' && desktop.shellMode() === 'shell';
   const hidden = win.isMinimized() || !win.isVisible();
-  const on = floatWanted({ lite: LITE, enabled: store.getSettings().orbFloat !== false, leaving: leaving || quitting, dismissed: floatDismissed, hidden, covers, appsOpen, focused: win.isFocused() });
+  const on = floatWanted({ lite: LITE, enabled: store.getSettings().orbFloat !== false, leaving: leaving || quitting, dismissed: floatDismissed, hidden, covers, appsOpen, focused: win.isFocused(), desktop: OS_DESKTOP });
   // A hidden window is slowed down to one beat a second: too slow to listen and talk. (As the desktop it never is: shell.js.)
   if (desktop.shellMode() !== 'shell') win.webContents.setBackgroundThrottling(!on);
   orbFloat.set(on, { hidden, again });
@@ -3215,6 +3221,10 @@ function registerIpc() {
     else if (what === 'settings') showView('settings', { section: 'orb' });
     else if (what === 'hide') { floatDismissed = true; floatSync(); }
     else if (['talk', 'stop', 'yes', 'no'].includes(what)) send('float:action', { what, id });
+    else if (what === 'panel') orbFloat?.panel();
+    else if (what === 'close') orbFloat?.panel(false);
+    else if (what === 'say') send('float:action', { what, id: String(id || '').slice(0, 4000) });
+    else if (what === 'go' && ['chat', 'library', 'people', 'settings'].includes(id)) { orbFloat?.panel(false); showView(id); }
     return true;
   });
   h('preview:go', ({ url } = {}) => showPreview(url, { web: true }));
@@ -3530,7 +3540,15 @@ function registerIpc() {
   h('shell:recent', () => store.getSettings().taskbar?.recent || []);
   h('files:list', (dir) => listFolder(dir));
   // What's on the desktop (the Desktop folder), for the desktop's icons.
-  h('desktop:items', () => listFolder(app.getPath('desktop')));
+  h('desktop:items', async () => {
+    const list = await listFolder(app.getPath('desktop'));
+    if (!OS_DESKTOP) return list;
+    // Scorpion OS's desktop also has its own folders, which can't be renamed or removed.
+    const bin = path.join(app.getPath('home'), '.local', 'share', 'Trash', 'files');
+    fs.mkdirSync(bin, { recursive: true });
+    const system = [['Files', app.getPath('home')], ['Downloads', app.getPath('downloads')], ['Recycle Bin', bin]].map(([name, p]) => ({ name, path: p, dir: true, system: true }));
+    return { ...list, items: [...system, ...(list.items || [])] };
+  });
   // A new folder or document in a folder (Files and the desktop's right-click menu).
   h('files:new', ({ dir, kind }) => createItem(String(dir || ''), String(kind || '')));
   // macOS asks before an app reads Desktop, Documents, Downloads or other disks; Full Disk Access is how it is told
@@ -3699,7 +3717,7 @@ app.whenReady().then(async () => {
   if (LITE && !store.getSettings().liteFastTalk) store.updateSettings({ liteFastTalk: true, ...(store.getSettings().talkPauseSec === 2.5 ? { talkPauseSec: 1 } : {}) });
   // Windows: the helper (windows, the mouse, the taskbar's room) is built and kept here.
   winHelper.initHelper(path.join(app.getPath('userData'), 'bin'));
-  desktop.initShell({ BrowserWindow, screen, preload: path.join(__dirname, '..', 'preload.cjs'), dataDir: app.getPath('userData'), getMainWindow: () => win, showView, getLayout: () => taskbarSettings().layout, perf: currentPerf,
+  desktop.initShell({ plainDesktop: startsOnDesktop, BrowserWindow, screen, preload: path.join(__dirname, '..', 'preload.cjs'), dataDir: app.getPath('userData'), getMainWindow: () => win, showView, getLayout: () => taskbarSettings().layout, perf: currentPerf,
     autoHide: () => taskbarSettings().autoHide === true, railAway: () => store.getSettings().railAway !== false, edge: () => taskbarSettings().edge || null, tail: () => taskbarSettings().dock !== 'rail', railSize: (key) => taskbarSettings().sizes?.[key] ?? null });
   // Performance follows the power cable when "Light on battery" is on.
   applyPerf();
@@ -3777,7 +3795,7 @@ app.whenReady().then(async () => {
   orbPet = createOrbPet({ BrowserWindow, screen, preload: path.join(__dirname, '..', 'preload.cjs'), windowRects: winctl.windowRects, enabled: () => store.getSettings().orbPet !== false,
     onClick: () => { if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } } });
   if (!LITE) {
-    orbFloat = createOrbFloat({ BrowserWindow, screen, preload: path.join(__dirname, '..', 'preload.cjs'), getSaved: () => store.getSettings().orbFloatPlace, save: (p) => store.updateSettings({ orbFloatPlace: p }), onMode: (m) => send('float:mode', m) });
+    orbFloat = createOrbFloat({ BrowserWindow, screen, preload: path.join(__dirname, '..', 'preload.cjs'), getSaved: () => store.getSettings().orbFloatPlace, save: (p) => store.updateSettings({ orbFloatPlace: p }), onMode: (m) => send('float:mode', { ...m, desktop: OS_DESKTOP }), desktop: OS_DESKTOP });
     for (const e of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(e, () => orbFloat.keep());
     floatSync({ again: true });
   }
@@ -3853,7 +3871,7 @@ app.whenReady().then(async () => {
   ensureTrayHint();
   if (startHidden && !keepsRunning()) showWindow();
   // Full mode from the start (once the window is on screen, so nothing flashes).
-  if (!LITE && !startHidden && store.getSettings().fullModeAtStart !== false && !accessSettings().keyboard) { if (win.isVisible()) setFullMode(true); else win.once('show', () => setFullMode(true)); }
+  if (!LITE && !startHidden && store.getSettings().fullModeAtStart !== false && !OS_DESKTOP && !accessSettings().keyboard) { if (win.isVisible()) setFullMode(true); else win.once('show', () => setFullMode(true)); }
   // Signed in with "Open the orb": Scorpion fills the screen with the orb.
   // Scorpion Voice (lite) always starts as the orb: it is a voice assistant first.
   if (LITE && !asDesktop) showView('orb', { signin: true }); // the small orb stays small

@@ -57,3 +57,10 @@ test('the installer slideshow uses the same kunai, still (no spin)', () => {
   assert.match(qml, /source: "kunai\.png"/, 'the slideshow should show the kunai');
   assert.doesNotMatch(qml, /RotationAnimation/, 'the installer logo must not spin');
 });
+
+test('no boot menu at startup, except to choose Windows', () => {
+  const sh = read('os/build-iso.sh');
+  assert.match(sh, /^set timeout_style=hidden$/m, 'the live system starts without the menu (Esc shows it)');
+  assert.match(sh, /GRUB_TIMEOUT_STYLE=hidden/);
+  assert.match(sh, /os-prober[^\n]*; then\r?\n\s+GRUB_TIMEOUT_STYLE=menu/, 'another system on the disk keeps the menu');
+});

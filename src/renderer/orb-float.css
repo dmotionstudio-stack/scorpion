@@ -27,3 +27,16 @@ button:focus-visible { outline: 2px solid var(--accent); }
 .row button:hover { background: color-mix(in srgb, var(--accent) 16%, transparent); }
 .row .main { background: var(--accent); color: #171106; font-weight: 600; }
 .row .main:hover { background: color-mix(in srgb, var(--accent) 85%, #fff); }
+
+/* Scorpion OS's desktop: the assistant's panel. */
+#panel-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; color: var(--accent); }
+#panel-head b { font-weight: 500; }
+#panel-head button { border: 0; background: none; }
+.go { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 10px 0; }
+.go button, #say button { padding: 6px 8px; border-radius: 9px; border: 1px solid color-mix(in srgb, var(--accent) 42%, transparent); background: transparent; font-size: 13px; }
+.go button:hover, #say button:hover { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+#say { display: flex; gap: 6px; }
+#say input { flex: 1; min-width: 0; font: inherit; color: inherit; background: #0d0a06; border: 1px solid #ffffff2b; border-radius: 9px; padding: 6px 10px; }
+#say input:focus { outline: none; border-color: var(--accent); }
+#say .main { background: var(--accent); color: #171106; }
+#panel-head:not([hidden]) ~ #talk #reply { max-height: 130px; }

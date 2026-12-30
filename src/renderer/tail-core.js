@@ -99,6 +99,10 @@ export function tailLayout({ count, corner, shape, size, unfold }, progress = 1,
   return { width: Math.round(w * k), height: Math.round(h * k), k, right, top, base, segments, sting };
 }
 
+// The Scorpion OS installer (Calamares) is open: the tail gets out of its way
+// (its card would offer a second install, and it covers the progress).
+export const installerOpen = (windows) => windows.some((w) => /calamares/i.test(`${w.appId || ''} ${w.exe || ''}`));
+
 // The parts of the panel that take the pointer; everywhere else it goes
 // through to what is underneath.
 export function tailClicks(layout, folded, card) {

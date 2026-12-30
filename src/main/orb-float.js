@@ -4,37 +4,43 @@
 // and answering (app.js: the floating voice) and reports here what it does.
 //
 // Two windows, not one, so that the card coming and going never moves the orb, and the free space around them stays clickable.
-import { CARD, cardBounds, floatBounds, floatResized } from '../shared/orb-float.js';
+import { CARD, DESKTOP_SIZE, cardBounds, floatBounds, floatResized } from '../shared/orb-float.js';
 
 const TITLE = 'Scorpion voice'; // Scorpion OS keeps windows with this title on top (labwc rc.xml)
 
-export function createOrbFloat({ BrowserWindow, screen, preload, getSaved, save, onMode }) {
+// desktop: Scorpion OS's desktop assistant: a smaller orb, and a panel opened by clicking it (typed into, so it takes the keyboard).
+export function createOrbFloat({ BrowserWindow, screen, preload, getSaved, save, onMode, desktop = false }) {
   let orb = null;
   let card = null;
   let on = false; // Scorpion is away: its window was told to go on with the voice
   let told = 'false|true';
   let last = null; // what Scorpion's window reported last
+  let panel = false; // the assistant's panel is open (desktop only)
   let cardHeight = 0; // what the card's page needs; 0: nothing to show
   let saveTimer = 0;
 
   const alive = (w) => Boolean(w && !w.isDestroyed());
   const areaOf = (b) => screen.getDisplayMatching(b).workArea;
 
-  function make(page, title, size) {
+  const state = (r) => ({ ...r, desktop, panel });
+  const tell = () => { for (const w of [orb, card]) if (last && alive(w) && !w.webContents.isLoading()) w.webContents.send('float:state', state(last)); };
+  const saved0 = () => { const s = getSaved() || null; return desktop ? { ...s, size: s?.size || DESKTOP_SIZE } : s; };
+
+  function make(page, title, size, focusable = false) {
     const w = new BrowserWindow({
       ...size, show: false, frame: false, transparent: true, resizable: false, movable: false, minimizable: false, maximizable: false,
-      fullscreenable: false, focusable: false, skipTaskbar: true, alwaysOnTop: true, hasShadow: false, backgroundColor: '#00000000', title,
+      fullscreenable: false, focusable, skipTaskbar: true, alwaysOnTop: true, hasShadow: false, backgroundColor: '#00000000', title,
       ...(process.platform === 'darwin' ? { type: 'panel' } : {}), // a click on it does not bring Scorpion forward
       webPreferences: { preload, contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false },
     });
     if (process.platform === 'darwin') w.setVisibleOnAllWorkspaces(true, { skipTransformProcessType: true });
-    w.webContents.on('did-finish-load', () => { if (last && !w.isDestroyed()) w.webContents.send('float:state', last); });
+    w.webContents.on('did-finish-load', () => { if (last && !w.isDestroyed()) w.webContents.send('float:state', state(last)); });
     w.loadURL(`scorpion://app/${page}`).catch(() => {});
     return w;
   }
 
   function startBounds() {
-    const saved = getSaved() || null;
+    const saved = saved0();
     const at = saved && Number.isFinite(saved.x) && Number.isFinite(saved.y) ? screen.getDisplayNearestPoint({ x: Math.round(saved.x), y: Math.round(saved.y) }) : screen.getPrimaryDisplay();
     return floatBounds(at.workArea, saved);
   }
@@ -47,17 +53,18 @@ export function createOrbFloat({ BrowserWindow, screen, preload, getSaved, save,
     if (!on || !cardHeight || !alive(orb) || !orb.isVisible()) { if (card.isVisible()) card.hide(); return; }
     const b = orb.getBounds();
     card.setBounds(cardBounds(b, cardHeight, areaOf(b)));
-    if (!card.isVisible()) { card.showInactive(); card.moveTop(); }
+    if (!card.isVisible()) { card.showInactive(); card.moveTop(); if (panel) card.focus(); } // the panel is typed into
   }
   function show() {
     if (!alive(orb)) { orb = make('orb-float.html', TITLE, startBounds()); orb.on('closed', () => { orb = null; }); }
-    if (!alive(card)) { card = make('orb-float.html?card', `${TITLE} card`, { width: CARD.width, height: CARD.minHeight }); card.on('closed', () => { card = null; }); }
+    if (!alive(card)) { card = make('orb-float.html?card', `${TITLE} card`, { width: CARD.width, height: CARD.minHeight }, desktop); card.on('closed', () => { card = null; }); }
     if (!orb.isVisible()) { orb.setBounds(startBounds()); orb.showInactive(); orb.moveTop(); }
   }
   // Closed rather than hidden: nothing of it stays in memory while Scorpion itself is open.
   function close() {
     last = null;
     cardHeight = 0;
+    panel = false;
     for (const w of [orb, card]) if (alive(w)) w.destroy();
   }
 
@@ -81,8 +88,16 @@ export function createOrbFloat({ BrowserWindow, screen, preload, getSaved, save,
       last = r;
       show();
       if (changed) orb.moveTop(); // another window that also stays on top may have come over it
-      for (const w of [orb, card]) if (alive(w) && !w.webContents.isLoading()) w.webContents.send('float:state', r);
+      tell();
       return true;
+    },
+    // Opens or closes the assistant's panel (open: which; left out, the other one).
+    panel(open) {
+      if (!desktop || !on) return false;
+      panel = typeof open === 'boolean' ? open : !panel;
+      tell();
+      if (panel && alive(card) && card.isVisible()) card.focus();
+      return panel;
     },
     move({ dx, dy } = {}) {
       if (!alive(orb)) return false;

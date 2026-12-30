@@ -43,3 +43,8 @@ QToolTip { background-color: #17150f; color: #f2eee2; border: 1px solid #3a362c;
 
 QProgressBar { background-color: #2c2921; border: none; border-radius: 4px; text-align: center; }
 QProgressBar::chunk { background-color: #f5c518; border-radius: 4px; }
+
+/* Without these the empty box or circle is invisible on the black. */
+QCheckBox::indicator, QRadioButton::indicator { width: 16px; height: 16px; background-color: #17150f; border: 1px solid #8a8471; border-radius: 4px; }
+QRadioButton::indicator { border-radius: 9px; }
+QCheckBox::indicator:checked, QRadioButton::indicator:checked { background-color: #f5c518; border-color: #f5c518; }

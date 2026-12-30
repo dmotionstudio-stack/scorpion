@@ -19,6 +19,10 @@
     <div id="label" aria-live="polite"></div>
   </div>
   <div id="card" hidden>
+    <div id="panel-head" hidden>
+      <b id="panel-state">Scorpion</b>
+      <button type="button" data-do="close" title="Close" aria-label="Close">✕</button>
+    </div>
     <div id="talk">
       <div id="you-part"><small>You</small><p id="you" dir="auto"></p></div>
       <div id="reply-part"><small>Scorpion</small><p id="reply" dir="auto"></p></div>
@@ -29,6 +33,21 @@
       <button type="button" data-do="no"></button>
       <button type="button" data-do="open"></button>
       <button type="button" data-do="stop"></button>
+    </div>
+    <div id="panel" hidden>
+      <div class="go">
+        <button type="button" data-do="go" data-id="chat">Chats</button>
+        <button type="button" data-do="go" data-id="library">Library</button>
+        <button type="button" data-do="go" data-id="people">People</button>
+        <button type="button" data-do="go" data-id="settings">Settings</button>
+        <button type="button" data-do="settings">Voice</button>
+        <button type="button" data-do="open">Full view</button>
+      </div>
+      <form id="say">
+        <input id="say-text" aria-label="Type to Scorpion" placeholder="Type to Scorpion…" autocomplete="off">
+        <button type="button" data-do="talk" title="Talk" aria-label="Talk">🎤</button>
+        <button type="submit" class="main" title="Send" aria-label="Send">➤</button>
+      </form>
     </div>
   </div>
 </body>

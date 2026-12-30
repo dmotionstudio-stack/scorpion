@@ -263,8 +263,14 @@ cat > "$CHROOT/etc/default/grub.d/50-scorpion.cfg" <<'EOF'
 # Scorpion OS: its own name in the boot menu, and Windows listed too.
 GRUB_DISTRIBUTOR="Scorpion OS"
 GRUB_DISABLE_OS_PROBER=false
-GRUB_TIMEOUT_STYLE=menu
-GRUB_TIMEOUT=10
+# No boot menu at startup (Esc shows it); with Windows or another system on the
+# computer it stays, to choose between them.
+GRUB_TIMEOUT_STYLE=hidden
+GRUB_TIMEOUT=2
+if command -v os-prober >/dev/null 2>&1 && [ -n "$(os-prober 2>/dev/null)" ]; then
+  GRUB_TIMEOUT_STYLE=menu
+  GRUB_TIMEOUT=10
+fi
 # Let GRUB unlock an encrypted disk at boot (harmless when nothing is encrypted).
 GRUB_ENABLE_CRYPTODISK=y
 EOF
@@ -308,8 +314,9 @@ log "6/7 Boot menu, BIOS and UEFI (Secure Boot)"
 cat > "$IMAGE/boot/grub/grub.cfg" <<'EOF'
 # Scorpion OS live / installer boot menu.
 set default=0
-set timeout=10
-set timeout_style=menu
+# No menu unless asked for: press Esc while it starts.
+set timeout=3
+set timeout_style=hidden
 if loadfont /boot/grub/fonts/unicode.pf2; then
   set gfxmode=auto
   insmod all_video

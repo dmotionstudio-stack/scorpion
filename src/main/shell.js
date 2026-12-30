@@ -344,11 +344,13 @@ export async function startShell(kind) {
   if (kind === 'shell') {
     // The desktop: Scorpion's home screen, filling the screen above the taskbar.
     const main = deps.getMainWindow();
-    main?.maximize();
+    const plain = Boolean(deps.plainDesktop?.());
+    if (!plain) main?.maximize();
     // The desktop keeps listening for gestures and the wake word while apps
     // are in front of it.
     main?.webContents.setBackgroundThrottling(false);
-    deps.showView('desktop', { signin: true });
+    // Scorpion OS is a desktop of its own: Scorpion's window waits until it is asked for.
+    if (!plain) deps.showView('desktop', { signin: true });
     win.runStartupApps().catch(() => {});
     // Running steadily for two minutes: not a crash loop.
     setTimeout(clearShellStarts, 2 * 60_000);

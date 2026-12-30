@@ -16,7 +16,7 @@ const pops = new Map(); // id → timer
 // The host makes the panel as tall as what's shown, and hides it when empty.
 function fit() {
   const h = Math.ceil(document.body.scrollHeight);
-  api.host({ type: 'size', panel: 'notify', height: h, visible: listOpen || pops.size > 0 });
+  api.host({ type: 'size', panel: 'notify', height: h, visible: listOpen || pops.size > 0, opened: listOpen });
 }
 
 function card(n, { list = false } = {}) {

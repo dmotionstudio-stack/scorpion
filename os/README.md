@@ -63,13 +63,15 @@ Any stick of 8 GB or more; **everything on it is erased**.
    **F11** or **Esc** at power-on (Dell F12, HP F9, Lenovo F12, ASUS F8 or Esc,
    Acer F12, Microsoft Surface: hold volume down). Or, from Windows: **Settings →
    System → Recovery → Advanced startup → Restart now → Use a device**.
-2. Pick the USB stick. In the Scorpion OS menu, **Try or install Scorpion OS**.
+2. Pick the USB stick. Scorpion OS starts by itself. For the Scorpion OS menu
+   (the other ways to start, below), press **Esc** while it starts.
 3. Scorpion opens as the desktop. Nothing on the computer changes; what you do is
    forgotten when you turn it off.
 
 ### Keep your changes on the stick
 
-Pick **Scorpion OS, keeping my changes on this USB stick** in the boot menu
+Press **Esc** while it starts, pick **Scorpion OS, keeping my changes on this
+USB stick** in the menu
 instead. The first time, Scorpion OS makes a `writable` partition in the stick's
 free space (so use a stick bigger than the ISO: 16 GB or more is comfortable).
 From then on everything you do is kept on the stick: chats, memories, models you

@@ -82,9 +82,8 @@
   </libinput>
 
   <windowRules>
-    <!-- Scorpion's desktop: under every other window, no frame. -->
-    <windowRule title="Scorpion" matchOnce="true" serverDecoration="no" skipWindowSwitcher="yes">
-      <action name="ToggleAlwaysOnBottom" />
+    <!-- Scorpion's own window, opened from the orb: an ordinary window, filling the screen. -->
+    <windowRule title="Scorpion" matchOnce="true">
       <action name="Maximize" />
     </windowRule>
     <!-- The edge rail: on top, no frame, never in the switcher. -->

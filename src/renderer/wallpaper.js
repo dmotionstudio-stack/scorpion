@@ -47,7 +47,7 @@ async function load({ select = null, rename = false } = {}) {
     const r = await api.desktopItems();
     dir = r.dir;
     items = (r.items || []).filter((i) => !i.hidden && !i.name.startsWith('.'));
-    items.sort((a, b) => (b.dir - a.dir) || a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
+    items.sort((a, b) => (Boolean(b.system) - Boolean(a.system)) || (a.system ? 0 : (b.dir - a.dir) || a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' })));
   } catch { items = []; }
   selected = select || (items.some((i) => i.path === selected) ? selected : null);
   renaming = rename && select ? select : null;
@@ -73,7 +73,7 @@ box.addEventListener('submit', async (e) => {
 });
 box.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && renaming) { renaming = null; render(); }
-  if (e.key === 'F2' && selected && !renaming) { renaming = selected; render(); }
+  if (e.key === 'F2' && selected && !renaming && !items.find((i) => i.path === selected)?.system) { renaming = selected; render(); }
   if (e.key === 'Enter' && selected && !renaming) api.filesOpen(selected).catch(() => {});
 });
 box.addEventListener('focusout', (e) => {
@@ -84,7 +84,8 @@ box.addEventListener('focusout', (e) => {
 document.addEventListener('contextmenu', (e) => {
   e.preventDefault();
   const b = e.target.closest('.dt-item');
-  if (b && !e.target.closest('.dt-rename')) {
+  // Files, Downloads and the Recycle Bin have the desktop's own menu: nothing renames or removes them.
+  if (b && !e.target.closest('.dt-rename') && !items.find((i) => i.path === b.dataset.path)?.system) {
     selected = b.dataset.path;
     render();
     api.shellMenu({ kind: 'files', dir, path: b.dataset.path });

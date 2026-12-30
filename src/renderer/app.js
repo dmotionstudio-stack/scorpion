@@ -1897,9 +1897,9 @@ function petSync(state, level) {
 // The floating voice (main: orb-float.js). While Scorpion is minimized, in the tray or (Scorpion OS) covered by apps, its small orb and
 // card show what this window does. IX.floating: they are up. IX.quiet: this window cannot be seen, so the microphone opens only for a
 // click on the orb or the wake word switched on in Settings. IX.silent: the orb's screen was closed, and only its voice runs.
-function onFloatMode({ on, hidden }) {
+function onFloatMode({ on, hidden, desktop }) {
   IX.quiet = hidden || Boolean(IX.silent);
-  if (on && !S.voice?.installed) on = false; // nothing to talk to
+  if (on && !S.voice?.installed && !desktop) on = false; // nothing to talk to (on Scorpion OS's desktop it can still be typed to)
   if (Boolean(IX.floating) !== Boolean(on)) (on ? startFloat : endFloat)(hidden);
   if (!on) IX.quiet = hidden;
   if (IX.open) { orbSys?.floated(); syncSoundWake(); }
@@ -1961,8 +1961,13 @@ function floatSync(state, level) {
 // What was clicked on the small orb or its card.
 function onFloatAction({ what, id }) {
   if (!IX.floating) return;
-  if (what === 'talk') {
+  if (what === 'say') {
     if (!S.settings.chatModel) { unfloat(); setView('models'); return; }
+    speaker.stop();
+    if (!orbSys?.instant(id)) sendMessage(id, { spoken: speaksReplies(), orb: true });
+  } else if (what === 'talk') {
+    if (!S.settings.chatModel) { unfloat(); setView('models'); return; }
+    if (!S.voice?.installed) { unfloat(); showGeneralSection('orb'); setView('settings'); return; }
     if (orbSys?.muted) { orbSys.toggleMute(); syncSoundWake(); }
     if (V.talk && speaker.playing) { speaker.stop(); talkTurn(); } // talking over it interrupts it
     else if (V.talk) endTalk(); else startTalk();

@@ -2,7 +2,7 @@
 // (tail-core.js says where everything goes). Shown by the native shell host,
 // which is told where the window goes and which parts of it take the pointer.
 import { layoutTaskbar } from './taskbar-core.js';
-import { DURATION, tailClicks, tailItems, tailLayout, tailOptions } from './tail-core.js';
+import { DURATION, installerOpen, tailClicks, tailItems, tailLayout, tailOptions } from './tail-core.js';
 
 const api = window.scorpion;
 const $ = (s) => document.querySelector(s);
@@ -24,6 +24,7 @@ let byHand = null; // folded or unfolded by the person, until the app in front c
 let over = false; // the pointer is on the tail
 let layout = null;
 let showBattery = true;
+let installing = false; // the installer is open: no tail
 
 const PLATE = {
   armor: '<path d="M6 8Q40 0 56 15Q68 32 56 49Q40 64 6 56Q17 32 6 8Z"/><path class="ridge" d="M16 16Q36 10 52 20"/>',
@@ -87,7 +88,8 @@ function report() {
   const c = $('#card');
   const card = folded ? null : [c.offsetLeft, c.offsetTop, c.offsetWidth, c.offsetHeight];
   // While it moves, the whole window listens; settled, only its parts.
-  const rects = progress === goal ? tailClicks(layout, folded, card) : [[0, 0, layout.width, layout.height]];
+  // Hidden for the installer: nothing of it takes the pointer.
+  const rects = installing ? [] : progress === goal ? tailClicks(layout, folded, card) : [[0, 0, layout.width, layout.height]];
   api.host?.({ type: 'tail', corner: options.corner, width: layout.width, height: layout.height, rects });
 }
 
@@ -143,6 +145,8 @@ async function refreshWindows() {
     const front = (list) => list.find((w) => w.active)?.hwnd;
     if (front(next) !== front(windows)) byHand = null;
     windows = next;
+    installing = installerOpen(next);
+    document.documentElement.style.opacity = installing ? '0' : '';
     render();
     settle();
   } catch { /* locked or busy: keep the last list */ }
@@ -191,7 +195,7 @@ $('#base').addEventListener('click', () => {
   openStart();
 });
 // The start menu, just clear of the button (the button, or Super+S).
-const openStart = () => api.host({ type: 'panel', name: 'start', corner: options.corner, offset: Math.round(layout.base.r + 56 * layout.k + 8) });
+const openStart = () => !installing && api.host({ type: 'panel', name: 'start', corner: options.corner, offset: Math.round(layout.base.r + 56 * layout.k + 8) });
 api.onShellStart?.(openStart);
 $('#fold').addEventListener('click', () => { byHand = false; over = false; settle(); });
 $('#sting').addEventListener('click', () => api.shellGlance('talk').catch(() => {}));

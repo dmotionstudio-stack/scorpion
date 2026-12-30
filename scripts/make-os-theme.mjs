@@ -24,7 +24,7 @@ const FOLDERS = {
   folder: 'plain', 'folder-documents': 'documents', 'folder-download': 'download', 'folder-pictures': 'pictures', 'folder-music': 'music',
   'folder-videos': 'videos', 'folder-publicshare': 'shared', 'folder-remote': 'shared', 'user-home': 'home', 'user-desktop': 'desktop', 'folder-drag-accept': 'plain',
 };
-const THEME_DIR = 'os/rootfs/usr/share/themes/Scorpion/labwc';
+const THEME_DIR = 'os/rootfs/usr/share/themes/Scorpion/openbox-3';
 const ICON_DIR = 'os/rootfs/usr/share/icons/Scorpion';
 
 function armoredFiles() {

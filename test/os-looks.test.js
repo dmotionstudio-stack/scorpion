@@ -41,6 +41,9 @@ test('the person\'s own frames are written and labwc told, only when they change
   const run = (cmd, args) => calls.push([cmd, ...args]);
   assert.equal(applyOsFrames({ theme: 'classic' }, { home, run, css }), false);
   assert.equal(applyOsFrames({ theme: 'bone' }, { home, run, css }), true);
+  // labwc 0.7 only reads a theme from its openbox-3 folder.
+  assert.ok(fs.existsSync(path.join(home, '.local/share/themes/Scorpion/openbox-3/themerc')));
+  assert.ok(fs.existsSync(new URL('../os/rootfs/usr/share/themes/Scorpion/openbox-3/themerc', import.meta.url)));
   assert.equal(applyOsFrames({ theme: 'bone' }, { home, run, css }), false);
   assert.equal(applyOsFrames({ theme: 'classic' }, { home, run, css }), true, 'and back to gold');
   assert.deepEqual(calls, [['pkill', '-HUP', '-x', 'labwc'], ['pkill', '-HUP', '-x', 'labwc']]);
