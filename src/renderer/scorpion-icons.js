@@ -52,5 +52,6 @@ export function buttonSvg(name, { hover = false, active = true, colors = {} } = 
   const fill = hover ? (close ? '#ff5a61' : c.accent) : close && active ? '#c9343a' : active ? c.plate : c.offPlate;
   const edge = close && (active || hover) ? '#ff7a7f' : active || hover ? c.accent : c.offEdge;
   const sign = hover ? (close ? '#ffffff' : c.hoverSign) : close && active ? '#ffffff' : active ? c.sign : c.offText;
-  return `${open}<g transform="translate(2.8 5.3) scale(.5)"><path d="${PLATE}" fill="${fill}" stroke="${edge}" stroke-width="2"/></g><path d="${SIGNS[name]}" fill="none" stroke="${sign}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>\n`;
+  // Drawn large in the cell, to a normal window button's size.
+  return `${open}<g transform="translate(13 13) scale(1.45) translate(-13 -13)"><g transform="translate(2.8 5.3) scale(.5)"><path d="${PLATE}" fill="${fill}" stroke="${edge}" stroke-width="2"/></g><path d="${SIGNS[name]}" fill="none" stroke="${sign}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></g></svg>\n`;
 }

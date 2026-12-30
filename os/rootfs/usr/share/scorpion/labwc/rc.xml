@@ -39,6 +39,9 @@
     <topMaximize>yes</topMaximize>
   </snapping>
 
+  <!-- Maximized, snapped and new windows stop above the Start button, the assistant bar and the clock. -->
+  <margin bottom="96" />
+
   <focus>
     <followMouse>no</followMouse>
     <raiseOnFocus>no</raiseOnFocus>

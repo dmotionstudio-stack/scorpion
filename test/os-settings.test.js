@@ -92,5 +92,18 @@ test('small screens: the bar clears the clock, Start fits above the tail, and th
   const read = (f) => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
   assert.match(read('src/renderer/start.css'), /max-height: var\(--room, none\)/);
   assert.match(read('os/rootfs/usr/lib/scorpion-os/scorpion-shell'), /setProperty\('--room'/);
-  assert.match(read('os/rootfs/etc/calamares/branding/scorpion/disclaimer.html'), /<table width="720">/);
+  assert.match(read('os/rootfs/etc/calamares/branding/scorpion/disclaimer.html'), /^<table width="720">/); // anything before the first tag, and it shows as code
+});
+
+test('a fresh account gets its own Downloads and Documents, and windows stop above the bottom bar', () => {
+  const read = (f) => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
+  assert.match(read('src/main/main.js'), /app\.setPath\(name, own\)/);
+  assert.match(read('os/rootfs/usr/share/scorpion/labwc/rc.xml'), /<margin bottom="96" \/>/);
+});
+
+test('window buttons are a normal size', () => {
+  const read = (f) => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
+  const dir = 'os/rootfs/usr/share/themes/Scorpion/openbox-3';
+  assert.match(read(`${dir}/close-active.svg`), /scale\(1\.45\)/);
+  assert.match(read(`${dir}/themerc`), /padding\.height: 8/);
 });

@@ -207,6 +207,13 @@ function setLoginStart(mode) {
 const shellLaunch = process.argv.includes('--shell') && (process.platform === 'win32' || process.platform === 'linux');
 // Scorpion OS's session: a normal desktop, with Scorpion as its assistant (the orb in the corner) rather than the screen itself.
 const OS_DESKTOP = shellLaunch && process.platform === 'linux' && process.env.XDG_SESSION_DESKTOP === 'scorpion';
+// A fresh account names no Downloads or Documents folder, so both came out as Home: each gets its own.
+if (OS_DESKTOP) for (const [name, folder] of [['downloads', 'Downloads'], ['documents', 'Documents']]) {
+  if (app.getPath(name) !== app.getPath('home')) continue;
+  const own = path.join(app.getPath('home'), folder);
+  fs.mkdirSync(own, { recursive: true });
+  app.setPath(name, own);
+}
 const running = new Map(); // threadId -> AbortController
 let lastModelUse = Date.now(); // when the chat model last answered or loaded (for the idle unload)
 // The chats being answered right now, as they are in memory: the answer so far is not in the saved file yet, so opening such a chat
