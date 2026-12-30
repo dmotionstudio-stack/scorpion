@@ -2920,7 +2920,8 @@ function registerIpc() {
   h('shell:glance', (what) => {
     if (what === 'mail') return process.platform === 'darwin' ? shell.openExternal('mailto:') : openDefault('mailto', process.platform === 'linux' ? 'mailto:' : 'outlookmail:');
     if (what === 'chat') return showView('chat');
-    if (what === 'talk') return showView('orb', { talk: true }); // the tail's stinger
+    // The tail's stinger: on Scorpion OS's desktop it opens the same panel as the corner orb.
+    if (what === 'talk') return OS_DESKTOP && orbFloat?.on ? (orbFloat.panel(), true) : showView('orb', { talk: true });
     if (process.platform === 'darwin') {
       if (!MAC_LINKS[what]) throw new Error('Unknown item');
       return winctl.openSettings(MAC_LINKS[what]);
@@ -3546,7 +3547,8 @@ function registerIpc() {
     // Scorpion OS's desktop also has its own folders, which can't be renamed or removed.
     const bin = path.join(app.getPath('home'), '.local', 'share', 'Trash', 'files');
     fs.mkdirSync(bin, { recursive: true });
-    const system = [['Files', app.getPath('home')], ['Downloads', app.getPath('downloads')], ['Recycle Bin', bin]].map(([name, p]) => ({ name, path: p, dir: true, system: true }));
+    const system = [['Files', app.getPath('home'), 'home'], ['Downloads', app.getPath('downloads'), 'download'], ['Documents', app.getPath('documents'), 'documents'], ['Recycle Bin', bin, 'trash']]
+      .map(([name, p, emblem]) => ({ name, path: p, dir: true, system: true, emblem }));
     return { ...list, items: [...system, ...(list.items || [])] };
   });
   // A new folder or document in a folder (Files and the desktop's right-click menu).

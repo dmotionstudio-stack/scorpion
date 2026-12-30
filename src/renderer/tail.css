@@ -34,7 +34,7 @@ body:not(.names) .seg .name { display: none; }
 .sting svg * { pointer-events: auto; }
 body.glow .sting svg { filter: drop-shadow(0 0 8px color-mix(in srgb, var(--accent) 80%, transparent)); }
 
-.card { position: absolute; z-index: 1; width: 160px; padding: 8px 10px; border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); border-radius: 12px; background: var(--shell-panel, #15130d); box-sizing: border-box; transition: opacity .2s; }
+.card { position: absolute; z-index: 1; width: 160px; padding: 8px 10px; border: 0; border-top: 2px solid var(--accent); border-bottom: 2px solid var(--accent); background: linear-gradient(color-mix(in srgb, var(--accent) 12%, var(--shell-panel, #15130d)), var(--shell-panel, #15130d) 45%); clip-path: polygon(12px 0, calc(100% - 12px) 0, 100% 12px, 100% calc(100% - 12px), calc(100% - 12px) 100%, 12px 100%, 0 calc(100% - 12px), 0 12px); box-sizing: border-box; transition: opacity .2s; }
 body.folded .card { opacity: 0; visibility: hidden; }
 .tail .card button { position: relative; }
 #clock { display: block; text-align: left; }

@@ -23,6 +23,9 @@ const ICON = {
   dir: folderSvg(),
   file: '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M11 5h18l9 9v29H11z" fill="currentColor" opacity=".25"/><path d="M11 5h18l9 9v29H11z" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><path d="M29 5v9h9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><path d="M17 24h14M17 30h14M17 36h9" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>',
 };
+// The Recycle Bin: an armored can in the folders' gold.
+const TRASH = '<svg viewBox="0 0 84 68" aria-hidden="true"><path d="M22 14h40l-5 50H27z" fill="#f5c518"/><path d="M18 8h48v7H18zM33 3h18v5H33z" fill="#7a600c"/><path d="M34 22v34M42 22v34M50 22v34" stroke="#141006" stroke-width="3"/></svg>';
+const iconOf = (i) => (i.emblem === 'trash' ? TRASH : i.emblem ? folderSvg(i.emblem) : i.dir ? ICON.dir : ICON.file);
 const box = document.createElement('div');
 box.className = 'dt-icons';
 box.id = 'dt-icons';
@@ -37,7 +40,7 @@ function render() {
     const label = renaming === i.path
       ? `<form class="dt-rename" data-rename="${esc(i.path)}"><input value="${esc(i.name)}" aria-label="New name" spellcheck="false"></form>`
       : `<span class="dt-name">${esc(i.name)}</span>`;
-    return `<button type="button" class="dt-item${selected === i.path ? ' selected' : ''}" data-path="${esc(i.path)}" title="${esc(i.name)}">${i.dir ? ICON.dir : ICON.file}${label}</button>`;
+    return `<button type="button" class="dt-item${selected === i.path ? ' selected' : ''}" data-path="${esc(i.path)}" title="${esc(i.name)}">${iconOf(i)}${label}</button>`;
   }).join('');
   const input = box.querySelector('.dt-rename input');
   if (input) { input.focus(); input.setSelectionRange(0, input.value.replace(/\.[^.]+$/, '').length || input.value.length); }

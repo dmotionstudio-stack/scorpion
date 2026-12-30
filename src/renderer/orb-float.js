@@ -7,7 +7,10 @@ const $ = (s) => document.querySelector(s);
 const isCard = location.search === '?card';
 $(isCard ? '#card' : '#orb').hidden = false;
 document.addEventListener('click', (e) => { const b = e.target.closest('[data-do]'); if (b) api.floatDo({ what: b.dataset.do, id: b.dataset.id }); });
-const setAccent = (m) => { if (m.accent) document.documentElement.style.setProperty('--accent', m.accent); };
+const setAccent = (m) => {
+  if (m.accent) document.documentElement.style.setProperty('--accent', m.accent);
+  document.body.classList.toggle('desktop', Boolean(m.desktop)); // Scorpion OS: the armored look
+};
 
 if (isCard) card(); else orb();
 
