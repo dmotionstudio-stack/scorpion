@@ -126,4 +126,5 @@ test("on Scorpion OS's desktop the orb is there unless Scorpion's window is in u
   assert.equal(floatWanted({ desktop: true, hidden: true, dismissed: true }), true, 'it has no hide button there');
   assert.equal(floatWanted({ desktop: true, hidden: true, enabled: false }), false);
   assert.equal(cardShows({ panel: true }), true);
+  assert.equal(floatWanted({ desktop: true, hidden: true, installing: true }), false, 'nothing floats over the installer');
 });

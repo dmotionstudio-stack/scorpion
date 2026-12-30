@@ -53,12 +53,22 @@ export function createOrbFloat({ BrowserWindow, screen, preload, getSaved, save,
     if (!on || !cardHeight || !alive(orb) || !orb.isVisible()) { if (card.isVisible()) card.hide(); return; }
     const b = orb.getBounds();
     card.setBounds(cardBounds(b, cardHeight, areaOf(b)));
-    if (!card.isVisible()) { card.showInactive(); card.moveTop(); if (panel) card.focus(); } // the panel is typed into
+    if (!card.isVisible()) { card.showInactive(); card.moveTop(); if (panel) card.focus(); placeAgain(placeCard); } // the panel is typed into
+  }
+  // On Linux the window manager places a new window itself (labwc cascades them); a move asked for once it is on
+  // screen is honoured, so it is asked again (as the rail does, shell.js).
+  function placeAgain(move) {
+    if (process.platform !== 'linux') return;
+    for (const ms of [150, 600, 1500]) setTimeout(move, ms);
   }
   function show() {
     if (!alive(orb)) { orb = make('orb-float.html', TITLE, startBounds()); orb.on('closed', () => { orb = null; }); }
     if (!alive(card)) { card = make('orb-float.html?card', `${TITLE} card`, { width: CARD.width, height: CARD.minHeight }, desktop); card.on('closed', () => { card = null; }); }
-    if (!orb.isVisible()) { orb.setBounds(startBounds()); orb.showInactive(); orb.moveTop(); }
+    if (!orb.isVisible()) {
+      const at = startBounds();
+      orb.setBounds(at); orb.showInactive(); orb.moveTop();
+      placeAgain(() => { if (alive(orb)) { orb.setBounds(at); placeCard(); } });
+    }
   }
   // Closed rather than hidden: nothing of it stays in memory while Scorpion itself is open.
   function close() {

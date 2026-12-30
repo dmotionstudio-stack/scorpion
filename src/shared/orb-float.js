@@ -34,8 +34,8 @@ export function cardBounds(orb, height, area) {
 
 // Whether the voice floats now. hidden: Scorpion's window is minimized or in the tray. covers: Scorpion is the desktop of Scorpion OS,
 // which cannot be minimized: the voice floats when apps are open and Scorpion itself is not in use.
-export function floatWanted({ lite = false, enabled = true, leaving = false, dismissed = false, hidden = false, covers = false, appsOpen = false, focused = false, desktop = false } = {}) {
-  if (lite || !enabled || leaving) return false;
+export function floatWanted({ lite = false, enabled = true, leaving = false, dismissed = false, hidden = false, covers = false, appsOpen = false, focused = false, desktop = false, installing = false } = {}) {
+  if (lite || !enabled || leaving || installing) return false; // nothing floats over the installer
   // Scorpion OS: the orb is the desktop's assistant, there whenever Scorpion's own window is not the one in use.
   if (desktop) return hidden || !focused;
   if (dismissed) return false;

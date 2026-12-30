@@ -67,6 +67,7 @@ import { createDictation } from './dictation.js';
 import { createOrbPet } from './orb-pet.js';
 import { createOrbFloat } from './orb-float.js';
 import { floatWanted } from '../shared/orb-float.js';
+import { installerOpen } from '../renderer/tail-core.js';
 import { listFolder } from './files-list.js';
 import { scanForModels, commonFolders, wholeComputerRoots, isGguf } from './model-scan.js';
 import * as appFrame from './orb-frame.js';
@@ -593,11 +594,12 @@ function showWindow() {
 let orbFloat = null;
 let floatDismissed = false; // hidden with its ✕: until Scorpion was opened again
 let appsOpen = false;
+let installing = false; // Scorpion OS's installer is open
 function floatSync({ again = false } = {}) {
   if (!orbFloat || !navReady || !win || win.isDestroyed()) return;
   const covers = process.platform === 'linux' && desktop.shellMode() === 'shell';
   const hidden = win.isMinimized() || !win.isVisible();
-  const on = floatWanted({ lite: LITE, enabled: store.getSettings().orbFloat !== false, leaving: leaving || quitting, dismissed: floatDismissed, hidden, covers, appsOpen, focused: win.isFocused(), desktop: OS_DESKTOP });
+  const on = floatWanted({ lite: LITE, enabled: store.getSettings().orbFloat !== false, leaving: leaving || quitting, dismissed: floatDismissed, hidden, covers, appsOpen, focused: win.isFocused(), desktop: OS_DESKTOP, installing });
   // A hidden window is slowed down to one beat a second: too slow to listen and talk. (As the desktop it never is: shell.js.)
   if (desktop.shellMode() !== 'shell') win.webContents.setBackgroundThrottling(!on);
   orbFloat.set(on, { hidden, again });
@@ -2235,7 +2237,7 @@ function noteWindows(list) {
   // window takes focus (one opened from the palette, the installer, a
   // terminal), Scorpion leaves full mode so it can be seen.
   if (process.platform === 'linux' && fullMode && list.some((w) => w.active && !w.self)) setFullMode(false);
-  if (process.platform === 'linux') { appsOpen = list.some((w) => !w.self && !w.minimized); floatSync(); }
+  if (process.platform === 'linux') { appsOpen = list.some((w) => !w.self && !w.minimized); installing = installerOpen(list); floatSync(); }
 }
 // Type what I say (Windows, dictation.js): Win+Alt+T (or Ctrl+Alt+T) starts
 // or stops it; the page listens and transcribes, the helper types.
