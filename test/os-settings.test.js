@@ -66,3 +66,8 @@ test('a right-click menu stays open after the button is let go', () => {
   assert.match(host, /if panel\.held:\s+panel\.waiting = pop/);
   assert.match(host, /popup_at_rect\([^\n]*, panel\.press\)/);
 });
+
+test('a fresh account gets the folders its desktop icons open', () => {
+  const main = fs.readFileSync(new URL('../src/main/main.js', import.meta.url), 'utf8');
+  assert.match(main, /\['desktop', 'downloads', 'documents'\]\) fs\.mkdirSync\(app\.getPath\(n\)/);
+});

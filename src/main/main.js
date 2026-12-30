@@ -3560,7 +3560,8 @@ function registerIpc() {
   h('files:list', (dir) => listFolder(dir));
   // What's on the desktop (the Desktop folder), for the desktop's icons.
   h('desktop:items', async () => {
-    if (OS_DESKTOP) fs.mkdirSync(app.getPath('desktop'), { recursive: true }); // a fresh account may have none yet
+    // A fresh account has none of these yet: without them their icons on the desktop open nothing.
+    if (OS_DESKTOP) for (const n of ['desktop', 'downloads', 'documents']) fs.mkdirSync(app.getPath(n), { recursive: true });
     const list = await listFolder(app.getPath('desktop'));
     if (!OS_DESKTOP) return list;
     // Scorpion OS's desktop also has its own folders, which can't be renamed or removed.
