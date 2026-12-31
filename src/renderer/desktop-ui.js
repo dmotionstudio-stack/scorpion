@@ -654,10 +654,8 @@ export function initDesktop({ api, $, esc, toast, errText, setView, S }) {
     const style = t.layout === 'bar' ? 'bar' : 'orbit';
     const edge = t.edge || (style === 'bar' ? 'bottom' : 'right');
     const hosted = st?.scorpionOs === true;
-    const tail = hosted && t.dock !== 'rail';
+    const tail = hosted; // Scorpion OS's taskbar is the tail
     const own = tailOptions(t.tail);
-    const dockPick = hosted ? `<p class="small">Taskbar style</p>
-      <div class="row wrap" role="group" aria-label="Taskbar style">${pick('data-dock', tail ? 'tail' : 'rail', [['tail', 'Scorpion tail'], ['rail', 'Side rail']])}</div>` : '';
     const tailFields = tail ? `<p class="muted small">Your apps curl out of a corner as a scorpion's tail. The gold button at its base opens Apps; the stinger is Scorpion's voice.</p>
       ${Object.entries(TAIL_CHOICES).map(([key, c]) => `<p class="small">${c.label}</p>
       <div class="row wrap" role="group" aria-label="${c.label}">${c.values.map(([v, label]) => `<button class="btn small${own[key] === v ? ' primary' : ''}" type="button" data-tail="${key}" data-value="${v}" aria-pressed="${own[key] === v}">${label}</button>`).join('')}</div>`).join('')}
@@ -674,7 +672,7 @@ export function initDesktop({ api, $, esc, toast, errText, setView, S }) {
       <div class="row wrap" role="group" aria-label="Look">${pick('data-look-preset', look, Object.entries(LOOKS).map(([id, l]) => [id, l.label]))}</div>
       <p class="muted small">${look ? LOOKS[look].hint : 'Your own mix.'}</p>
       ${check('data-access="contrast"', access.contrast, 'High contrast')}${check('data-access="stillness"', access.stillness, 'Reduce motion')}
-      <details class="customize"${customOpen ? ' open' : ''}><summary>Customize</summary>${dockPick}${tailFields}${fontFields}</details>` : '';
+      <details class="customize"${customOpen ? ' open' : ''}><summary>Customize</summary>${tailFields}${fontFields}</details>` : '';
     const railFields = tail ? '' : `
       <p class="small">The taskbar</p>
       <div class="row wrap" role="group" aria-label="The taskbar">${pick('data-style', style, [['orbit', 'Edge rail'], ['bar', 'Classic bar']])}</div>
@@ -728,7 +726,6 @@ export function initDesktop({ api, $, esc, toast, errText, setView, S }) {
     for (const b of box.querySelectorAll('[data-look-preset]')) b.onclick = () => save(lookPatch(b.dataset.lookPreset, S.settings));
     for (const b of box.querySelectorAll('[data-access]')) b.onchange = () => save({ access: { ...cleanAccess(S.settings.access), [b.dataset.access]: b.checked } });
     for (const b of box.querySelectorAll('[data-font]')) b.onchange = () => save({ fonts: { ...cleanFonts(S.settings.fonts), [b.dataset.font]: b.value } });
-    for (const b of box.querySelectorAll('[data-dock]')) b.onclick = () => saveTaskbar({ dock: b.dataset.dock });
     const saveTail = (patch) => saveTaskbar({ tail: { ...tailOptions(S.settings.taskbar?.tail), ...patch } });
     for (const b of box.querySelectorAll('[data-tail]')) b.onclick = () => saveTail({ [b.dataset.tail]: b.dataset.value });
     for (const b of box.querySelectorAll('[data-tail-on]')) b.onchange = () => saveTail({ [b.dataset.tailOn]: b.checked });

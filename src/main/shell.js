@@ -130,7 +130,7 @@ const windowOptions = (title) => ({
 });
 function createWindows() {
   layout = deps.getLayout?.() === 'bar' ? 'bar' : 'orbit';
-  if (hostMode) return;
+  if (hostMode || deps.hostExpected?.()) return; // Scorpion OS: the shell's tail is the taskbar, never our rail
   taskbar?.destroy(); // a floating rail makes way for the desktop's own
   railFloats = false;
   makeTaskbar();

@@ -1,11 +1,10 @@
 // The tray (tray.html): the notification panel at the bottom right of Scorpion OS while the taskbar is the tail (with the rail, the
 // rail has these). Collapsed it is the clock and a bell; clicked, it extends upward with the latest notifications, network, sound,
 // battery and power. The native shell host is told its size; a tail in the bottom right corner sends it to the bottom left.
-import { installerOpen } from './tail-core.js';
+import { installerOpen, tailOptions, SCALE } from './tail-core.js';
 
 const api = window.scorpion;
 const $ = (s) => document.querySelector(s);
-let tail = true;
 let installing = false; // nothing of the shell shows over the installer
 let live = false;
 let show = {};
@@ -14,10 +13,12 @@ let open = false;
 let side = 'right';
 let closing = 0;
 
-const CLOSED = 52;
-const OPEN = 360;
+// Closed, it is as tall as the Start button at the tail's base and level with it (tail-core.js: 72px, 20px up, at medium size).
+let k = 1;
+const closedHeight = () => Math.round(72 * k);
+const OPEN = 380;
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const place = () => api.host?.({ type: 'tray', open, visible: tail && !installing, side, width: open || closing ? 330 : live ? 340 : 190, height: open || closing ? OPEN : CLOSED });
+const place = () => api.host?.({ type: 'tray', open, visible: !installing, side, width: open || closing ? 330 : live ? 340 : 190, height: open || closing ? OPEN : closedHeight(), bottom: Math.round(20 * k) });
 
 // Extends (the window grows first, then the panel slides up in it) or collapses (the other way round).
 function extend(next) {
@@ -35,7 +36,6 @@ function extend(next) {
 
 // The shell closes it on a click anywhere else (scorpion-shell, place_tray).
 window.scorpionPanel = { close: () => extend(false) };
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') extend(false); });
 
 function tick() {
   const now = new Date();
@@ -63,8 +63,9 @@ async function applySettings(settings) {
   if (!s) return;
   if (s.theme) document.documentElement.dataset.theme = s.theme;
   side = s.taskbar?.tail?.corner === 'bottom-right' ? 'left' : 'right';
-  tail = s.taskbar?.dock !== 'rail';
   show = s.taskbar?.show || {};
+  k = SCALE[tailOptions(s.taskbar?.tail).size] || 1;
+  document.documentElement.style.setProperty('--bar-h', `${closedHeight()}px`);
   // "The taskbar shows" (Settings).
   for (const [key, id] of [['network', 'net'], ['volume', 'volume'], ['notifications', 'bell'], ['power', 'power']]) $(`#${id}`).hidden = show[key] === false;
   $('.when').hidden = show.clock === false;

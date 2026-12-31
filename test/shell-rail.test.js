@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
+import fs from 'node:fs';
 import * as shell from '../src/main/shell.js';
 
 // The rail floating on the normal Windows desktop, with stand-in windows: what is made, shown, hidden and where.
@@ -90,4 +91,11 @@ test('dragging the taskbar\'s inner edge makes it thicker or thinner, within lim
   kept = end.size; // kept in the settings
   assert.equal(shell.railThickness('right'), 100);
   shell.setAway(false);
+});
+
+test('where the shell is expected (Scorpion OS), no rail of our own flashes up while it connects', () => {
+  const main = fs.readFileSync(new URL('../src/main/main.js', import.meta.url), 'utf8');
+  const src = fs.readFileSync(new URL('../src/main/shell.js', import.meta.url), 'utf8');
+  assert.match(main, /hostExpected: \(\) => OS_DESKTOP/);
+  assert.match(src, /if \(hostMode \|\| deps\.hostExpected\?\.\(\)\) return;/);
 });

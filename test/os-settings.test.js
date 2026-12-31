@@ -134,3 +134,29 @@ test('the splash stays centred when the screen changes size, the pointer starts 
   assert.doesNotMatch(shell, /Panel\(self, "edge\.html"/);
   assert.match(shell, /"wlrctl", "pointer", "move"/);
 });
+
+test('the clock box is level with the Start button, and extended it is above the apps', () => {
+  const read = (f) => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
+  assert.match(read('src/renderer/tray.js'), /bottom: Math\.round\(20 \* k\)/);
+  const shell = read('os/rootfs/usr/lib/scorpion-os/scorpion-shell');
+  assert.match(shell, /TRAY_WIDTH, TRAY_HEIGHT, TRAY_BOTTOM = 330, 72, 20/);
+  assert.match(shell, /OVERLAY if tray\.raised else self\.shell_layer\(\)/);
+});
+
+test('Windows 11 keys work on Scorpion OS, and none is bound twice', () => {
+  const read = (f) => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
+  const keys = [...read('os/rootfs/usr/share/scorpion/labwc/rc.xml').matchAll(/<keybind key="([^"]+)"/g)].map((m) => m[1]);
+  for (const k of ['W-d', 'W-e', 'W-i', 'W-a', 'W-n', 'W-l', 'W-S-s', 'C-S-Escape', 'W-C-Left', 'A-F4']) assert.ok(keys.includes(k), k);
+  assert.equal(new Set(keys).size, keys.length);
+  assert.match(read('src/main/main.js'), /startsWith\('--panel='\)/);
+});
+
+test('Scorpion OS opens pages in windows of their own', async () => {
+  const { pageOf } = await import('../src/renderer/pages-core.js');
+  assert.deepEqual(['settings', 'models', 'library', 'files', 'home', 'chat', 'orb', 'toString'].map(pageOf), ['settings', 'settings', 'library', 'files', null, null, null, null]);
+  assert.equal(pageOf('settings', 'orb'), 'orb'); // the Orb's menu is its own
+  assert.equal(pageOf('settings', 'voice'), 'settings');
+  const read = (f) => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
+  assert.match(read('src/main/main.js'), /OS_DESKTOP && pageOf\(view, detail\?\.section\)/);
+  assert.match(read('src/renderer/app.js'), /if \(PAGE\) \{ \/\/ one page in its own window/);
+});

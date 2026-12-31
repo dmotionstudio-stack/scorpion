@@ -31,6 +31,7 @@ import { initVoiceCopy } from './voice-copy-ui.js';
 import { createOrbSounds, soundFor } from './orb-sounds.js';
 import { SoundWake } from './clap-detector.js';
 import { initBuildDock } from './build-dock.js';
+import { pageOf } from './pages-core.js';
 import { initModelScan } from './model-scan-ui.js';
 import { commandOf, parseAgentCommand, suggestAgents } from './agent-commands.js';
 import { groupsFor, sectionsFor, groupOf } from './settings-nav.js';
@@ -151,8 +152,17 @@ function renderThreads() {
 
 // Everything except the chat lives under Settings, as tabs.
 // Home, chat and Library are the main places; everything else is a Settings tab.
+// Set in a page's own window (Scorpion OS): which one it is.
+const PAGE = new URLSearchParams(location.search).get('page');
 const MAIN_VIEWS = ['home', 'chat', 'library', 'apps', 'files', 'security'];
 function setView(view) {
+  // Scorpion OS: a page that belongs in another window opens there.
+  const page = S.pageWindows ? pageOf(view, S.generalSection) : null;
+  if (S.pageWindows && (PAGE ? page !== PAGE : page)) {
+    api.shellShow(view === 'settings' ? { view, section: S.generalSection } : view);
+    if (!PAGE && page === 'orb') S.generalSection = ''; // the next "Settings" is the computer's
+    return;
+  }
   S.view = view;
   const inSettings = !MAIN_VIEWS.includes(view);
   if (inSettings) S.lastSettingsView = view; else S.lastMainView = view;
@@ -194,7 +204,8 @@ function renderSettingsNav(view) {
 }
 // Scorpion OS: the tail spine beside every settings page, and the computer's own panels.
 let osSettings = null;
-const allSections = () => sectionsFor(S.lite === true, S.sectools === true, S.scorpionOs === true);
+// With windows of their own, the Orb's settings are not part of the computer's Settings.
+const allSections = () => sectionsFor(S.lite === true, S.sectools === true, S.scorpionOs === true).filter(([id]) => !S.pageWindows || (id === 'orb') === (PAGE === 'orb'));
 function showOsSettings(view, sections) {
   osSettings ||= initOsSettings({ api, $, esc, toast, errText, open: (id) => {
     const first = SPINE.find((s) => s.id === id).sections.find((sec) => allSections().some(([x]) => x === sec));
@@ -238,7 +249,7 @@ function applyGeneralSection() {
 // Opens a tab of General (also from outside: the taskbar's Customize, the update notice).
 function showGeneralSection(id) {
   S.generalSection = id;
-  try { localStorage.setItem('generalSection', id); } catch { /* not kept */ }
+  if (!S.pageWindows || id !== 'orb') { try { localStorage.setItem('generalSection', id); } catch { /* not kept */ } }
   if (S.view === 'settings') renderSettingsNav('settings');
   if (id === 'orb') showOrbModel();
 }
@@ -276,6 +287,7 @@ let musicPlayer = null; // Scorpion's own music player (music-player.js)
 let appUpdatesUi = null; // Settings → Updates on Windows and macOS (settings-app-updates.js)
 let voiceCopyUi = null; // Settings → Copy my voice (voice-copy-ui.js)
 let clockUi = null; // Settings → Date and time (settings-clock.js)
+let openPageView = null; // a page window: shows what it was opened for
 let buildDock = null; // Build's side panel: Preview and Terminal, and the Trust chip (build-dock.js)
 let modelScanUi = null; // Models → Scan this computer (model-scan-ui.js)
 
@@ -2026,6 +2038,7 @@ const GESTURE_POSE = { point: 'Pointing', two: 'Scroll', open: 'Open hand', fist
 const GESTURE_MODEL_URL = '/gestures/hand_landmarker.task';
 
 async function startGestures() {
+  if (PAGE) return; // the camera belongs to the main window
   if (G.on) return;
   Object.assign(G, { on: true, error: '', hands: 0, mode: 'idle' });
   try {
@@ -3232,6 +3245,7 @@ function wire() {
       if (view === 'apps') desktopUi.showApps();
       else if (view === 'files') desktopUi.showFiles(dir, select);
       else if (view === 'library') $('#open-library').click();
+      else if (view === 'settings' && section) { showGeneralSection(section); setView(view); }
       else if (VIEWS.includes(view)) setView(view);
     };
     // Over the orb desktop the place opens on top of it; "back" returns.
@@ -3316,7 +3330,8 @@ function wire() {
     ],
   });
   // Anything asked for before this page was ready (the desktop at sign-in).
-  api.navReady?.().then((pending) => pending && onNav(pending)).catch(() => {});
+  if (!PAGE) api.navReady?.().then((pending) => pending && onNav(pending)).catch(() => {});
+  else openPageView = () => onNav(JSON.parse(new URLSearchParams(location.search).get('nav') || '{}'));
   extras = initExtras({ api, $, esc, toast, errText, S, setView, reloadMemories, renderAll: () => renderAll() });
   $('#open-library').onclick = () => { setView('library'); libraryView.show(); };
   // The sidebar can be hidden for more room (Ctrl+B); remembered on this computer.
@@ -3645,7 +3660,8 @@ function wire() {
   api.onSchedulesChanged(reloadSchedules);
   api.onOpenThread((id) => openThread(id));
   // The agent can set the workspace or allow a folder mid-chat.
-  api.onSettingsChanged((settings) => { S.settings = settings; applyTheme(); interactBar?.apply(settings); renderTopbar(); renderModes(); renderSettings(); renderVoiceButtons(); IX.orb?.refreshSettings?.(); orbSys?.refreshShortcuts?.(); });
+  api.onSettingsChanged((settings) => { S.settings = settings; if (S.pageWindows && !PAGE && IX.open) { syncSoundWake(); if (orbSys?.wakeOn()) orbSys.scheduleWake(600); else orbSys?.stopWake(); } // changed in the Orb settings window
+    applyTheme(); interactBar?.apply(settings); renderTopbar(); renderModes(); renderSettings(); renderVoiceButtons(); IX.orb?.refreshSettings?.(); orbSys?.refreshShortcuts?.(); });
   const setOnline = async (on) => {
     S.settings = await api.updateSettings({ online: on });
     renderSettings();
@@ -3716,14 +3732,20 @@ function wire() {
 if ((await api.lockStatus()).locked) await showLockScreen();
 wire();
 await refresh();
-// Start on the home screen; the latest chat is loaded behind it for the chat view.
-if (S.threads[0]) await openThread(S.threads[0].id);
-setView('home');
-if (S.settings.chatModel && !S.engine?.chatModel) api.loadModel().catch(() => {});
-// Hand gestures start only if Settings says so (Windows: the hand is then
-// the mouse whenever Scorpion is open); otherwise the camera stays off.
-G.wanted = S.settings.handsAlwaysOn === true;
-if (handIsMouse() && G.wanted) startGestures();
+if (PAGE) { // one page in its own window: no chat, no voice, no camera
+  document.body.classList.add('page-window', `page-${PAGE}`);
+  for (const b of document.querySelectorAll('#orb-face, #orb-hands')) { b.disabled = true; b.title = 'Turn this on from the Orb itself'; }
+  openPageView?.();
+} else {
+  // Start on the home screen; the latest chat is loaded behind it for the chat view.
+  if (S.threads[0]) await openThread(S.threads[0].id);
+  setView('home');
+  if (S.settings.chatModel && !S.engine?.chatModel) api.loadModel().catch(() => {});
+  // Hand gestures start only if Settings says so (Windows: the hand is then
+  // the mouse whenever Scorpion is open); otherwise the camera stays off.
+  G.wanted = S.settings.handsAlwaysOn === true;
+  if (handIsMouse() && G.wanted) startGestures();
+}
 // Room for Scorpion's taskbar while Scorpion is full screen: at the bottom
 // for the bar, on the right for the edge rail.
 const setInset = (inset) => {
@@ -3736,7 +3758,7 @@ const setInset = (inset) => {
 };
 setInset(S.taskbarInset);
 api.onTaskbarInset?.(setInset);
-if (S.voice?.installed && S.settings.voiceSpeak) api.warmVoice();
+if (!PAGE && S.voice?.installed && S.settings.voiceSpeak) api.warmVoice();
 // Mods: the changes kept in the data folder (mods.js). Their style is added here; their renderer.js is loaded as a script from Scorpion's own
 // address (it turns itself off if it throws). Nothing loads in safe mode.
 for (const m of await api.modsPayload().catch(() => [])) {

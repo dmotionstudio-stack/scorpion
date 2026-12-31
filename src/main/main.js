@@ -2,6 +2,7 @@ import { app, WebContentsView, BrowserWindow, screen, ipcMain, dialog, protocol,
 import { textMenuTemplate } from './text-menu.js';
 import { applyOsFonts } from './os-fonts.js';
 import { applyOsFrames } from './os-frames.js';
+import { PAGE_TITLES, pageOf } from '../renderer/pages-core.js';
 import { addRecent } from '../renderer/start-core.js';
 import { TAIL_CHOICES, TAIL_SWITCHES, tailOptions } from '../renderer/tail-core.js';
 import { cleanGroups, groupOf, setGroup, freeGroupNames } from '../renderer/taskbar-core.js';
@@ -239,6 +240,7 @@ function send(channel, payload) {
   // Scorpion OS: a theme changed any other way (a voice request, say) reaches the window frames too.
   if (channel === 'settings:changed' && desktop.hosted()) { try { applyOsFrames(payload); } catch (err) { console.error('window frames:', err.message); } }
   if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
+  if (PAGE_EVENTS.test(channel)) for (const w of pageWins.values()) w.webContents.send(channel, payload);
   // The taskbar follows the theme too.
   if (channel === 'settings:changed') for (const w of BrowserWindow.getAllWindows()) if (w !== win && !w.isDestroyed()) w.webContents.send(channel, payload);
 }
@@ -640,7 +642,43 @@ function showFolder(dir, { select, fresh } = {}) {
   return dir;
 }
 
+// Scorpion OS: Settings, Library, Apps, Files and Security tools each have a
+// window of their own, as apps do. They hear only progress and "changed" news;
+// chat, voice and approvals stay with the main window.
+const pageWins = new Map();
+const PAGE_EVENTS = /^(model:(status|download)|models:scan|docs:progress|(threads|schedules|memory|files|perf):changed|shell:drives|library:\w+|(voice|gestures|faces|insights):download|voicecopy:progress|(app|sys):updates|(telegram|rc):status)$/;
+function openPage(key, msg) {
+  const open = pageWins.get(key);
+  if (open) {
+    if (open.isMinimized()) open.restore();
+    open.show();
+    open.focus();
+    open.webContents.send('nav:view', msg);
+    return;
+  }
+  const room = screen.getPrimaryDisplay().workAreaSize;
+  const page = new BrowserWindow({
+    width: Math.round(room.width * 0.68), height: Math.round(room.height * 0.76), minWidth: 480, minHeight: 360,
+    title: PAGE_TITLES[key], backgroundColor: themeBg(), autoHideMenuBar: true,
+    icon: path.join(APP_ROOT, 'resources', 'icon.png'),
+    webPreferences: { preload: path.join(__dirname, '..', 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true },
+  });
+  pageWins.set(key, page);
+  page.on('closed', () => pageWins.delete(key));
+  page.on('page-title-updated', (e) => e.preventDefault());
+  page.webContents.setWindowOpenHandler(({ url }) => { openLink(url); return { action: 'deny' }; });
+  page.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('scorpion://')) e.preventDefault(); });
+  page.webContents.on('context-menu', (_e, params) => {
+    const wc = page.webContents;
+    const template = textMenuTemplate(params, { openLink: (url) => { openLink(url); }, copyText: (t) => clipboard.writeText(t), replaceWord: (w) => wc.replaceMisspelling(w), addWord: (w) => wc.session.addWordToSpellCheckerDictionary(w) });
+    if (template.length) Menu.buildFromTemplate(template).popup({ window: page });
+  });
+  page.loadURL(`scorpion://app/index.html?page=${key}&nav=${encodeURIComponent(JSON.stringify(msg))}`);
+}
+
 function showView(view, detail) {
+  const page = OS_DESKTOP && pageOf(view, detail?.section);
+  if (page && !lock.isLocked()) { openPage(page, { view, ...detail }); return; }
   showWindow();
   const msg = { view, ...detail };
   if (navReady) send('nav:view', msg); else pendingNav = msg;
@@ -770,6 +808,7 @@ async function state() {
     sources: sourcesView(),
     engine: await engine.engineInfo().catch((e) => ({ error: e.message })),
     platform: process.platform,
+    pageWindows: OS_DESKTOP, // Settings, Library and the rest open in windows of their own
     scorpionOs: desktop.hosted() || OS_DESKTOP, // its own shell draws the taskbar (the tail or the rail); it connects after the page first asks, so the session says it too
     glass: glassMode(),
     nativeGlass: nativeGlassSupported(),
@@ -2632,7 +2671,7 @@ function registerIpc() {
     lock.setEnabled(on);
     return lock.lockStatus();
   });
-  h('lock:now', () => { const locked = lock.lockNow(); if (locked) appWindows?.close(); return locked; }); // a lock hides the files too
+  h('lock:now', () => { const locked = lock.lockNow(); if (locked) { appWindows?.close(); for (const w of pageWins.values()) w.close(); } return locked; }); // a lock hides the files and pages too
   // A test start (scripts/smoke-test.mjs): Scorpion Voice fetches its voice and model by itself the first time, over 1 GB.
   const mayDownload = () => { if (process.env.SCORPION_NO_DOWNLOADS) throw new Error('Downloads are off for this start.'); };
   h('voice:install', async () => {
@@ -2778,7 +2817,7 @@ function registerIpc() {
       desktop.refreshRail();
       sendTaskbarInset();
     }
-    if (['taskbar', 'railAway', 'appsFull', 'orbBubbles', 'orbTiles', 'orbCaptions', 'orbTitle', 'fonts', 'access'].some((k) => k in patch)) send('settings:changed', next);
+    if (['taskbar', 'railAway', 'appsFull', 'orbBubbles', 'orbTiles', 'orbCaptions', 'orbTitle', 'fonts', 'access'].some((k) => k in patch) || pageWins.size) send('settings:changed', next);
     if (desktop.hosted() && ('fonts' in patch || 'access' in patch)) { try { applyOsFonts(next.fonts, { stillness: next.access?.stillness === true }); } catch (err) { console.error('fonts:', err.message); } }
     if (desktop.hosted() && ('theme' in patch || 'access' in patch)) { try { applyOsFrames(next); } catch (err) { console.error('window frames:', err.message); } }
     if ('appsFull' in patch) watchWindows();
@@ -3024,7 +3063,7 @@ function registerIpc() {
     if (action) { try { result = await winctl.quickAction(String(action), value || {}); } catch (err) { error = err.message; } }
     return { ...(await winctl.quickState({ wifiScan: Boolean(wifiScan), btScan: Boolean(btScan) })), result, error };
   });
-  h('shell:show', (view) => { showView(view || 'home'); return true; });
+  h('shell:show', (to) => { if (to?.view) showView(to.view, to); else showView(to || 'home'); return true; });
   // The keyboard's volume keys (each step is 2%).
   // Quick spoken controls (orb-commands.js parseQuickControl): a level (volume, brightness) or a window action, done at once.
   // Scorpion Voice: the window is the small orb, or opened up for Settings; hiding it keeps Scorpion in the tray.
@@ -3422,12 +3461,11 @@ function registerIpc() {
       const here = desktop.railEdge();
       const position = { label: 'Position', submenu: edges.map(([v, l]) => ({ label: l, type: 'radio', checked: here === v, click: () => set({ edge: v }) })) };
       const layoutMenu = { label: 'Layout', submenu: [['orbit', 'Edge rail'], ['bar', 'Classic bar']].map(([v, l]) => ({ label: l, type: 'radio', checked: t.layout === v, click: () => set({ layout: v }) })) };
-      // Scorpion OS: the tail or the side rail; the tail has choices of its own.
-      const dock = desktop.hosted() ? [{ label: 'Taskbar style', submenu: [['tail', 'Scorpion tail'], ['rail', 'Side rail']].map(([v, l]) => ({ label: l, type: 'radio', checked: (t.dock === 'rail' ? 'rail' : 'tail') === v, click: () => set({ dock: v }) })) }] : [];
-      if (desktop.hosted() && t.dock !== 'rail') {
+      // Scorpion OS: the tail, which has choices of its own.
+      if (desktop.hosted()) {
         const own = tailOptions(t.tail);
         const tail = (patch) => set({ tail: { ...own, ...patch } });
-        template = [{ label: 'Scorpion tail', enabled: false }, { type: 'separator' }, ...dock,
+        template = [{ label: 'Scorpion tail', enabled: false }, { type: 'separator' },
           ...Object.entries(TAIL_CHOICES).map(([key, c]) => ({ label: c.label, submenu: c.values.map(([v, l]) => ({ label: l, type: 'radio', checked: own[key] === v, click: () => tail({ [key]: v }) })) })),
           ...Object.entries(TAIL_SWITCHES).map(([key, [label]]) => ({ label, type: 'checkbox', checked: own[key], click: () => tail({ [key]: !own[key] }) })),
           autoHide,
@@ -3437,7 +3475,7 @@ function registerIpc() {
           item('Customize…', () => showView('settings', { section: 'layout' }))];
       } else
       // The same choices for every taskbar.
-      template = [{ label: 'Taskbar', enabled: false }, { type: 'separator' }, ...dock, layoutMenu, position, autoHide,
+      template = [{ label: 'Taskbar', enabled: false }, { type: 'separator' }, layoutMenu, position, autoHide,
         { label: 'Show app names', type: 'checkbox', checked: t.labels, click: () => set({ labels: !t.labels }) },
         { label: 'Center the apps', type: 'checkbox', checked: t.center, click: () => set({ center: !t.center }) },
         { label: 'Group the status icons in one dropdown', type: 'checkbox', checked: t.groupTray === true, click: () => set({ groupTray: t.groupTray !== true }) },
@@ -3799,8 +3837,8 @@ app.whenReady().then(async () => {
   if (LITE && !store.getSettings().liteFastTalk) store.updateSettings({ liteFastTalk: true, ...(store.getSettings().talkPauseSec === 2.5 ? { talkPauseSec: 1 } : {}) });
   // Windows: the helper (windows, the mouse, the taskbar's room) is built and kept here.
   winHelper.initHelper(path.join(app.getPath('userData'), 'bin'));
-  desktop.initShell({ plainDesktop: startsOnDesktop, BrowserWindow, screen, preload: path.join(__dirname, '..', 'preload.cjs'), dataDir: app.getPath('userData'), getMainWindow: () => win, showView, getLayout: () => taskbarSettings().layout, perf: currentPerf,
-    autoHide: () => taskbarSettings().autoHide === true, railAway: () => store.getSettings().railAway !== false, edge: () => taskbarSettings().edge || null, tail: () => taskbarSettings().dock !== 'rail', railSize: (key) => taskbarSettings().sizes?.[key] ?? null });
+  desktop.initShell({ plainDesktop: startsOnDesktop, hostExpected: () => OS_DESKTOP, BrowserWindow, screen, preload: path.join(__dirname, '..', 'preload.cjs'), dataDir: app.getPath('userData'), getMainWindow: () => win, showView, getLayout: () => taskbarSettings().layout, perf: currentPerf,
+    autoHide: () => taskbarSettings().autoHide === true, railAway: () => store.getSettings().railAway !== false, edge: () => taskbarSettings().edge || null, tail: () => OS_DESKTOP || taskbarSettings().dock !== 'rail', railSize: (key) => taskbarSettings().sizes?.[key] ?? null });
   // Performance follows the power cable when "Light on battery" is on.
   applyPerf();
   powerMonitor.on('on-battery', applyPerf);
@@ -3973,9 +4011,13 @@ app.on('second-instance', (e, argv) => {
   if (argv.includes('--osd')) { showOsd(argv[argv.indexOf('--osd') + 1] || 'volume'); return; }
   // --start (Super+S): the start menu in the tail's corner; Apps where there is no tail.
   if (argv.includes('--start')) {
-    if (desktop.hosted() && store.getSettings().taskbar?.dock !== 'rail') send('shell:start', true); else showView('apps');
+    if (desktop.hosted()) send('shell:start', true); else showView('apps');
     return;
   }
+  // --panel=quick|notify (Super+A, Super+N): the panel beside the clock.
+  const panel = argv.find((a) => a.startsWith('--panel='));
+  if (panel) { const name = panel.slice('--panel='.length); if (['quick', 'notify'].includes(name)) send('shell:start', name); return; }
+  if (argv.includes('--settings')) { showView('settings'); return; } // Super+I
   // --files=<folder> (Scorpion Files, usr/lib/scorpion-os/scorpion-files).
   const folder = argv.find((a) => a.startsWith('--files='));
   if (folder) { showFolder(folder.slice('--files='.length) || app.getPath('home'), { fresh: true }); return; }

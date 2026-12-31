@@ -6,9 +6,7 @@ proper place for panels: the compositor places them, keeps them on top, and
 keeps the rail's strip free for other windows), each one of Scorpion's own
 pages in WebKitGTK:
 
-  edge.html    the rail down the right edge, or the left, or along the top
-               or bottom (reserves its room, or hides until the pointer
-               touches the edge)
+  tail.html    the taskbar: the tail curling out of a corner
   notify.html  notification cards and the list, top right, clear of the rail
   quick.html   quick settings (Wi-Fi, Bluetooth, sound, brightness, battery)
   osd.html     the on-screen volume and brightness
@@ -53,7 +51,7 @@ except ImportError:
 RAIL = 76  # the rail down a side
 RAIL_ACROSS = 64  # the rail along the top or bottom
 START_WIDTH = 560  # the start menu, opened from the tail
-TRAY_WIDTH, TRAY_HEIGHT = 330, 52  # the clock and the computer's state, bottom right
+TRAY_WIDTH, TRAY_HEIGHT, TRAY_BOTTOM = 330, 72, 20  # the clock and the computer's state, bottom right, level with the Start button
 EDGE = 3  # the strip at a screen edge that brings a hidden panel back
 DEBUG = bool(os.environ.get("SCORPION_SHELL_DEBUG"))  # every message from the pages, in the log
 NOTIFY_WIDTH = 380
@@ -77,7 +75,7 @@ def rail_thickness(edge=None):
 def beside_rail():
     """The margins of a panel beside the taskbar: above the tray with the tail, else top right, clear of the rail."""
     if RAIL_AT["tail"]:
-        return {E.BOTTOM: 12 + TRAY_HEIGHT + 8, E.RIGHT: 12}
+        return {E.BOTTOM: TRAY_BOTTOM + TRAY_HEIGHT + 8, E.RIGHT: 12}
     edge = RAIL_AT["edge"]
     return {E.TOP: 8 + (rail_thickness() if edge == "top" else 0), E.RIGHT: 8 + (rail_thickness() if edge == "right" else 0)}
 
@@ -403,7 +401,7 @@ class Host:
         # The desktop's background, behind every window (right-click it for its menu).
         self.panels["wallpaper"] = Panel(self, "wallpaper.html", layer=GtkLayerShell.Layer.BACKGROUND, anchors={E.LEFT, E.RIGHT, E.TOP, E.BOTTOM}, width=-1, height=-1, exclusive=-1)
         # The clock and the computer's state, bottom right (the tray's page hides it while the taskbar is the rail).
-        self.panels["tray"] = Panel(self, "tray.html", layer=overlay, anchors={E.BOTTOM, E.RIGHT}, width=TRAY_WIDTH, height=TRAY_HEIGHT, margins={E.BOTTOM: 12, E.RIGHT: 12})
+        self.panels["tray"] = Panel(self, "tray.html", layer=overlay, anchors={E.BOTTOM, E.RIGHT}, width=TRAY_WIDTH, height=TRAY_HEIGHT, margins={E.BOTTOM: TRAY_BOTTOM, E.RIGHT: 12})
         self.panels["tray"].show_all()
         self.panels["wallpaper"].show_all()
         self.panels["edge"].show_all()
@@ -482,7 +480,8 @@ class Host:
         for name in ("tray", "edge"):
             panel = self.panels.get(name)
             if panel and (name == "tray" or RAIL_AT["tail"]):
-                GtkLayerShell.set_layer(panel, self.shell_layer())
+                if not (name == "tray" and getattr(panel, "raised", False)):
+                    GtkLayerShell.set_layer(panel, self.shell_layer())
 
     def dispatch(self, event, data):
         if event == "shell:behind":
@@ -576,22 +575,6 @@ class Host:
             self.rail_timer = GLib.timeout_add(600, self.rail_hide)
 
     # ---------- the tail ----------
-    def set_dock(self, dock):
-        """The taskbar's panel shows the tail (a corner) or the rail (an edge)."""
-        tail = dock == "tail"
-        panel = self.panels["edge"]
-        page = "tail.html" if tail else "edge.html"
-        if panel.page == page:
-            return
-        if tail:  # a hiding rail comes back first; the tail hides in its own way
-            self.rail_mode(False)
-        RAIL_AT["tail"] = tail
-        panel.page = page
-        panel.clicks(None)
-        for name in BESIDE_RAIL:
-            keep_beside(self.panels[name])
-        panel.load()
-
     def place_tail(self, msg):
         corner = str(msg.get("corner", "bottom-left"))
         width, height = int(msg.get("width") or 0), int(msg.get("height") or 0)
@@ -608,12 +591,15 @@ class Host:
             tray.hide()
             return
         width = max(160, min(600, int(msg.get("width") or TRAY_WIDTH)))
-        height = max(TRAY_HEIGHT, min(self.get_screen_height() - 24, int(msg.get("height") or TRAY_HEIGHT)))
+        height = max(48, min(self.get_screen_height() - 24, int(msg.get("height") or TRAY_HEIGHT)))
         side = E.LEFT if msg.get("side") == "left" else E.RIGHT
         for edge in (E.LEFT, E.RIGHT):
             GtkLayerShell.set_anchor(tray, edge, edge == side)
             GtkLayerShell.set_margin(tray, edge, 12 if edge == side else 0)
-        GtkLayerShell.set_layer(tray, self.shell_layer())
+        GtkLayerShell.set_margin(tray, E.BOTTOM, max(0, int(msg.get("bottom") or TRAY_BOTTOM)))
+        # Extended (or still sliding shut) it is above every window, Scorpion's own too.
+        tray.raised = bool(msg.get("open")) or height > 120
+        GtkLayerShell.set_layer(tray, GtkLayerShell.Layer.OVERLAY if tray.raised else self.shell_layer())
         tray.set_size_request(width, height)
         # Extended, it takes the keyboard, so a click elsewhere takes it away and the panel closes.
         opened = bool(msg.get("open"))
@@ -705,23 +691,10 @@ class Host:
 
         m = build(msg.get("items") or [])
         panel.menu = m  # kept alive while open
-        # A hiding rail stays while its menu is up.
-        if panel.page == "edge.html":
-            self.rail_held = True
-
-            def released(*_):
-                self.rail_held = False
-                if self.rail_hides and not self.rail_timer:
-                    self.rail_timer = GLib.timeout_add(800, self.rail_hide)
-            m.connect("deactivate", released)
         x, y = int(msg.get("x", 0)), int(msg.get("y", 0))
         rect = Gdk.Rectangle()
         rect.x, rect.y, rect.width, rect.height = x, y, 1, 1
-        # From the rail, menus open away from its edge (left of the pointer
-        # on the right edge, above it along the bottom).
         anchor = Gdk.Gravity.NORTH_WEST
-        if panel.page == "edge.html":
-            anchor = {"right": Gdk.Gravity.NORTH_EAST, "bottom": Gdk.Gravity.SOUTH_WEST}.get(RAIL_AT["edge"], Gdk.Gravity.NORTH_WEST)
         def pop():
             m.popup_at_rect(panel.get_window(), rect, Gdk.Gravity.NORTH_WEST, anchor, panel.press)
             return False
@@ -734,23 +707,10 @@ class Host:
 
     def handle(self, panel, msg):
         kind = msg.get("type")
-        if kind == "dock":
-            self.set_dock(str(msg.get("dock")))
-        elif kind == "tray":
+        if kind == "tray":
             self.place_tray(msg)
         elif kind == "tail":
             self.place_tail(msg)
-        elif kind == "rail":
-            if "autoHide" in msg:
-                self.rail_mode(bool(msg.get("autoHide")))
-            if "size" in msg:
-                # Dragged to a size of its own (0: the usual one).
-                size = int(msg.get("size") or 0)
-                RAIL_AT["size"] = max(44, min(170, size)) if size else None
-                if not msg.get("edge"):
-                    self.place_rail(RAIL_AT["edge"])
-            if msg.get("edge"):
-                self.place_rail(str(msg["edge"]))
         elif kind == "menu":
             self.menu(panel, msg)
         elif kind == "panel" and msg.get("name") == "start":

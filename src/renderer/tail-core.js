@@ -34,7 +34,7 @@ export function tailItems(items, max = SEGMENTS) {
 }
 
 const RADII = [30, 28, 26, 24, 23, 21, 20];
-const SCALE = { small: 0.82, medium: 1, large: 1.15 };
+export const SCALE = { small: 0.82, medium: 1, large: 1.15 };
 const PANEL = { curl: [380, 370], straight: [600, 260], up: [260, 600] }; // the window it needs, at medium size
 const MARGIN = 56; // the base button's middle, from both edges of the corner
 

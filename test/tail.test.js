@@ -45,8 +45,8 @@ test('folded, the segments are in the base and only the button and stinger take 
 
 test('the shell host loads the tail and places it where its page says', () => {
   const host = read('os/rootfs/usr/lib/scorpion-os/scorpion-shell');
-  assert.match(host, /page = "tail\.html" if tail else "edge\.html"/);
-  assert.match(host, /kind == "dock"/);
+  assert.match(host, /Panel\(self, "tail\.html"/);
+  assert.doesNotMatch(host, /edge\.html"|set_dock|kind == "rail"/); // no side rail on Scorpion OS
   assert.match(host, /kind == "tail"/);
   assert.match(read('src/renderer/edge.js'), /type: 'dock', dock: 'tail'/);
   assert.equal(SHELL_EVENTS.onVoiceState, 'shell:voice');

@@ -118,7 +118,6 @@ async function applySettings(settings) {
   const s = settings || (await api.state().catch(() => null))?.settings;
   if (!s) return;
   const t = s.taskbar || {};
-  if (t.dock === 'rail') { api.host?.({ type: 'dock', dock: 'rail' }); return; }
   if (s.theme) document.documentElement.dataset.theme = s.theme;
   options = tailOptions(t.tail);
   autoHide = t.autoHide === true;
@@ -173,7 +172,8 @@ $('#base').addEventListener('click', () => {
 });
 // The start menu, just clear of the button (the button, or Super+S).
 const openStart = () => !installing && api.host({ type: 'panel', name: 'start', corner: options.corner, offset: Math.round(layout.base.r + 56 * layout.k + 8) });
-api.onShellStart?.(openStart);
+// Super+S opens Start; Super+A and Super+N come the same way, with the panel's name.
+api.onShellStart?.((what) => (what === 'quick' || what === 'notify' ? api.host({ type: 'panel', name: what, toggle: true }) : openStart()));
 $('#sting').addEventListener('click', () => api.shellGlance('talk').catch(() => {}));
 // A tail that hides itself comes out while the pointer is on it.
 let away = 0;

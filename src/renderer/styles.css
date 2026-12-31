@@ -1355,3 +1355,8 @@ body.os-settings #view-settings [data-sec], body.os-settings .os-row { box-sizin
 body.os-settings #view-settings [data-sec] [data-sec], body.os-settings #view-settings [data-sec] .os-row { border: 0; background: none; padding: 8px 0; }
 body.os-settings #view-settings [data-sec].hidden { display: none; }
 .os-user { font-family: var(--font-title, var(--font-ui)); font-weight: 600; padding: 4px 12px 10px; }
+
+/* Scorpion OS: a page in its own window has the window's title bar, not the app's ways around. */
+body.page-window .app { grid-template-columns: 1fr; }
+body.page-orb #settings-header, body.page-orb #os-spine { display: none; }
+body.page-window .sidebar, body.page-window .sidebar-toggle, body.page-window #homebar, body.page-window #settings-home, body.page-window #back-to-chat { display: none; }
