@@ -17,7 +17,7 @@ let closing = 0;
 const CLOSED = 52;
 const OPEN = 360;
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const place = () => api.host?.({ type: 'tray', visible: tail && !installing, side, width: open || closing ? 330 : live ? 340 : 190, height: open || closing ? OPEN : CLOSED });
+const place = () => api.host?.({ type: 'tray', open, visible: tail && !installing, side, width: open || closing ? 330 : live ? 340 : 190, height: open || closing ? OPEN : CLOSED });
 
 // Extends (the window grows first, then the panel slides up in it) or collapses (the other way round).
 function extend(next) {
@@ -32,6 +32,10 @@ function extend(next) {
     $('#clock').setAttribute('aria-expanded', String(open));
   });
 }
+
+// The shell closes it on a click anywhere else (scorpion-shell, place_tray).
+window.scorpionPanel = { close: () => extend(false) };
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') extend(false); });
 
 function tick() {
   const now = new Date();

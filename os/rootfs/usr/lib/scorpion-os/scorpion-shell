@@ -25,6 +25,7 @@ notifications go to Scorpion, which keeps them and shows them here.
 import base64
 import json
 import os
+import subprocess
 import sys
 import threading
 import time
@@ -64,7 +65,7 @@ E = GtkLayerShell.Edge
 EDGES = {"left": E.LEFT, "right": E.RIGHT, "top": E.TOP, "bottom": E.BOTTOM}
 # Which edge the rail is on, and a size of the user's own (dragged), as its
 # page says from Scorpion's settings.
-RAIL_AT = {"edge": "right", "size": None, "tail": False}
+RAIL_AT = {"edge": "right", "size": None, "tail": True}  # the tail, unless its page says the rail was picked
 
 
 def rail_thickness(edge=None):
@@ -394,7 +395,8 @@ class Host:
         # All on the overlay layer: Scorpion's full mode is a full-screen
         # window, which compositors draw above the top layer.
         overlay = GtkLayerShell.Layer.OVERLAY
-        self.panels["edge"] = Panel(self, "edge.html", layer=overlay, anchors={E.RIGHT, E.TOP, E.BOTTOM}, width=RAIL, height=-1, exclusive=RAIL)  # until its page says where (place_rail)
+        # The tail from the start: loading the side rail first, then swapping, made the old taskbar flash up.
+        self.panels["edge"] = Panel(self, "tail.html", layer=overlay, anchors={E.BOTTOM, E.LEFT}, width=320, height=320)  # until its page says where (place_tail)
         self.panels["notify"] = Panel(self, "notify.html", layer=overlay, anchors={E.TOP, E.RIGHT}, width=NOTIFY_WIDTH, height=1, margins=beside_rail())
         self.panels["quick"] = Panel(self, "quick.html", layer=overlay, anchors={E.TOP, E.RIGHT}, width=QUICK_WIDTH, height=1, margins=beside_rail())
         self.panels["osd"] = Panel(self, "osd.html", layer=overlay, anchors={E.BOTTOM}, width=340, height=90, margins={E.BOTTOM: 90})
@@ -405,6 +407,8 @@ class Host:
         self.panels["tray"].show_all()
         self.panels["wallpaper"].show_all()
         self.panels["edge"].show_all()
+        self.panels["edge"].clicks_in([])  # nothing of it takes the pointer until the tail is drawn
+        GLib.timeout_add(800, self.center_pointer)
         self.panels["start"] = Panel(self, "start.html", layer=overlay, anchors={E.BOTTOM, E.LEFT}, width=START_WIDTH, height=1)
         for name in ("notify", "quick", "osd", "start"):
             self.panels[name].show_all()
@@ -415,6 +419,8 @@ class Host:
             self.panels[name].connect("focus-out-event", self.on_panel_focus_out)
         self.panels["tray"].view.connect("button-press-event", lambda *_: self.close_beside_rail())
         self.panels["wallpaper"].view.connect("button-press-event", lambda *_: self.close_beside_rail())
+        self.panels["wallpaper"].view.connect("button-press-event", lambda *_: self.panels["tray"].js("window.scorpionPanel && window.scorpionPanel.close()"))
+        self.panels["tray"].connect("focus-out-event", self.on_panel_focus_out)
         # The pointer on the rail (it stays) or leaving it (a hiding rail goes).
         edge = self.panels["edge"]
         edge.add_events(Gdk.EventMask.ENTER_NOTIFY_MASK | Gdk.EventMask.LEAVE_NOTIFY_MASK)
@@ -609,6 +615,14 @@ class Host:
             GtkLayerShell.set_margin(tray, edge, 12 if edge == side else 0)
         GtkLayerShell.set_layer(tray, self.shell_layer())
         tray.set_size_request(width, height)
+        # Extended, it takes the keyboard, so a click elsewhere takes it away and the panel closes.
+        opened = bool(msg.get("open"))
+        if opened != getattr(tray, "opened", False):
+            tray.opened = opened
+            if opened:
+                self.take_keyboard(tray)
+            else:
+                GtkLayerShell.set_keyboard_mode(tray, GtkLayerShell.KeyboardMode.NONE)
         tray.resize(width, height)
         tray.show_all()
 
@@ -779,6 +793,20 @@ class Host:
         elif kind == "notifyCloseAll":
             for nid in list(self.notifications.open):
                 self.notifications.closed(nid, 2)
+
+    def center_pointer(self):
+        """The pointer starts in the middle of the screen; once a login, not when the shell restarts."""
+        mark = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "scorpion-pointer-centred")
+        if os.path.exists(mark):
+            return False
+        w, h = self.get_screen_size()
+        try:
+            open(mark, "w").close()
+            for x, y in ((-30000, -30000), (w // 2, h // 2)):  # it only moves by steps: to the corner, then in
+                subprocess.run(["wlrctl", "pointer", "move", str(x), str(y)], check=False, timeout=5)
+        except (OSError, subprocess.SubprocessError) as e:
+            log("could not centre the pointer:", e)
+        return False
 
     def get_screen_size(self):
         display = Gdk.Display.get_default()

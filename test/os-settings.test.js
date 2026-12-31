@@ -115,3 +115,22 @@ test('the bottom margin for windows leaves the tail, the bar and the clock where
   assert.match(read('os/rootfs/usr/lib/scorpion-os/scorpion-shell'), /set_exclusive_zone\(self, exclusive or -1\)/);
   assert.match(read('src/main/orb-float.js'), /barBounds\(screen\.getPrimaryDisplay\(\)\.bounds, lift\(\), collapsed\)/);
 });
+
+test('popouts close on a click elsewhere, every app has three window buttons, and windows snap to quarters', () => {
+  const read = (f) => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
+  assert.match(read('src/renderer/tray.js'), /window\.scorpionPanel = \{ close/);
+  assert.match(read('os/rootfs/usr/lib/scorpion-os/scorpion-shell'), /\["tray"\]\.connect\("focus-out-event"/);
+  assert.match(read('src/main/orb-float.js'), /card\.on\('blur', away\)/);
+  assert.match(read('os/rootfs/usr/share/glib-2.0/schemas/90_scorpion.gschema.override'), /button-layout='appmenu:minimize,maximize,close'/);
+  const rc = read('os/rootfs/usr/share/scorpion/labwc/rc.xml');
+  for (const r of ['top-left', 'top-right', 'bottom-left', 'bottom-right']) assert.match(rc, new RegExp(`SnapToRegion" region="${r}"`));
+});
+
+test('the splash stays centred when the screen changes size, the pointer starts in the middle, and no rail flashes before the tail', () => {
+  const read = (f) => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
+  assert.match(read('os/rootfs/usr/share/plymouth/themes/scorpion/scorpion.script'), /fun refresh\(\) \{\s+place\(\);/);
+  const shell = read('os/rootfs/usr/lib/scorpion-os/scorpion-shell');
+  assert.match(shell, /Panel\(self, "tail\.html"/);
+  assert.doesNotMatch(shell, /Panel\(self, "edge\.html"/);
+  assert.match(shell, /"wlrctl", "pointer", "move"/);
+});

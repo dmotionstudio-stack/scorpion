@@ -42,6 +42,14 @@
   <!-- Maximized, snapped and new windows stop above the Start button, the assistant bar and the clock. -->
   <margin bottom="96" />
 
+  <!-- Quarters of the screen, for any app: hold Ctrl while dragging a window into one, or Super+Alt+1 to 4. -->
+  <regions>
+    <region name="top-left" x="0%" y="0%" width="50%" height="50%" />
+    <region name="top-right" x="50%" y="0%" width="50%" height="50%" />
+    <region name="bottom-left" x="0%" y="50%" width="50%" height="50%" />
+    <region name="bottom-right" x="50%" y="50%" width="50%" height="50%" />
+  </regions>
+
   <focus>
     <followMouse>no</followMouse>
     <raiseOnFocus>no</raiseOnFocus>
@@ -62,6 +70,10 @@
     <keybind key="W-Down"><action name="Iconify" /></keybind>
     <keybind key="W-Left"><action name="SnapToEdge" direction="left" /></keybind>
     <keybind key="W-Right"><action name="SnapToEdge" direction="right" /></keybind>
+    <keybind key="W-A-1"><action name="SnapToRegion" region="top-left" /></keybind>
+    <keybind key="W-A-2"><action name="SnapToRegion" region="top-right" /></keybind>
+    <keybind key="W-A-3"><action name="SnapToRegion" region="bottom-left" /></keybind>
+    <keybind key="W-A-4"><action name="SnapToRegion" region="bottom-right" /></keybind>
     <!-- The system -->
     <keybind key="W-Return"><action name="Execute" command="x-terminal-emulator" /></keybind>
     <keybind key="W-e"><action name="Execute" command="/usr/lib/scorpion-os/scorpion-files" /></keybind>

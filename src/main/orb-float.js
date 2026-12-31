@@ -62,9 +62,13 @@ export function createOrbFloat({ getCollapsed = () => false, saveCollapsed = () 
     if (process.platform !== 'linux') return;
     for (const ms of [150, 600, 1500]) setTimeout(move, ms);
   }
+  // Scorpion OS: a click outside the assistant's panel closes it (not one on the bar, whose own button opens and closes it).
+  function away() {
+    setTimeout(() => { if (panel && ![orb, card].some((w) => alive(w) && w.isFocused?.())) { panel = false; tell(); } }, 150);
+  }
   function show() {
-    if (!alive(orb)) { orb = make(desktop ? 'orb-float.html?bar' : 'orb-float.html', TITLE, startBounds(), desktop); orb.on('closed', () => { orb = null; }); }
-    if (!alive(card)) { card = make('orb-float.html?card', `${TITLE} card`, { width: CARD.width, height: CARD.minHeight }, desktop); card.on('closed', () => { card = null; }); }
+    if (!alive(orb)) { orb = make(desktop ? 'orb-float.html?bar' : 'orb-float.html', TITLE, startBounds(), desktop); orb.on('closed', () => { orb = null; }); if (desktop) orb.on('blur', away); }
+    if (!alive(card)) { card = make('orb-float.html?card', `${TITLE} card`, { width: CARD.width, height: CARD.minHeight }, desktop); card.on('closed', () => { card = null; }); if (desktop) card.on('blur', away); }
     if (!orb.isVisible()) {
       const at = startBounds();
       orb.setBounds(at); orb.showInactive(); orb.moveTop();
