@@ -141,3 +141,26 @@ test("on Scorpion OS's desktop the assistant is a bar at the bottom centre that 
   assert.equal(away.y + away.height, AREA.y + AREA.height);
   assert.ok(away.height < b.height && away.width < b.width);
 });
+
+test("the bar goes back to the bottom after it is shut and opened, wherever the window manager put it", () => {
+  let orb;
+  class Win {
+    constructor(o) { this.b = { x: 0, y: 0, width: o.width, height: o.height }; this.vis = false; this.webContents = { on() {}, isLoading: () => false, send() {} }; orb ||= this; }
+    loadURL() { return Promise.resolve(); } on() {} setVisibleOnAllWorkspaces() {} moveTop() {} focus() {} isFocused() { return false; }
+    isDestroyed() { return false; } isVisible() { return this.vis; } showInactive() { this.vis = true; } hide() { this.vis = false; }
+    getBounds() { return { ...this.b }; } setBounds(b) { this.b = { ...b }; } destroy() {}
+  }
+  const bounds = { x: 0, y: 0, width: 1280, height: 800 };
+  const display = { bounds, workArea: bounds };
+  const f = createOrbFloat({ BrowserWindow: Win, preload: 'p', desktop: true, getSaved: () => null, save() {}, onMode() {},
+    screen: { getPrimaryDisplay: () => display, getDisplayMatching: () => display, getDisplayNearestPoint: () => display } });
+  f.set(true, { hidden: true });
+  f.report({ on: true, state: 'standby' });
+  const docked = orb.getBounds();
+  assert.equal(docked.y + docked.height, 800);
+  f.collapse(true);
+  orb.b = { ...orb.b, y: 350 }; // put in the middle of the screen
+  f.collapse(false);
+  assert.deepEqual(orb.getBounds(), docked);
+  f.stop();
+});

@@ -60,16 +60,45 @@ export function createOrbFloat({ getCollapsed = () => false, saveCollapsed = () 
   // screen is honoured, so it is asked again (as the rail does, shell.js).
   function placeAgain(move) {
     if (process.platform !== 'linux') return;
-    for (const ms of [150, 600, 1500]) setTimeout(move, ms);
+    for (const ms of [150, 600, 1500, 4000]) setTimeout(move, ms);
+  }
+  // Scorpion OS's bar stays at the bottom. labwc puts a window that changed size in the middle of the screen, and a
+  // move to where Chromium thinks it already is isn't sent at all: so it is moved a pixel off first.
+  let strays = 0;
+  let strayTimer = null;
+  function placeBar() {
+    if (!alive(orb)) return;
+    const at = startBounds();
+    if (process.platform === 'linux') orb.setBounds({ ...at, y: at.y - 1 });
+    orb.setBounds(at);
+    placeCard();
+  }
+  function dock() {
+    strays = 0;
+    placeBar();
+    placeAgain(placeBar);
+  }
+  // Moved by the window manager afterwards: put back (a few times at most, so the two never chase each other).
+  function strayed() {
+    clearTimeout(strayTimer);
+    strayTimer = setTimeout(() => {
+      if (!alive(orb) || strays >= 5) return;
+      const at = startBounds();
+      const now = orb.getBounds();
+      if (Math.abs(now.x - at.x) <= 2 && Math.abs(now.y - at.y) <= 2) return;
+      strays += 1;
+      placeBar();
+    }, 400);
   }
   // Scorpion OS: a click outside the assistant's panel closes it (not one on the bar, whose own button opens and closes it).
   function away() {
     setTimeout(() => { if (panel && ![orb, card].some((w) => alive(w) && w.isFocused?.())) { panel = false; tell(); } }, 150);
   }
   function show() {
-    if (!alive(orb)) { orb = make(desktop ? 'orb-float.html?bar' : 'orb-float.html', TITLE, startBounds(), desktop); orb.on('closed', () => { orb = null; }); if (desktop) orb.on('blur', away); }
+    if (!alive(orb)) { orb = make(desktop ? 'orb-float.html?bar' : 'orb-float.html', TITLE, startBounds(), desktop); orb.on('closed', () => { orb = null; }); if (desktop) { orb.on('blur', away); orb.on('move', strayed); orb.on('resize', strayed); } }
     if (!alive(card)) { card = make('orb-float.html?card', `${TITLE} card`, { width: CARD.width, height: CARD.minHeight }, desktop); card.on('closed', () => { card = null; }); if (desktop) card.on('blur', away); }
     if (!orb.isVisible()) {
+      if (desktop) { orb.showInactive(); orb.moveTop(); dock(); return; }
       const at = startBounds();
       orb.setBounds(at); orb.showInactive(); orb.moveTop();
       placeAgain(() => { if (alive(orb)) { orb.setBounds(at); placeCard(); } });
@@ -116,7 +145,7 @@ export function createOrbFloat({ getCollapsed = () => false, saveCollapsed = () 
       if (collapsed) panel = false;
       tell();
       // Collapsing waits for the bar to slide out; extending makes the room first.
-      const fit = () => { if (alive(orb)) { orb.setBounds(startBounds()); placeCard(); } };
+      const fit = () => { if (alive(orb)) dock(); };
       if (collapsed) setTimeout(fit, 280); else fit();
       return true;
     },
@@ -148,7 +177,7 @@ export function createOrbFloat({ getCollapsed = () => false, saveCollapsed = () 
     // The card's page measured its words: this high (0: nothing to show).
     card(height) { cardHeight = Math.max(0, Number(height) || 0); placeCard(); return true; },
     // A screen was added, removed or changed: both stay on it.
-    keep() { if (alive(orb) && orb.isVisible()) { orb.setBounds(startBounds()); placeCard(); } },
-    stop() { clearTimeout(saveTimer); on = false; close(); },
+    keep() { if (!alive(orb) || !orb.isVisible()) return; if (desktop) dock(); else { orb.setBounds(startBounds()); placeCard(); } },
+    stop() { clearTimeout(saveTimer); clearTimeout(strayTimer); on = false; close(); },
   };
 }
