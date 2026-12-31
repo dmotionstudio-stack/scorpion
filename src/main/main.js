@@ -2276,13 +2276,14 @@ const accessSettings = () => ({ bigText: false, screenReader: false, keyboard: f
 // the screen reader and keyboard are the system's own.
 // The interface size (Settings → Look): Scorpion's whole window zoomed, plus the bigger text switch (ui-scale.js).
 function currentZoom() {
-  const width = (() => { try { return screen.getPrimaryDisplay().size.width; } catch { return 0; } })();
-  return uiZoom({ uiScale: store.getSettings().uiScale, widthPx: width, bigText: accessSettings().bigText });
+  const size = (() => { try { return screen.getPrimaryDisplay().size; } catch { return { width: 0, height: 0 }; } })();
+  return uiZoom({ uiScale: store.getSettings().uiScale, widthPx: size.width, heightPx: size.height, bigText: accessSettings().bigText });
 }
 async function applyZoom() {
   if (win && !win.isDestroyed()) win.webContents.setZoomFactor(currentZoom());
   if (previewPane && win && !win.isDestroyed()) previewPane.rezoom(win.webContents.getZoomFactor()); // the browser view follows the zoom
   sendTaskbarInset(); // the rail's room is counted in the page's own pixels
+  orbFloat?.keep(); // Scorpion OS's bar is sized by the zoom
   await winctl.textScale(Math.min(2, currentZoom())); // the system's own apps (GTK) follow on Scorpion OS
 }
 async function applyAccess(a = accessSettings(), only = ACCESS_FEATURES) {
@@ -3918,7 +3919,7 @@ app.whenReady().then(async () => {
   orbPet = createOrbPet({ BrowserWindow, screen, preload: path.join(__dirname, '..', 'preload.cjs'), windowRects: winctl.windowRects, enabled: () => store.getSettings().orbPet !== false,
     onClick: () => { if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } } });
   if (!LITE) {
-    orbFloat = createOrbFloat({ mirrors: () => (appWindows?.orb ? [appWindows.orb] : []), BrowserWindow, screen, preload: path.join(__dirname, '..', 'preload.cjs'), getSaved: () => store.getSettings().orbFloatPlace, save: (p) => store.updateSettings({ orbFloatPlace: p }), getCollapsed: () => store.getSettings().barCollapsed, saveCollapsed: (v) => store.updateSettings({ barCollapsed: v }), onMode: (m) => send('float:mode', { ...m, desktop: OS_DESKTOP }), desktop: OS_DESKTOP,
+    orbFloat = createOrbFloat({ mirrors: () => (appWindows?.orb ? [appWindows.orb] : []), BrowserWindow, screen, preload: path.join(__dirname, '..', 'preload.cjs'), getSaved: () => store.getSettings().orbFloatPlace, save: (p) => store.updateSettings({ orbFloatPlace: p }), getCollapsed: () => store.getSettings().barCollapsed, saveCollapsed: (v) => store.updateSettings({ barCollapsed: v }), onMode: (m) => send('float:mode', { ...m, desktop: OS_DESKTOP }), desktop: OS_DESKTOP, zoom: currentZoom,
       // A tail lying along the bottom would be under the bar.
       lift: () => { const t = store.getSettings().taskbar?.tail; return t?.shape === 'straight' && !String(t.corner || 'bottom-left').startsWith('top') ? BAR.lift : 0; } });
     for (const e of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(e, () => orbFloat.keep());

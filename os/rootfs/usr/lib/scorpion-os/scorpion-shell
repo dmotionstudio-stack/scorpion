@@ -72,6 +72,28 @@ def rail_thickness(edge=None):
     return RAIL_ACROSS if (edge or RAIL_AT["edge"]) in ("top", "bottom") else RAIL
 
 
+# The interface's size on this screen: Scorpion chooses it from the screen (ui-scale.js) and writes it as the
+# system's text size. The panels are sized in the pages' own pixels and multiplied by it, and the pages are zoomed by
+# the same amount, so what a page draws always fits its panel: laptop, monitor, TV or projector.
+SCALE = 1.0
+
+
+def px(v):
+    """A size in the pages' pixels, in the screen's (-1, "as wide as it is anchored", stays)."""
+    return v if v < 0 else int(round(v * SCALE))
+
+
+def unpx(v):
+    return int(v / SCALE)
+
+
+def margin(window, edge, value):
+    if not hasattr(window, "margins"):
+        window.margins = {}
+    window.margins[edge] = value
+    GtkLayerShell.set_margin(window, edge, px(value))
+
+
 def beside_rail():
     """The margins of a panel beside the taskbar: above the tray with the tail, else top right, clear of the rail."""
     if RAIL_AT["tail"]:
@@ -85,9 +107,9 @@ def keep_beside(window, extra=0):
     margins = beside_rail()
     for side in (E.TOP, E.BOTTOM):
         GtkLayerShell.set_anchor(window, side, side in margins)
-        GtkLayerShell.set_margin(window, side, margins[side] + extra if side in margins else 0)
+        margin(window, side, margins[side] + extra if side in margins else 0)
     GtkLayerShell.set_anchor(window, E.RIGHT, True)
-    GtkLayerShell.set_margin(window, E.RIGHT, margins[E.RIGHT])
+    margin(window, E.RIGHT, margins[E.RIGHT])
 
 
 def log(*args):
@@ -159,6 +181,7 @@ class Panel(Gtk.Window):
         manager.register_script_message_handler("scorpionShell")
         manager.connect("script-message-received::scorpionShell", self.on_message)
         self.view = WebKit2.WebView.new_with_user_content_manager(manager)
+        self.view.set_zoom_level(SCALE)
         self.view.set_background_color(Gdk.RGBA(0, 0, 0, 0))
         settings = self.view.get_settings()
         settings.set_enable_developer_extras(False)
@@ -170,6 +193,24 @@ class Panel(Gtk.Window):
         self.view.connect("button-release-event", self.on_release)
         self.add(self.view)
         self.load()
+
+    def set_size_request(self, width, height):
+        self.size_css = (width, height)
+        super().set_size_request(px(width), px(height))
+
+    def resize(self, width, height):
+        super().resize(max(1, px(width)), max(1, px(height)))
+
+    def rescale(self):
+        """The screen or the interface size changed: the same panel, at the new size."""
+        self.view.set_zoom_level(SCALE)
+        width, height = getattr(self, "size_css", (-1, -1))
+        self.set_size_request(width, height)
+        super().resize(max(1, px(width)), max(1, px(height)))
+        for edge, value in getattr(self, "margins", {}).items():
+            margin(self, edge, value)
+        if getattr(self, "rects", None) is not None:
+            self.clicks_in(self.rects)
 
     def on_press(self, _view, event):
         self.press, self.held = event.copy(), True
@@ -187,7 +228,7 @@ class Panel(Gtk.Window):
         for edge in (E.LEFT, E.RIGHT, E.TOP, E.BOTTOM):
             GtkLayerShell.set_anchor(self, edge, edge in anchors)
         for edge in (E.LEFT, E.RIGHT, E.TOP, E.BOTTOM):
-            GtkLayerShell.set_margin(self, edge, (margins or {}).get(edge, 0))
+            margin(self, edge, (margins or {}).get(edge, 0))
         # -1: a panel that keeps no room of its own stays at the screen's edge, inside the margin windows keep clear.
         GtkLayerShell.set_exclusive_zone(self, exclusive or -1)
         mode = {"none": GtkLayerShell.KeyboardMode.NONE, "exclusive": GtkLayerShell.KeyboardMode.EXCLUSIVE, "on-demand": GtkLayerShell.KeyboardMode.ON_DEMAND}[keyboard]
@@ -206,7 +247,8 @@ class Panel(Gtk.Window):
             return
         # (GDK takes no "none" here from Python: everywhere is a region as
         # big as any screen.)
-        x, y, w, h = rect if rect is not None else (0, 0, 1 << 15, 1 << 15)
+        self.rects = None
+        x, y, w, h = [px(v) for v in rect] if rect is not None else (0, 0, 1 << 15, 1 << 15)
         region = cairo.Region(cairo.RectangleInt(x, y, w, h)) if w > 0 and h > 0 else cairo.Region()
         win.input_shape_combine_region(region, 0, 0)
 
@@ -215,7 +257,8 @@ class Panel(Gtk.Window):
         win = self.get_window()
         if not win or cairo is None:
             return
-        parts = [cairo.RectangleInt(*(int(v) for v in r)) for r in rects if len(r) == 4]
+        self.rects = rects
+        parts = [cairo.RectangleInt(*(px(v) for v in r)) for r in rects if len(r) == 4]
         win.input_shape_combine_region(cairo.Region(parts), 0, 0)
 
     def js(self, code):
@@ -602,8 +645,8 @@ class Host:
         side = E.LEFT if msg.get("side") == "left" else E.RIGHT
         for edge in (E.LEFT, E.RIGHT):
             GtkLayerShell.set_anchor(tray, edge, edge == side)
-            GtkLayerShell.set_margin(tray, edge, 12 if edge == side else 0)
-        GtkLayerShell.set_margin(tray, E.BOTTOM, max(0, int(msg.get("bottom") or TRAY_BOTTOM)))
+            margin(tray, edge, 12 if edge == side else 0)
+        margin(tray, E.BOTTOM, max(0, int(msg.get("bottom") or TRAY_BOTTOM)))
         # Extended (or still sliding shut) it is above every window, Scorpion's own too.
         tray.raised = bool(msg.get("open")) or height > 120
         GtkLayerShell.set_layer(tray, GtkLayerShell.Layer.OVERLAY if tray.raised else self.shell_layer())
@@ -626,7 +669,7 @@ class Host:
         h = E.RIGHT if corner.endswith("right") else E.LEFT
         offset = max(0, min(300, int(msg.get("offset") or 0)))
         panel = self.panels["start"]
-        panel.place(layer=GtkLayerShell.Layer.OVERLAY, anchors={v, h}, width=START_WIDTH, height=max(1, panel.get_allocated_height()), margins={v: offset, h: 12})
+        panel.place(layer=GtkLayerShell.Layer.OVERLAY, anchors={v, h}, width=START_WIDTH, height=max(1, unpx(panel.get_allocated_height())), margins={v: offset, h: 12})
         panel.start_offset = offset
         # A small screen: the menu is no taller than the room above the tail, and its middle scrolls.
         panel.js(f"document.documentElement.style.setProperty('--room', '{self.get_screen_height() - offset - 16}px')")
@@ -700,7 +743,7 @@ class Host:
         panel.menu = m  # kept alive while open
         x, y = int(msg.get("x", 0)), int(msg.get("y", 0))
         rect = Gdk.Rectangle()
-        rect.x, rect.y, rect.width, rect.height = x, y, 1, 1
+        rect.x, rect.y, rect.width, rect.height = px(x), px(y), 1, 1
         anchor = Gdk.Gravity.NORTH_WEST
         def pop():
             m.popup_at_rect(panel.get_window(), rect, Gdk.Gravity.NORTH_WEST, anchor, panel.press)
@@ -769,7 +812,7 @@ class Host:
         w, h = self.get_screen_size()
         try:
             open(mark, "w").close()
-            for x, y in ((-30000, -30000), (w // 2, h // 2)):  # it only moves by steps: to the corner, then in
+            for x, y in ((-30000, -30000), (px(w) // 2, px(h) // 2)):  # it only moves by steps: to the corner, then in
                 subprocess.run(["wlrctl", "pointer", "move", str(x), str(y)], check=False, timeout=5)
         except (OSError, subprocess.SubprocessError) as e:
             log("could not centre the pointer:", e)
@@ -779,12 +822,36 @@ class Host:
         display = Gdk.Display.get_default()
         mon = display.get_primary_monitor() or display.get_monitor(0)
         g = mon.get_geometry() if mon else None
-        return (g.width, g.height) if g else (1920, 1080)
+        return (unpx(g.width), unpx(g.height)) if g else (1920, 1080)
 
     def get_screen_height(self):
         display = Gdk.Display.get_default()
         mon = display.get_primary_monitor() or display.get_monitor(0)
-        return mon.get_geometry().height if mon else 1080
+        return unpx(mon.get_geometry().height) if mon else 1080
+
+
+def follow_scale(host):
+    """Takes the interface size Scorpion set, now and whenever it or the screens change."""
+    global SCALE
+    # The pages are zoomed here (Panel): the system's text size must not enlarge them a second time.
+    gtk = Gtk.Settings.get_default()
+    gtk.set_property("gtk-xft-dpi", 96 * 1024)
+    interface = Gio.Settings.new("org.gnome.desktop.interface")
+    menus = Gtk.CssProvider()
+    Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), menus, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+
+    def apply(*_args):
+        global SCALE
+        SCALE = max(1.0, min(2.5, interface.get_double("text-scaling-factor")))
+        menus.load_from_data(f"menu, menuitem {{ font-size: {int(SCALE * 100)}%; }}".encode())
+        for panel in host.panels.values():
+            panel.rescale()
+        log("interface size:", SCALE)
+
+    apply()
+    interface.connect("changed::text-scaling-factor", apply)
+    Gdk.Screen.get_default().connect("monitors-changed", apply)
+    host.interface = interface  # kept, or its changes stop coming
 
 
 def main():
@@ -792,6 +859,7 @@ def main():
         log("this compositor has no layer-shell; Scorpion shows its own panels")
         return 1
     host = Host()
+    follow_scale(host)
     GLib.idle_add(host.start)
     Gtk.main()
     return 0

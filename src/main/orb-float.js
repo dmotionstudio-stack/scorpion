@@ -10,7 +10,7 @@ const TITLE = 'Scorpion voice'; // Scorpion OS keeps windows with this title on 
 
 // desktop: Scorpion OS's desktop assistant: a bar at the bottom centre instead of the orb, typed into (so it takes the keyboard), with
 // its words and panel just above it. It stays where it is: no dragging or resizing. lift(): how far up, to clear the taskbar.
-export function createOrbFloat({ getCollapsed = () => false, saveCollapsed = () => {}, BrowserWindow, screen, preload, getSaved, save, onMode, desktop = false, lift = () => 0, mirrors = () => [] }) {
+export function createOrbFloat({ getCollapsed = () => false, saveCollapsed = () => {}, BrowserWindow, screen, preload, getSaved, save, onMode, desktop = false, zoom = () => 1, lift = () => 0, mirrors = () => [] }) {
   let orb = null;
   let card = null;
   let on = false; // Scorpion is away: its window was told to go on with the voice
@@ -34,13 +34,17 @@ export function createOrbFloat({ getCollapsed = () => false, saveCollapsed = () 
       webPreferences: { preload, contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false },
     });
     if (process.platform === 'darwin') w.setVisibleOnAllWorkspaces(true, { skipTransformProcessType: true });
-    w.webContents.on('did-finish-load', () => { if (last && !w.isDestroyed()) w.webContents.send('float:state', state(last)); });
+    w.webContents.on('did-finish-load', () => { if (desktop && !w.isDestroyed()) w.webContents.setZoomFactor?.(k()); if (last && !w.isDestroyed()) w.webContents.send('float:state', state(last)); });
     w.loadURL(`scorpion://app/${page}`).catch(() => {});
     return w;
   }
 
+  // Scorpion OS: the pages are zoomed by the interface size, so the windows are that much bigger: placed in the pages' own
+  // pixels, then multiplied.
+  const k = () => (desktop ? Math.max(1, Number(zoom()) || 1) : 1);
+  const scaled = (b, f) => ({ x: Math.round(b.x * f), y: Math.round(b.y * f), width: Math.round(b.width * f), height: Math.round(b.height * f) });
   function startBounds() {
-    if (desktop) return barBounds(screen.getPrimaryDisplay().bounds, lift(), collapsed); // the whole screen: the work area stops above the bar
+    if (desktop) return scaled(barBounds(scaled(screen.getPrimaryDisplay().bounds, 1 / k()), lift(), collapsed), k()); // the whole screen: the work area stops above the bar
     const saved = getSaved() || null;
     const at = saved && Number.isFinite(saved.x) && Number.isFinite(saved.y) ? screen.getDisplayNearestPoint({ x: Math.round(saved.x), y: Math.round(saved.y) }) : screen.getPrimaryDisplay();
     return floatBounds(at.workArea, saved);
@@ -53,7 +57,7 @@ export function createOrbFloat({ getCollapsed = () => false, saveCollapsed = () 
     if (!alive(card)) return;
     if (!on || !cardHeight || !alive(orb) || !orb.isVisible()) { if (card.isVisible()) card.hide(); return; }
     const b = orb.getBounds();
-    card.setBounds((desktop ? cardAbove : cardBounds)(b, cardHeight, areaOf(b)));
+    card.setBounds(desktop ? scaled(cardAbove(scaled(b, 1 / k()), cardHeight, scaled(areaOf(b), 1 / k())), k()) : cardBounds(b, cardHeight, areaOf(b)));
     if (!card.isVisible()) { card.showInactive(); card.moveTop(); if (panel) card.focus(); placeAgain(placeCard); } // the panel is typed into
   }
   // On Linux the window manager places a new window itself (labwc cascades them); a move asked for once it is on
