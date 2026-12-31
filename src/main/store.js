@@ -5,6 +5,8 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 
 const DEFAULT_SETTINGS = {
+  dashboardOpen: true, // Scorpion OS's side menu: out or slid away (its handle)
+  sidemenu: null, // and how it looks (renderer/sidemenu-core.js)
   chatModel: null, // absolute path to a .gguf
   chatSource: 'local', // 'local' (the .gguf above) or the id of one of the providers below
   providers: [], // other model sources: { id, kind, name, baseUrl, model, contextSize } (keys live in secrets.json)

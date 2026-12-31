@@ -673,7 +673,7 @@ function openPage(key, msg) {
     const template = textMenuTemplate(params, { openLink: (url) => { openLink(url); }, copyText: (t) => clipboard.writeText(t), replaceWord: (w) => wc.replaceMisspelling(w), addWord: (w) => wc.session.addWordToSpellCheckerDictionary(w) });
     if (template.length) Menu.buildFromTemplate(template).popup({ window: page });
   });
-  page.loadURL(`scorpion://app/index.html?page=${key}&nav=${encodeURIComponent(JSON.stringify(msg))}`);
+  page.loadURL(key === 'sidemenu' ? 'scorpion://app/sidemenu.html' : `scorpion://app/index.html?page=${key}&nav=${encodeURIComponent(JSON.stringify(msg))}`);
 }
 
 function showView(view, detail) {
@@ -2817,7 +2817,7 @@ function registerIpc() {
       desktop.refreshRail();
       sendTaskbarInset();
     }
-    if (['taskbar', 'railAway', 'appsFull', 'orbBubbles', 'orbTiles', 'orbCaptions', 'orbTitle', 'fonts', 'access'].some((k) => k in patch) || pageWins.size) send('settings:changed', next);
+    if (['taskbar', 'railAway', 'appsFull', 'orbBubbles', 'orbTiles', 'orbCaptions', 'orbTitle', 'fonts', 'access', 'sidemenu'].some((k) => k in patch) || pageWins.size) send('settings:changed', next);
     if (desktop.hosted() && ('fonts' in patch || 'access' in patch)) { try { applyOsFonts(next.fonts, { stillness: next.access?.stillness === true }); } catch (err) { console.error('fonts:', err.message); } }
     if (desktop.hosted() && ('theme' in patch || 'access' in patch)) { try { applyOsFrames(next); } catch (err) { console.error('window frames:', err.message); } }
     if ('appsFull' in patch) watchWindows();
@@ -3510,7 +3510,7 @@ function registerIpc() {
           { type: 'separator' }, newMenu(dir), refresh];
       } else {
         template = [...(dir ? [newMenu(dir), refresh, { type: 'separator' }] : []),
-          ...(kind === 'desktop' ? [item('Open the Desktop folder in Files', () => showFolder(dir)), { type: 'separator' }, { label: 'Desktop background', submenu: backgroundMenu(item) }] : [])];
+          ...(kind === 'desktop' ? [item('Open the Desktop folder in Files', () => showFolder(dir)), { type: 'separator' }, { label: 'Desktop background', submenu: backgroundMenu(item) }, item('Side menu options…', () => showView('sidemenu'))] : [])];
       }
     } else if (kind === 'clock') {
       template = [{ label: new Date().toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }), enabled: false }, { type: 'separator' },

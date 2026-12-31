@@ -43,7 +43,7 @@ test('the app knows it is on Scorpion OS before the shell host has connected', a
 });
 
 test('the desktop menu sits above the icons layer, or nothing on it can be clicked', () => {
-  const html = fs.readFileSync(new URL('../src/renderer/wallpaper.html', import.meta.url), 'utf8');
+  const html = fs.readFileSync(new URL('../src/renderer/sidemenu.css', import.meta.url), 'utf8');
   assert.match(html, /\.drawer \{ z-index: 1; position: fixed;/);
 });
 
@@ -159,4 +159,15 @@ test('Scorpion OS opens pages in windows of their own', async () => {
   const read = (f) => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
   assert.match(read('src/main/main.js'), /OS_DESKTOP && pageOf\(view, detail\?\.section\)/);
   assert.match(read('src/renderer/app.js'), /if \(PAGE\) \{ \/\/ one page in its own window/);
+});
+
+test('the side menu keeps only choices it knows, and its choice to be open is saved', async () => {
+  const { DEFAULTS, cleanSideMenu, widthOf } = await import('../src/renderer/sidemenu-core.js');
+  assert.deepEqual(cleanSideMenu(null), DEFAULTS);
+  const c = cleanSideMenu({ layout: 'list', size: 'huge', seeThrough: 500, color: 'red', items: ['chat', 'app:firefox', 'nope', 'chat'], names: { 'app:firefox': 'Firefox' } });
+  assert.deepEqual([c.layout, c.size, c.seeThrough, c.color, widthOf(c)], ['list', 'large', 70, DEFAULTS.color, 420]);
+  assert.deepEqual([c.items, c.names], [['chat', 'app:firefox'], { 'app:firefox': 'Firefox' }]);
+  const store = fs.readFileSync(new URL('../src/main/store.js', import.meta.url), 'utf8');
+  assert.match(store, /dashboardOpen: true/);
+  assert.match(store, /sidemenu: null/);
 });

@@ -25,6 +25,7 @@ let byHand = null; // folded or unfolded by the person, until the app in front c
 let over = false; // the pointer is on the tail
 let layout = null;
 let installing = false; // the installer is open: no tail
+let peek = 0; // out for a moment: a window was just minimized onto it
 
 const PLATE = {
   armor: '<path d="M6 8Q40 0 56 15Q68 32 56 49Q40 64 6 56Q17 32 6 8Z"/><path class="ridge" d="M16 16Q36 10 52 20"/>',
@@ -50,6 +51,10 @@ function render() {
   const down = new Set(windows.filter((w) => w.minimized).map((w) => w.hwnd));
   const arrived = new Set([...down].filter((h) => !minimized.has(h)));
   minimized = down;
+  if (arrived.size && options.autoFold) { // show where it went, then fold again
+    clearTimeout(peek);
+    peek = setTimeout(() => { peek = 0; settle(); }, 2500);
+  }
   const list = items.more.length ? [...items.shown, { kind: 'more', name: `${items.more.length} more` }] : items.shown;
   $('#segments').innerHTML = list.map((it, i) => {
     const face = it.kind === 'more' ? '<span class="initial">•••</span>'
@@ -60,6 +65,7 @@ function render() {
   }).join('');
   draw();
   report();
+  if (peek) settle();
 }
 
 // Put everything where the tail's progress says it is.
@@ -103,8 +109,8 @@ function step(now) {
 
 // Folded while asked to be: by hand, by an app in front, or by hiding itself.
 function settle() {
-  const wanted = byHand ?? !((options.foldInApp && windows.some((w) => w.active)) || autoHide);
-  const next = wanted || over ? 1 : 0;
+  const wanted = byHand ?? !(options.autoFold || (options.foldInApp && windows.some((w) => w.active)) || autoHide);
+  const next = wanted || over || peek ? 1 : 0;
   if (next === goal && !frame) return;
   goal = next;
   opening = next === 1;
@@ -175,9 +181,9 @@ const openStart = () => !installing && api.host({ type: 'panel', name: 'start', 
 // Super+S opens Start; Super+A and Super+N come the same way, with the panel's name.
 api.onShellStart?.((what) => (what === 'quick' || what === 'notify' ? api.host({ type: 'panel', name: what, toggle: true }) : openStart()));
 $('#sting').addEventListener('click', () => api.shellGlance('talk').catch(() => {}));
-// A tail that hides itself comes out while the pointer is on it.
+// A folded tail comes out while the pointer is on it.
 let away = 0;
-document.addEventListener('pointerover', () => { clearTimeout(away); if (autoHide && !over) { over = true; settle(); } });
+document.addEventListener('pointerover', () => { clearTimeout(away); if ((autoHide || options.autoFold) && !over) { over = true; settle(); } });
 document.documentElement.addEventListener('pointerleave', () => { clearTimeout(away); away = setTimeout(() => { if (over) { over = false; settle(); } }, 600); });
 
 document.addEventListener('contextmenu', (e) => {
