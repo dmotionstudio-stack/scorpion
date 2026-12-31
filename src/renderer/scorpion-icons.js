@@ -49,9 +49,10 @@ export function buttonSvg(name, { hover = false, active = true, colors = {} } = 
   // The window's own menu, at the left of the title: the hexagon mark.
   if (name === 'menu') return `${open}<path d="M13 5l7 4v8l-7 4-7-4V9z" fill="${active ? c.accent : c.offEdge}"/><path d="M14 9l2 5h-4l-2 3 1-5z" fill="${c.panel}"/></svg>\n`;
   const close = name === 'close';
-  const fill = hover ? (close ? '#ff5a61' : c.accent) : close && active ? '#c9343a' : active ? c.plate : c.offPlate;
-  const edge = close && (active || hover) ? '#ff7a7f' : active || hover ? c.accent : c.offEdge;
-  const sign = hover ? (close ? '#ffffff' : c.hoverSign) : close && active ? '#ffffff' : active ? c.sign : c.offText;
+  // Solid plates with a dark sign: seen at a glance on a small, sharp screen.
+  const fill = hover ? (close ? '#ff5a61' : c.sign) : close && active ? '#e0393f' : active ? c.accent : c.offPlate;
+  const edge = close && (active || hover) ? '#ffb0b3' : active || hover ? c.accent : c.offEdge;
+  const sign = close && (active || hover) ? '#ffffff' : hover ? c.panel : active ? c.hoverSign : c.text || '#f7f2df';
   // Drawn large in the cell, to a normal window button's size.
-  return `${open}<g transform="translate(13 13) scale(1.45) translate(-13 -13)"><g transform="translate(2.8 5.3) scale(.5)"><path d="${PLATE}" fill="${fill}" stroke="${edge}" stroke-width="2"/></g><path d="${SIGNS[name]}" fill="none" stroke="${sign}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></g></svg>\n`;
+  return `${open}<g transform="translate(13 13) scale(1.45) translate(-13 -13)"><g transform="translate(2.8 5.3) scale(.5)"><path d="${PLATE}" fill="${fill}" stroke="${edge}" stroke-width="2"/></g><g transform="translate(13 13) scale(1.3) translate(-13 -13)"><path d="${SIGNS[name]}" fill="none" stroke="${sign}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></g></g></svg>\n`;
 }
