@@ -648,6 +648,8 @@ function showFolder(dir, { select, fresh } = {}) {
 const pageWins = new Map();
 const PAGE_EVENTS = /^(model:(status|download)|models:scan|docs:progress|(threads|schedules|memory|files|perf):changed|shell:drives|library:\w+|(voice|gestures|faces|insights):download|voicecopy:progress|(app|sys):updates|(telegram|rc):status)$/;
 function openPage(key, msg) {
+  // The side menu's window is the Desktop tab, with the side menu's own options at its top (an inner page).
+  if (key === 'sidemenu' && msg.view === 'sidemenu') msg = { view: 'settings', section: 'desktop' };
   const open = pageWins.get(key);
   if (open) {
     if (open.isMinimized()) open.restore();
@@ -661,7 +663,7 @@ function openPage(key, msg) {
     width: Math.round(room.width * 0.68), height: Math.round(room.height * 0.76), minWidth: 480, minHeight: 360,
     title: PAGE_TITLES[key], backgroundColor: themeBg(), autoHideMenuBar: true,
     icon: path.join(APP_ROOT, 'resources', 'icon.png'),
-    webPreferences: { preload: path.join(__dirname, '..', 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true },
+    webPreferences: { preload: path.join(__dirname, '..', 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true, nodeIntegrationInSubFrames: key === 'sidemenu' },
   });
   pageWins.set(key, page);
   page.on('closed', () => pageWins.delete(key));
@@ -673,7 +675,7 @@ function openPage(key, msg) {
     const template = textMenuTemplate(params, { openLink: (url) => { openLink(url); }, copyText: (t) => clipboard.writeText(t), replaceWord: (w) => wc.replaceMisspelling(w), addWord: (w) => wc.session.addWordToSpellCheckerDictionary(w) });
     if (template.length) Menu.buildFromTemplate(template).popup({ window: page });
   });
-  page.loadURL(key === 'sidemenu' ? 'scorpion://app/sidemenu.html' : `scorpion://app/index.html?page=${key}&nav=${encodeURIComponent(JSON.stringify(msg))}`);
+  page.loadURL(`scorpion://app/index.html?page=${key}&nav=${encodeURIComponent(JSON.stringify(msg))}`);
 }
 
 function showView(view, detail) {

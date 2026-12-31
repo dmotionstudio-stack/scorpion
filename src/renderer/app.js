@@ -160,7 +160,7 @@ function setView(view) {
   const page = S.pageWindows ? pageOf(view, S.generalSection) : null;
   if (S.pageWindows && (PAGE ? page !== PAGE : page)) {
     api.shellShow(view === 'settings' ? { view, section: S.generalSection } : view);
-    if (!PAGE && page === 'orb') S.generalSection = ''; // the next "Settings" is the computer's
+    if (page !== 'settings') S.generalSection = ''; // the next "Settings" is the computer's
     return;
   }
   S.view = view;
@@ -205,7 +205,7 @@ function renderSettingsNav(view) {
 // Scorpion OS: the tail spine beside every settings page, and the computer's own panels.
 let osSettings = null;
 // With windows of their own, the Orb's settings are not part of the computer's Settings.
-const allSections = () => sectionsFor(S.lite === true, S.sectools === true, S.scorpionOs === true).filter(([id]) => !S.pageWindows || (id === 'orb') === (PAGE === 'orb'));
+const allSections = () => sectionsFor(S.lite === true, S.sectools === true, S.scorpionOs === true).filter(([id]) => !S.pageWindows || pageOf('settings', id) === (PAGE === 'orb' || PAGE === 'sidemenu' ? PAGE : 'settings'));
 function showOsSettings(view, sections) {
   osSettings ||= initOsSettings({ api, $, esc, toast, errText, open: (id) => {
     const first = SPINE.find((s) => s.id === id).sections.find((sec) => allSections().some(([x]) => x === sec));
@@ -249,7 +249,7 @@ function applyGeneralSection() {
 // Opens a tab of General (also from outside: the taskbar's Customize, the update notice).
 function showGeneralSection(id) {
   S.generalSection = id;
-  if (!S.pageWindows || id !== 'orb') { try { localStorage.setItem('generalSection', id); } catch { /* not kept */ } }
+  if (!S.pageWindows || pageOf('settings', id) === 'settings') { try { localStorage.setItem('generalSection', id); } catch { /* not kept */ } }
   if (S.view === 'settings') renderSettingsNav('settings');
   if (id === 'orb') showOrbModel();
 }
@@ -3734,6 +3734,7 @@ wire();
 await refresh();
 if (PAGE) { // one page in its own window: no chat, no voice, no camera
   document.body.classList.add('page-window', `page-${PAGE}`);
+  if (PAGE === 'sidemenu') { $('#sidemenu-field').classList.remove('hidden'); $('#sidemenu-frame').src = 'sidemenu.html'; }
   for (const b of document.querySelectorAll('#orb-face, #orb-hands')) { b.disabled = true; b.title = 'Turn this on from the Orb itself'; }
   openPageView?.();
 } else {

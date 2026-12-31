@@ -1358,5 +1358,6 @@ body.os-settings #view-settings [data-sec].hidden { display: none; }
 
 /* Scorpion OS: a page in its own window has the window's title bar, not the app's ways around. */
 body.page-window .app { grid-template-columns: 1fr; }
-body.page-orb #settings-header, body.page-orb #os-spine { display: none; }
-body.page-window .sidebar, body.page-window .sidebar-toggle, body.page-window #homebar, body.page-window #settings-home, body.page-window #back-to-chat { display: none; }
+body.page-orb #settings-header, body.page-orb #os-spine, body.page-sidemenu #settings-header, body.page-sidemenu #os-spine { display: none; }
+#sidemenu-frame { width: 100%; height: 720px; border: 0; border-radius: 10px; }
+body.page-window .sidebar, body.page-window .sidebar-toggle, body.page-window #homebar, body.page-window #settings-home, body.page-window #back-to-chat, body.page-window .os-top { display: none; }

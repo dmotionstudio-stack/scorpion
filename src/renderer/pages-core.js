@@ -6,6 +6,8 @@ const SETTINGS_VIEWS = ['models', 'docs', 'memory', 'agents', 'skills', 'persona
 // ('orb' as a view is the Orb itself, in the main window.)
 export const pageOf = (view, section) => {
   if (view === 'settings' && section === 'orb') return 'orb';
+  // The Desktop tab (taskbar, wallpaper, the desktop) is with the side menu's options, not in the computer's Settings.
+  if (view === 'settings' && (section === 'desktop' || section === 'layout')) return 'sidemenu';
   if (SETTINGS_VIEWS.includes(view)) return 'settings';
   return view !== 'orb' && Object.hasOwn(PAGE_TITLES, view) ? view : null;
 };

@@ -156,6 +156,7 @@ test('Scorpion OS opens pages in windows of their own', async () => {
   assert.deepEqual(['settings', 'models', 'library', 'files', 'home', 'chat', 'orb', 'toString'].map(pageOf), ['settings', 'settings', 'library', 'files', null, null, null, null]);
   assert.equal(pageOf('settings', 'orb'), 'orb'); // the Orb's menu is its own
   assert.equal(pageOf('settings', 'voice'), 'settings');
+  assert.deepEqual(['desktop', 'layout'].map((s) => pageOf('settings', s)), ['sidemenu', 'sidemenu']);
   const read = (f) => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
   assert.match(read('src/main/main.js'), /OS_DESKTOP && pageOf\(view, detail\?\.section\)/);
   assert.match(read('src/renderer/app.js'), /if \(PAGE\) \{ \/\/ one page in its own window/);
