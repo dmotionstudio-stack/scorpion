@@ -93,7 +93,7 @@ function report() {
   const folded = goal === 0;
   // While it moves, the whole window listens; settled, only its parts.
   // Hidden for the installer: nothing of it takes the pointer.
-  const rects = installing ? [] : progress === goal ? tailClicks(layout, folded, null) : [[0, 0, layout.width, layout.height]];
+  const rects = installing ? [] : folded || progress === goal ? tailClicks(layout, folded, null) : [[0, 0, layout.width, layout.height]];
   api.host?.({ type: 'tail', corner: options.corner, width: layout.width, height: layout.height, rects });
 }
 
@@ -184,7 +184,10 @@ $('#sting').addEventListener('click', () => api.shellGlance('talk').catch(() => 
 // A folded tail comes out while the pointer is on it.
 let away = 0;
 document.addEventListener('pointerover', () => { clearTimeout(away); if ((autoHide || options.autoFold) && !over) { over = true; settle(); } });
-document.documentElement.addEventListener('pointerleave', () => { clearTimeout(away); away = setTimeout(() => { if (over) { over = false; settle(); } }, 600); });
+const left = () => { clearTimeout(away); away = setTimeout(() => { if (over) { over = false; if (options.autoFold) byHand = null; settle(); } }, 600); };
+document.documentElement.addEventListener('pointerleave', left);
+// The page isn't told when the pointer leaves through a part that lets it through: the shell host says so.
+window.scorpionTailLeft = left;
 
 document.addEventListener('contextmenu', (e) => {
   e.preventDefault();

@@ -77,3 +77,10 @@ test('the tail hides while the installer is open', () => {
   assert.equal(installerOpen([{ appId: 'io.calamares.calamares', exe: 'calamares.desktop' }]), true);
   assert.equal(installerOpen([{ appId: 'calamares' }]), true);
 });
+
+test('the tail hears from the shell host that the pointer left, so it folds again', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const read = (p) => readFile(new URL(p, import.meta.url), 'utf8');
+  assert.match(await read('../os/rootfs/usr/lib/scorpion-os/scorpion-shell'), /window\.scorpionTailLeft\(\)/);
+  assert.match(await read('../src/renderer/tail.js'), /window\.scorpionTailLeft = left;/);
+});

@@ -424,6 +424,8 @@ class Host:
         edge.add_events(Gdk.EventMask.ENTER_NOTIFY_MASK | Gdk.EventMask.LEAVE_NOTIFY_MASK)
         edge.connect("enter-notify-event", lambda *_: self.rail_show())
         edge.connect("leave-notify-event", self.on_rail_leave)
+        edge.view.add_events(Gdk.EventMask.LEAVE_NOTIFY_MASK)
+        edge.view.connect("leave-notify-event", self.on_rail_leave)
         self.say_ready()
         self.listen()
         self.ready = True
@@ -569,7 +571,12 @@ class Host:
         return False
 
     def on_rail_leave(self, _w, event):
-        if event.detail == Gdk.NotifyType.INFERIOR or not self.rail_hides or self.rail_hidden:
+        if event.detail == Gdk.NotifyType.INFERIOR:
+            return
+        if RAIL_AT["tail"]:  # the tail folds again (its page: scorpionTailLeft)
+            self.panels["edge"].js("window.scorpionTailLeft && window.scorpionTailLeft()")
+            return
+        if not self.rail_hides or self.rail_hidden:
             return
         if not self.rail_timer:
             self.rail_timer = GLib.timeout_add(600, self.rail_hide)
