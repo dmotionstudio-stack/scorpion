@@ -37,7 +37,7 @@ test('it copies the home folder to "Scorpion Backup" on the disk and skips cache
   const r = run(['run', dest], { SCORPION_BACKUP_HOME: home });
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /done\t\d+\t\d+/);
-  const box = path.join(dest, 'Scorpion Backup', spawnSync('id', ['-un']).stdout.trim());
+  const box = path.join(dest, 'Scorpion Backup', spawnSync('id', ['-un'], { encoding: 'utf8' }).stdout.trim());
   assert.ok(fs.existsSync(path.join(box, 'Documents', 'note.txt')), 'documents copied');
   assert.ok(fs.existsSync(path.join(box, 'pic.jpg')), 'picture copied');
   assert.ok(!fs.existsSync(path.join(box, '.cache')), 'cache skipped');
