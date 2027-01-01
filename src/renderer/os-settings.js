@@ -60,7 +60,7 @@ export function initOsSettings({ api, $, esc, toast, errText, open }) {
     devices({ bluetooth: bt }) {
       return row('Bluetooth', esc(btSub(bt)), bt.adapter ? toggle('bluetooth', bt.on, 'Bluetooth') : '')
         + (bt.on ? (bt.devices || []).map((d) => row(esc(d.name), d.connected ? 'Connected' : '', `<button type="button" class="btn small" data-mac="${esc(d.mac)}" data-connected="${d.connected ? 1 : ''}">${d.connected ? 'Disconnect' : 'Connect'}</button>`)).join('') : '')
-        + `<div class="row wrap os-tools">${tool('bluetooth', 'Add a Bluetooth device')}${tool('printers', 'Printers')}</div>`;
+        + `<div class="row wrap os-tools">${tool('bluetooth', 'Add a Bluetooth device')}</div>`;
     },
   };
 
