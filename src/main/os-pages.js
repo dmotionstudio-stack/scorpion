@@ -8,6 +8,7 @@ import { spawn } from 'node:child_process';
 import { run, quickState, isLiveSession, parseDesktopEntry, desktopFiles, listApps, openSettings, levelOf, systemControl } from './linux-control.js';
 import { cleanPrefs, isPref, LOCALE, DISPLAY_SCALES, DISPLAY_TRANSFORMS, MAX_SCREENS, NIGHT_SCHEDULES } from './os-prefs.js';
 import { createDrives } from './drives.js';
+import { parseDisks, canModify, diskOf, mountArgs, unmountArgs, powerOffArgs, formatAdminArgs, partitionCreateAdminArgs, partitionDeleteAdminArgs, isDev, FILESYSTEMS } from './os-disks.js';
 
 const LIB = '/usr/lib/scorpion-os';
 const config = (...p) => path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), ...p);
@@ -344,7 +345,60 @@ const STORAGE_ACTIONS = {
     await drives.eject(String(id));
     return 'You can unplug it now.';
   },
-  disks: () => openSettings('storage').then(() => null),
+};
+
+// ---------- disks (Settings > Storage > Disks: drives, partitions, mount, format) ----------
+async function listDisks() {
+  try { return parseDisks(await run('lsblk', ['-J', '-b', '-o', 'NAME,LABEL,FSTYPE,SIZE,RM,HOTPLUG,TRAN,TYPE,MOUNTPOINT,MOUNTPOINTS,MODEL,VENDOR'])); } catch { return []; }
+}
+// Free space on each mounted partition, filled in on top of what lsblk says.
+function withFree(disks) {
+  for (const d of disks) for (const p of d.partitions) {
+    if (p.mount) { try { const s = fs.statfsSync(p.mount); p.free = s.bavail * s.bsize; } catch { /* unplugged meanwhile */ } }
+  }
+  return disks;
+}
+async function disks() { return { disks: withFree(await listDisks()), filesystems: FILESYSTEMS }; }
+// The drive a partition sits on, refusing anything that isn't a removable, non-system drive.
+async function modifiablePart(dev) {
+  if (!isDev(dev)) throw new Error('Which partition?');
+  const { disk, part } = diskOf(await listDisks(), dev);
+  if (!disk) throw new Error('That partition is not here any more.');
+  if (!canModify(disk)) throw new Error('This drive is protected. Only a removable drive that is not the system disk can be changed here.');
+  return { disk, part };
+}
+async function modifiableDisk(dev) {
+  if (!isDev(dev)) throw new Error('Which drive?');
+  const disk = (await listDisks()).find((d) => d.dev === dev);
+  if (!disk) throw new Error('That drive is not here any more.');
+  if (!canModify(disk)) throw new Error('This drive is protected. Only a removable drive that is not the system disk can be changed here.');
+  return disk;
+}
+const DISK_ACTIONS = {
+  look: () => null,
+  async mount({ dev }) { await run('udisksctl', mountArgs(dev)); return 'Mounted.'; },
+  async unmount({ dev }) { await run('udisksctl', unmountArgs(dev)); return 'Unmounted. It is safe to change or unplug now.'; },
+  async eject({ dev }) {
+    const disk = await modifiableDisk(dev);
+    for (const p of disk.partitions) if (p.mount && p.dev) await run('udisksctl', unmountArgs(p.dev)).catch(() => {});
+    await run('udisksctl', powerOffArgs(disk.dev)).catch(() => {});
+    return 'You can unplug it now.';
+  },
+  async format({ dev, fs: fsId, label }) {
+    await modifiablePart(dev);
+    await admin(formatAdminArgs(dev, fsId, label));
+    return 'The drive was formatted.';
+  },
+  async partition({ dev, fs: fsId }) {
+    await modifiableDisk(dev);
+    await admin(partitionCreateAdminArgs(dev, fsId));
+    return 'A new partition was made.';
+  },
+  async deletePartition({ dev }) {
+    await modifiablePart(dev);
+    await admin(partitionDeleteAdminArgs(dev));
+    return 'The partition was deleted.';
+  },
 };
 
 // ---------- display and screens (wlr-randr on Scorpion OS's Wayland) ----------
@@ -594,6 +648,7 @@ const BACKUP_ACTIONS = {
 const PAGES = {
   accounts: [accounts, ACCOUNT_ACTIONS], power: [power, { pref: ({ key, value }) => setPrefs({ [key]: value }) }], defaults: [defaults, DEFAULT_ACTIONS],
   display: [display, DISPLAY_ACTIONS], language: [language, LANGUAGE_ACTIONS], storage: [storage, STORAGE_ACTIONS], backup: [backup, BACKUP_ACTIONS],
+  disks: [disks, DISK_ACTIONS],
 };
 export async function osPage({ page, action, value } = {}, deps = {}) {
   if (process.platform !== 'linux' || !fs.existsSync(LIB)) return { supported: false };

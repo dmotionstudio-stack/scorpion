@@ -156,6 +156,10 @@ test('the pages draw, with every name made safe', () => {
     language: PAGES.language({ languages: [['en_US.UTF-8', 'English']], language: 'en_US.UTF-8', region: 'en_US.UTF-8', regions: [['en_US.UTF-8', 'United States']], example: bad, keyboards: ['us', 'fr'], all: [['us', 'English (US)'], ['fr', bad], ['de', 'German']], repeat: 30, numlock: true }),
     storage: PAGES.storage({ total: 100e9, used: 40e9, apps: 10e9, models: 5e9, bin: 1e9, files: 20e9, system: 4e9, free: { bin: 1e9, cache: 0, packages: 2e8 }, drives: [{ id: '/dev/sdb1', name: bad, size: 32e9, free: 12e9, mount: `/media/${bad}` }], binDays: 30 }, { form: 'clean' }),
     backup: PAGES.backup({ has: true, live: false, drives: [{ id: '/dev/sdb1', name: bad, size: 64e9, free: 20e9, mount: '/media/usb', last: { date: '2027-01-01T10:00:00Z', files: 12, bytes: 3e9 } }, { id: '/dev/sdc1', name: 'Empty', size: 16e9, free: 16e9, mount: '/media/e', last: null }] }),
+    disks: PAGES.disks({ filesystems: [['exfat', 'exFAT'], ['ext4', 'Ext4']], disks: [
+      { dev: '/dev/nvme0n1', name: bad, size: 500e9, removable: false, system: true, partitions: [{ dev: '/dev/nvme0n1p1', name: 'nvme0n1p1', label: '', fstype: 'ext4', size: 499e9, mount: '/', free: 0 }] },
+      { dev: '/dev/sdb', name: bad, size: 32e9, removable: true, system: false, partitions: [{ dev: '/dev/sdb1', name: 'sdb1', label: bad, fstype: 'exfat', size: 32e9, mount: `/media/${bad}`, free: 12e9 }] },
+    ] }, { form: '' }),
   };
   for (const [id, html] of Object.entries(drawn)) {
     assert.ok(!html.includes('<img src=x'), id);

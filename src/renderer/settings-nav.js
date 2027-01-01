@@ -17,7 +17,7 @@ export const GENERAL_SECTIONS = [['look', 'Look'], ['desktop', 'Desktop'], ['orb
 
 // Scorpion OS adds the computer's own settings (os-settings.js), shown before these.
 export const OS_SECTIONS = [['network', 'Network'], ['sound', 'Sound'], ['display', 'Display'], ['devices', 'Devices'],
-  ['accounts', 'Accounts'], ['power', 'Power'], ['defaults', 'Default apps'], ['language', 'Language'], ['storage', 'Storage'], ['backup', 'Backup']];
+  ['accounts', 'Accounts'], ['power', 'Power'], ['defaults', 'Default apps'], ['language', 'Language'], ['storage', 'Storage'], ['disks', 'Disks'], ['backup', 'Backup']];
 // And how the model runs is Scorpion AI's there, not the computer's: these fields leave System for a tab of their own.
 export const ENGINE_FIELDS = ['gpu-layers', 'ctx-size', 'parallel-chats', 'idle-unload', 'mods-field'];
 
