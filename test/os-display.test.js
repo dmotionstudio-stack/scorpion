@@ -4,14 +4,33 @@ import { parseDisplays, DISPLAY_SCALES, DISPLAY_TRANSFORMS } from '../src/main/o
 import { PAGES } from '../src/renderer/os-pages.js';
 
 // Scorpion OS's native Display page reads and sets screens with wlr-randr (os/config/packages.list).
-const SAMPLE = JSON.stringify([
-  { name: 'eDP-1', make: 'AU Optronics', model: 'Unknown', enabled: true, scale: 1.0, transform: 'normal', position: { x: 0, y: 0 },
-    modes: [{ width: 1920, height: 1080, refresh: 60.012, current: true, preferred: true }, { width: 1920, height: 1080, refresh: 60.012 }, { width: 1280, height: 720, refresh: 60.0 }] },
-  { name: 'HDMI-A-1', make: 'Dell', model: 'U2720Q', enabled: false, scale: 1.5, transform: '90', position: { x: 1920, y: 0 },
-    modes: [{ width: 2560, height: 1440, refresh: 59.951 }] },
-]);
+// The shipped wlr-randr (0.3.0) has no --json, so we parse its plain-text listing.
+const SAMPLE = [
+  'eDP-1 "AU Optronics Unknown (eDP-1)"',
+  '  Make: AU Optronics',
+  '  Model: Unknown',
+  '  Serial: (null)',
+  '  Enabled: yes',
+  '  Modes:',
+  '    1920x1080 px, 60.012000 Hz (preferred, current)',
+  '    1920x1080 px, 60.012000 Hz',
+  '    1280x720 px, 60.000000 Hz',
+  '  Position: 0,0',
+  '  Transform: normal',
+  '  Scale: 1.000000',
+  'HDMI-A-1 "Dell U2720Q (HDMI-A-1)"',
+  '  Make: Dell',
+  '  Model: U2720Q',
+  '  Serial: (null)',
+  '  Enabled: no',
+  '  Modes:',
+  '    2560x1440 px, 59.951000 Hz',
+  '  Position: 1920,0',
+  '  Transform: 90',
+  '  Scale: 1.500000',
+].join('\n');
 
-test('wlr-randr --json becomes tidy screen records', () => {
+test('wlr-randr text becomes tidy screen records', () => {
   const out = parseDisplays(SAMPLE);
   assert.equal(out.length, 2);
   const [a, b] = out;

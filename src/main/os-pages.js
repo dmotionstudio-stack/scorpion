@@ -351,27 +351,52 @@ const STORAGE_ACTIONS = {
 const WLR = 'wlr-randr';
 export const DISPLAY_SCALES = [1, 1.25, 1.5, 1.75, 2, 2.5];
 export const DISPLAY_TRANSFORMS = ['normal', '90', '180', '270'];
-// wlr-randr --json: one object per screen, with its modes, current mode, scale and rotation.
-export function parseDisplays(json) {
-  let arr; try { arr = JSON.parse(json); } catch { return []; }
-  if (!Array.isArray(arr)) return [];
-  return arr.map((o) => {
-    const modes = (o.modes || []).map((m) => ({ w: Number(m.width), h: Number(m.height), refresh: Math.round(Number(m.refresh) * 1000) / 1000, current: m.current === true }))
-      .filter((m) => m.w > 0 && m.h > 0);
-    const cur = modes.find((m) => m.current) || null;
+// wlr-randr's plain-text listing (the shipped 0.3.0 has no --json). One block per screen:
+//   NAME "make model (NAME)"
+//     Make: ... / Model: ... / Enabled: yes|no
+//     Modes:
+//       1920x1080 px, 60.000000 Hz (preferred, current)
+//     Position: 0,0 / Transform: normal / Scale: 1.000000
+export function parseDisplays(text) {
+  const clean = (x) => String(x || '').replace(/\(null\)/gi, '').trim();
+  const raw = [];
+  let cur = null;
+  for (const line of String(text || '').split('\n')) {
+    if (!line.trim()) continue;
+    if (!/^\s/.test(line)) { // column 0: a new screen, its name the first token
+      cur = { name: line.trim().split(/\s+/)[0], make: '', model: '', on: true, scale: 1, transform: 'normal', x: 0, y: 0, modes: [], props: false };
+      raw.push(cur);
+      continue;
+    }
+    if (!cur) continue;
+    const t = line.trim();
+    let m;
+    if ((m = /^Make:\s*(.*)$/.exec(t))) cur.make = clean(m[1]);
+    else if ((m = /^Model:\s*(.*)$/.exec(t))) cur.model = clean(m[1]);
+    else if ((m = /^Enabled:\s*(\w+)/.exec(t))) cur.on = /^yes$/i.test(m[1]);
+    else if ((m = /^Position:\s*(-?\d+)\s*,\s*(-?\d+)/.exec(t))) { cur.x = Number(m[1]); cur.y = Number(m[2]); }
+    else if ((m = /^Transform:\s*(\S+)/.exec(t))) cur.transform = m[1];
+    else if ((m = /^Scale:\s*([\d.]+)/.exec(t))) cur.scale = Number(m[1]) || 1;
+    else if ((m = /^(\d+)x(\d+)\s+px,\s*([\d.]+)\s*Hz\b(.*)$/.exec(t))) cur.modes.push({ w: Number(m[1]), h: Number(m[2]), refresh: Math.round(Number(m[3]) * 1000) / 1000, current: /\bcurrent\b/.test(m[4] || '') });
+    else continue;
+    cur.props = true; // a recognised detail line: this is a real screen, not stray text
+  }
+  return raw.filter((o) => o.props).map((o) => {
+    const modes = o.modes.filter((m) => m.w > 0 && m.h > 0);
+    const at = modes.find((m) => m.current) || null;
     const seen = new Set();
     const uniq = modes.filter((m) => { const k = `${m.w}x${m.h}@${m.refresh}`; if (seen.has(k)) return false; seen.add(k); return true; })
       .sort((a, b) => b.w - a.w || b.h - a.h || b.refresh - a.refresh);
     return {
-      name: String(o.name || ''),
-      label: [o.make, o.model].map((x) => String(x || '').trim()).filter((x) => x && x !== 'Unknown').join(' ') || String(o.name || 'Screen'),
-      on: o.enabled !== false, scale: Number(o.scale) || 1, transform: String(o.transform || 'normal'),
-      x: Number(o.position?.x) || 0, y: Number(o.position?.y) || 0,
-      w: cur?.w || 0, h: cur?.h || 0, refresh: cur?.refresh || 0, modes: uniq,
+      name: o.name,
+      label: [o.make, o.model].filter((x) => x && x !== 'Unknown').join(' ') || o.name || 'Screen',
+      on: o.on, scale: Number(o.scale) || 1, transform: String(o.transform || 'normal'),
+      x: o.x, y: o.y,
+      w: at?.w || 0, h: at?.h || 0, refresh: at?.refresh || 0, modes: uniq,
     };
   }).filter((o) => o.name);
 }
-async function currentDisplays() { try { return parseDisplays(await run(WLR, ['--json'], { timeout: 5000 })); } catch { return []; } }
+async function currentDisplays() { try { return parseDisplays(await run(WLR, [], { timeout: 5000 })); } catch { return []; } }
 const findScreen = (outs, name) => { const o = outs.find((x) => x.name === String(name)); if (!o) throw new Error('That screen is not connected any more.'); return o; };
 async function display() {
   const brightness = await levelOf('brightness').catch(() => null);
