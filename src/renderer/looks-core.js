@@ -27,7 +27,7 @@ export const LOOKS = {
 
 export const cleanAccess = (saved) => ({ contrast: saved?.contrast === true, stillness: saved?.stillness === true });
 
-// The settings to save for a look (null for one that isn't there).
+// The settings to save for a look (store.js adds its accessibility choices to the saved ones; null for one that isn't there).
 export function lookPatch(id, settings) {
   const look = LOOKS[id];
   if (!look) return null;

@@ -65,7 +65,16 @@ s = m.Saver(lambda: mode[0], lambda v: mode.__setitem__(0, v))
 seen = []
 for plugged, level in ((False, 50), (False, 19), (False, 15), (True, 15), (True, 80)):
     s.look(plugged, level); seen.append(mode[0])
-print(seen)`), "[] ['handle-lid-switch', 'handle-power-key']\n['balanced', 'power-saver', 'power-saver', 'balanced', 'balanced']");
+print(seen)
+import tempfile, os
+kept = os.path.join(tempfile.mkdtemp(), "state", "power-before")
+mode[0] = "balanced"
+get, put = lambda: mode[0], lambda v: mode.__setitem__(0, v)
+m.Saver(get, put, kept).look(False, 15)
+again = m.Saver(get, put, kept)  # started again meanwhile
+again.look(False, 14); again.look(True, 14)
+print(mode[0], os.path.exists(kept))
+print([m.held_back({"lid": "sleep", "powerKey": k}, True) for k in ("ask", "sleep", "nothing", "shutdown")])`), "[] ['handle-lid-switch', 'handle-power-key']\n['balanced', 'power-saver', 'power-saver', 'balanced', 'balanced']\nbalanced False\n[[], ['handle-power-key'], ['handle-power-key'], []]");
 });
 
 test('the administrator\'s helper refuses what is not a person, a language or one of its words', { skip: !PY || process.platform === 'win32' }, () => {
@@ -172,4 +181,19 @@ test('the computer\'s power button asks in the start menu', () => {
   assert.match(read('os/rootfs/usr/share/scorpion/labwc/rc.xml'), /key="XF86PowerOff"><action name="Execute" command="\/usr\/lib\/scorpion-os\/scorpion-power key"/);
   assert.match(read('src/main/main.js'), /\['quick', 'notify', 'power'\]/);
   assert.deepEqual([...read('src/renderer/start.html').matchAll(/data-power="(\w+)"/g)].map((m) => m[1]), ['lock', 'sleep', 'signout', 'restart', 'shutdown']);
+});
+
+test("the guest's files go on being erased until the guest account is gone", { skip: !PY || process.platform === 'win32' }, () => {
+  assert.equal(py('scorpion-admin', `
+import types
+log, busy = [], [0]
+m.pwd = types.SimpleNamespace(getpwnam=lambda n: types.SimpleNamespace(pw_uid=1005, pw_gecos="Guest"))
+m.forget = lambda p: log.append("forget")
+m.run = lambda *a, **k: log.append(a[0])
+m.subprocess = types.SimpleNamespace(run=lambda *a, **k: types.SimpleNamespace(returncode=busy[0]), DEVNULL=None)
+try: m.guest("off")
+except SystemExit: log.append("stopped")
+busy[0] = 1
+m.guest("off")
+print(log)`), "['stopped', 'userdel', 'forget']");
 });

@@ -83,7 +83,6 @@ const DEFAULT_SETTINGS = {
   // its edge, and which items show.
   taskbar: { pinned: [], links: [], groups: [], combine: true, groupTray: false, labels: true, center: false, size: 'normal', style: 'holo', autoHide: false, show: { home: true, apps: true, settings: true, power: true, network: true, battery: true, volume: true, clock: true, notifications: true, mail: true, chat: true } },
   fonts: { title: 'Chakra Petch', body: 'Inter' }, // Scorpion OS (fonts-core.js)
-  access: { contrast: false, stillness: false }, // Scorpion OS: high contrast, reduced motion
   taskbarAlwaysOn: true, // Windows: the holographic taskbar in place of the Windows one whenever Scorpion runs
   orbDesktop: true, // as the Windows desktop, show the orb (false: the Home page)
   orbGreet: true, // at sign-in, the orb greets the person it recognizes (face recognition installed)
@@ -106,7 +105,7 @@ const DEFAULT_SETTINGS = {
   performance: 'full', // 'full' | 'balanced' | 'light' (Settings → General → Performance)
   performanceOnBattery: false, // Light while running on battery
   welcomeDone: false, // the spoken first start was shown (welcome.js)
-  access: { bigText: false, screenReader: false, keyboard: false }, // accessibility (main.js applyAccess)
+  access: { bigText: false, screenReader: false, keyboard: false, contrast: false, stillness: false }, // accessibility (main.js applyAccess; the last two: Scorpion OS, looks-core.js)
   railAway: true, // Windows: Scorpion's rail (open windows, clock, notifications) floats on the desktop while its window is away
   appsFull: true, // an app's window fills the screen when it opens (Windows; Scorpion OS)
   updatesAnnounced: '', // Scorpion OS: the set of updates last announced (updates.js), so each is said once
@@ -227,7 +226,7 @@ export function getSettings() {
 export function updateSettings(patch) {
   const allowed = Object.keys(DEFAULT_SETTINGS);
   const next = getSettings();
-  for (const [k, v] of Object.entries(patch || {})) if (allowed.includes(k)) next[k] = v;
+  for (const [k, v] of Object.entries(patch || {})) if (allowed.includes(k)) next[k] = k === 'access' ? { ...next[k], ...v } : v; // accessibility is set from several places: the choices not named stay
   writeJson(paths.settings, next);
   return next;
 }

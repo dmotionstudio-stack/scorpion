@@ -14,7 +14,7 @@ import { createMods } from './mods.js';
 import { createPreview } from './preview.js';
 import { SCAN_SCRIPT, describe as describePage } from './agent-browser.js';
 import { createDrives, driveLabel } from './drives.js';
-import { osPage, emptyOldBin } from './os-pages.js';
+import { osPage, emptyOldBin, restoreScreens } from './os-pages.js';
 import { downloadFile, fetchJson, humanSize } from './fetcher.js';
 import { recommend, replyTokens } from './speed.js';
 import { idleDue } from './idle-unload.js';
@@ -410,7 +410,7 @@ function createWindow() {
   win.on('hide', () => away(true));
   win.on('restore', () => away(false));
   win.on('show', () => away(false));
-  for (const e of ['minimize', 'hide', 'restore', 'show']) win.on(e, () => { if (e === 'restore' || e === 'show') floatDismissed = false; floatSync(); });
+  for (const e of ['minimize', 'hide', 'restore', 'show']) win.on(e, () => { if (e === 'restore' || e === 'show') { floatDismissed = false; wasOpened = true; } floatSync(); });
   win.on('focus', () => floatSync()); // Scorpion OS: the desktop in use, or an app
   win.on('blur', () => floatSync());
   win.on('closed', () => orbFloat?.stop()); // a small orb left behind would keep Scorpion running
@@ -621,13 +621,15 @@ function showWindow() {
 // minimized: there it is on while apps are open and one of them is in use.
 let orbFloat = null;
 let floatDismissed = false; // hidden with its ✕: until Scorpion was opened again
+let wasOpened = false; // Scorpion OS: its window was on the screen since signing in
 let appsOpen = false;
 let installing = false; // Scorpion OS's installer is open
 function floatSync({ again = false } = {}) {
   if (!orbFloat || !navReady || !win || win.isDestroyed()) return;
-  const covers = process.platform === 'linux' && desktop.shellMode() === 'shell';
+  // On Scorpion OS's desktop Scorpion AI is an app like the others: it covers nothing, and is away once it was opened and then put away.
+  const covers = !OS_DESKTOP && process.platform === 'linux' && desktop.shellMode() === 'shell';
   const hidden = win.isMinimized() || !win.isVisible();
-  const on = floatWanted({ lite: LITE, enabled: store.getSettings().orbFloat !== false, leaving: leaving || quitting, dismissed: floatDismissed, hidden, covers, appsOpen, focused: win.isFocused(), desktop: OS_DESKTOP });
+  const on = floatWanted({ lite: LITE, enabled: store.getSettings().orbFloat !== false, leaving: leaving || quitting, dismissed: floatDismissed, hidden: hidden && (!OS_DESKTOP || wasOpened), covers, appsOpen, focused: win.isFocused() });
   // A hidden window is slowed down to one beat a second: too slow to listen and talk. (As the desktop it never is: shell.js.)
   if (desktop.shellMode() !== 'shell') win.webContents.setBackgroundThrottling(!on);
   orbFloat.set(on, { hidden, again });
@@ -3090,6 +3092,11 @@ function registerIpc() {
     const emptyBin = () => { try { emptyOldBin(); } catch (err) { console.error('recycle bin:', err.message); } };
     setTimeout(emptyBin, 60_000);
     setInterval(emptyBin, 12 * 3600_000);
+    // The screens as chosen in Settings → Display, now and when one is plugged in or taken out.
+    const screens = () => { restoreScreens().catch((err) => console.error('screens:', err.message)); };
+    let soon = null;
+    for (const e of ['display-added', 'display-removed']) screen.on(e, () => { clearTimeout(soon); soon = setTimeout(screens, 1500); });
+    screens();
   }
   h('shell:show', (to) => { if (to?.view) showView(to.view, to); else showView(to || 'home'); return true; });
   // The keyboard's volume keys (each step is 2%).

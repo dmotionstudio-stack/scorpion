@@ -120,8 +120,9 @@ test('the page may load the 3D library, and Scorpion OS keeps both windows on to
   assert.match(read('src/main/flavor.js'), /orbFloat: false/); // Scorpion Voice is a floating orb already
 });
 
-test("on Scorpion OS's desktop nothing of Scorpion AI floats over the other apps", () => {
-  assert.equal(floatWanted({ desktop: true, hidden: true }), false);
-  assert.equal(floatWanted({ desktop: true, covers: true, appsOpen: true }), false);
+test("on Scorpion OS's desktop the voice floats once Scorpion AI was opened and put away", () => {
+  const main = read('src/main/main.js');
+  assert.match(main, /const covers = !OS_DESKTOP && /); // an app among others there, not what they cover
+  assert.match(main, /hidden: hidden && \(!OS_DESKTOP \|\| wasOpened\)/); // not at sign-in, before it was ever opened
   assert.match(read('src/renderer/app.js'), /if \(!on && hidden && desktop && V\.talk\) stopTalk\(\);/); // put away, it stops listening
 });

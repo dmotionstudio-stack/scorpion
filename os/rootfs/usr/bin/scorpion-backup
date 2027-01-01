@@ -1,15 +1,19 @@
 #!/bin/bash
 # Scorpion OS: back up your own files to an external disk, and restore them.
 #
-#   scorpion-backup run <dest>       copy your home folder to <dest> (rsync; skips caches)
-#   scorpion-backup list <dest>      past backups on <dest>, newest first, as JSON
-#   scorpion-backup restore <dest>   copy the files back from <dest> into your home
+#   scorpion-backup run <dest>             copy your home folder to <dest> (rsync; skips caches)
+#   scorpion-backup list <dest>            past backups on <dest>, newest first, as JSON
+#   scorpion-backup restore <dest> [who]   copy the files back from <dest> into your home
+#                                          (who: a backup made under another account name)
 #
 # Runs as you, no password: it copies the files in your home folder (Documents,
 # Pictures, Downloads and the rest) to "<dest>/Scorpion Backup/<you>/". System
 # files and other people's files are never touched; snapshots (Settings ->
 # System -> Undo a change) cover the system itself. Progress lines start with
-# "progress<TAB>percent<TAB>what"; a run ends with "done<TAB>files<TAB>bytes".
+# "progress<TAB>percent<TAB>what"; a run ends with
+# "done<TAB>files<TAB>bytes<TAB>files that could not be copied", and those are
+# listed in "not-copied.txt" beside the backup. A restore never writes over a
+# file that is newer on this computer.
 #
 # SCORPION_BACKUP_HOME lets the tests use a home folder of their own.
 # Exit codes: 0 done, 1 error, 3 usage.
@@ -18,37 +22,89 @@ export LC_ALL=C.UTF-8
 
 HOME_DIR="${SCORPION_BACKUP_HOME:-$HOME}"
 USER_NAME="$(id -un)"
-# Caches, the Recycle Bin and re-installable app data: not worth copying.
+# Caches, the Recycle Bin and re-installable apps: not worth copying. (~/.wine is copied: Windows programs keep their files in it.)
+# Singleton…: a running Scorpion's or browser's own lock.
 EXCLUDES=(--exclude=.cache --exclude=.thumbnails --exclude='.local/share/Trash'
-  --exclude='.local/share/flatpak' --exclude='.var/app/*/cache' --exclude=.wine
+  --exclude='.local/share/flatpak' --exclude='.var/app/*/cache'
+  --exclude=SingletonLock --exclude=SingletonCookie --exclude=SingletonSocket
   --exclude='lost+found' --exclude=.gvfs)
+# The backup's own notes, and what the running Scorpion's window keeps open (its chats and settings are ordinary files, and come back).
+NOT_BACK=(--exclude='/.scorpion-backup.log' --exclude='/not-copied.txt'
+  --exclude=SingletonLock --exclude=SingletonCookie --exclude=SingletonSocket)
+for part in 'Local Storage' 'Session Storage' IndexedDB Network blob_storage GPUCache 'Code Cache'; do
+  NOT_BACK+=("--exclude=/.config/[Ss]corpion/$part")
+done
+FAT_MOST=4294967295 # the biggest file FAT32 holds
 
-usage() { echo "usage: scorpion-backup run <dest> | list <dest> | restore <dest>" >&2; exit 3; }
+usage() { echo "usage: scorpion-backup run <dest> | list <dest> | restore <dest> [who]" >&2; exit 3; }
 die() { echo "scorpion-backup: $*" >&2; exit 1; }
 
 [ -n "${SCORPION_BACKUP_DRY:-}" ] || command -v rsync >/dev/null 2>&1 || die "rsync is not installed"
 
-# The folder on the disk that holds this person's backup.
+# The folder on the disk that holds this person's backup (or the one named).
 dest_dir() {
-  local dest="${1:-}"
+  local dest="${1:-}" who="${2:-$USER_NAME}"
   [ -n "$dest" ] || usage
   [ -d "$dest" ] || die "the disk is not here"
-  printf '%s/Scorpion Backup/%s' "$dest" "$USER_NAME"
+  case "$who" in .* | */*) die "that is not a backup's name" ;; esac
+  printf '%s/Scorpion Backup/%s' "$dest" "$who"
 }
+
+# USB sticks are mostly FAT32 or exFAT, which hold no links, owners or permissions.
+holds_links() {
+  local probe="$1/.scorpion-link-test"
+  rm -f "$probe"
+  ln -s nowhere "$probe" 2>/dev/null && [ -L "$probe" ] || { rm -f "$probe"; return 1; }
+  rm -f "$probe"
+}
+
+ERRORS=""
+trap '[ -z "$ERRORS" ] || rm -f "$ERRORS"' EXIT
+
+# rsync, with its words in $ERRORS and its result in $code. Full and broken disks end it here.
+copy() {
+  ERRORS="$(mktemp)"
+  code=0
+  stats="$(rsync --stats "$@" 2>"$ERRORS")" || code=$?
+  if grep -q 'No space left on device\|Disk quota exceeded' "$ERRORS"; then die "the disk is full"; fi
+  case "$code" in
+    0 | 24) ;; # 24: a file went away while it was copied, as temporary ones do
+    23) ! grep -q 'Input/output error\|Read-only file system' "$ERRORS" || die "$(problem)" ;; # some files could not be copied; the rest were
+    *) die "the copy did not finish: $(problem)" ;;
+  esac
+}
+problem() { local line; line="$(grep -m1 . "$ERRORS" || true)"; printf '%s' "${line:-rsync stopped ($code)}"; }
 
 run_backup() {
   local box; box="$(dest_dir "${1:-}")"
   mkdir -p "$box" 2>/dev/null || die "cannot write to the disk"
   echo -e "progress\t0\tStarting"
-  if [ -n "${SCORPION_BACKUP_DRY:-}" ]; then echo "rsync -a --stats ${EXCLUDES[*]} $HOME_DIR/ $box/"; echo -e "done\t0\t0"; return 0; fi
-  local stats files bytes
-  stats="$(rsync -a --stats "${EXCLUDES[@]}" "$HOME_DIR"/ "$box"/ 2>/dev/null)" || die "the copy did not finish (is there room on the disk?)"
+  if [ -n "${SCORPION_BACKUP_DRY:-}" ]; then echo "rsync -a --stats ${EXCLUDES[*]} $HOME_DIR/ $box/"; echo -e "done\t0\t0\t0"; return 0; fi
+  local stats code files bytes missed plain=false left="$box/not-copied.txt" how=(-a)
+  rm -f "$left" 2>/dev/null || die "cannot write to the disk"
+  if ! holds_links "$box"; then
+    plain=true
+    how=(-rt --modify-window=2)
+    case "$(stat -f -c %T "$1" 2>/dev/null || true)" in msdos | vfat) how+=("--max-size=$FAT_MOST") ;; esac
+  fi
+  copy "${how[@]}" "${EXCLUDES[@]}" "$HOME_DIR"/ "$box"/
+  {
+    if [ "$code" -eq 23 ]; then grep '^rsync: ' "$ERRORS" | sed 's/^rsync: //' || true; fi
+    case "${how[*]}" in
+      *--max-size=*) find "$HOME_DIR" \( -name .cache -o -path '*/.local/share/Trash' -o -path '*/.local/share/flatpak' \) -prune -o -type f -size "+${FAT_MOST}c" -printf 'too big for this kind of disk (4 GB is the most): %p\n' 2>/dev/null || true ;;
+    esac
+  } >"$ERRORS.left"
+  missed="$(wc -l <"$ERRORS.left" | tr -d ' ')"
+  [ "$code" -ne 23 ] || [ "$missed" -gt 0 ] || missed=1
+  if [ "$missed" -gt 0 ]; then cat "$ERRORS.left" "$ERRORS" >"$left" 2>/dev/null || true; fi
+  rm -f "$ERRORS.left"
   files="$(printf '%s\n' "$stats" | sed -n 's/^Number of[^:]*files transferred: *//p' | tr -d ',' | head -n1)"
   bytes="$(printf '%s\n' "$stats" | sed -n 's/^Total transferred file size: *\([0-9,]*\).*/\1/p' | tr -d ',' | head -n1)"
   files="${files:-0}"; bytes="${bytes:-0}"
-  printf '{"date":"%s","files":%s,"bytes":%s}\n' "$(date -Iseconds)" "$files" "$bytes" >> "$box/.scorpion-backup.log"
+  printf '{"date":"%s","files":%s,"bytes":%s,"missed":%s,"plain":%s}\n' "$(date +%Y-%m-%dT%H:%M:%S%z | sed 's/\(..\)$/:\1/')" "$files" "$bytes" "$missed" "$plain" >> "$box/.scorpion-backup.log" \
+    || die "cannot write to the disk"
   echo -e "progress\t100\tDone"
-  printf 'done\t%s\t%s\n' "$files" "$bytes"
+  printf 'done\t%s\t%s\t%s\n' "$files" "$bytes" "$missed"
 }
 
 list_backups() {
@@ -59,18 +115,23 @@ list_backups() {
 }
 
 restore_backup() {
-  local box; box="$(dest_dir "${1:-}")"
+  local box; box="$(dest_dir "${1:-}" "${2:-}")"
   [ -d "$box" ] || die "there is no backup on this disk yet"
   echo -e "progress\t0\tStarting"
-  if [ -n "${SCORPION_BACKUP_DRY:-}" ]; then echo "rsync -a --stats $box/ $HOME_DIR/"; echo -e "progress\t100\tDone"; return 0; fi
-  rsync -a --stats "$box"/ "$HOME_DIR"/ 2>/dev/null || die "the restore did not finish"
+  if [ -n "${SCORPION_BACKUP_DRY:-}" ]; then echo "rsync -a --update --stats $box/ $HOME_DIR/"; echo -e "progress\t100\tDone"; return 0; fi
+  local stats code missed=0 how=(-a)
+  # From a disk without permissions: the files are only for their owner (keys have to be).
+  if tail -n1 "$box/.scorpion-backup.log" 2>/dev/null | grep -q '"plain":true'; then how=(-rt --modify-window=2 --chmod=Du=rwx,Dgo=,Fu=rw,Fgo=); fi
+  copy "${how[@]}" --update "${NOT_BACK[@]}" "$box"/ "$HOME_DIR"/
+  if [ "$code" -eq 23 ]; then missed="$(grep -c '^rsync: ' "$ERRORS" || true)"; [ "$missed" -gt 0 ] || missed=1; echo "scorpion-backup: $(problem)" >&2; fi
   echo -e "progress\t100\tDone"
+  printf 'done\t0\t0\t%s\n' "$missed"
 }
 
 cmd="${1:-}"; shift || true
 case "$cmd" in
   run) run_backup "${1:-}" ;;
   list) list_backups "${1:-}" ;;
-  restore) restore_backup "${1:-}" ;;
+  restore) restore_backup "${1:-}" "${2:-}" ;;
   *) usage ;;
 esac

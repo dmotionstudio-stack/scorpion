@@ -272,8 +272,9 @@ GRUB_DISABLE_OS_PROBER=false
 # computer it stays, to choose between them.
 GRUB_TIMEOUT_STYLE=hidden
 GRUB_TIMEOUT=2
-# After a start that didn't finish (power cut, forced off) Ubuntu shows the menu for 30 seconds: not here.
-GRUB_RECORDFAIL_TIMEOUT=0
+# After a start that didn't finish (power cut, forced off) Ubuntu shows the menu for 30 seconds: here for 3, long enough to
+# press a key and choose the previous kernel. (On some disks GRUB can't note that a start finished, and uses this every time.)
+GRUB_RECORDFAIL_TIMEOUT=3
 # When the menu is shown (Esc, or another system to choose), it is Scorpion's, not GNU GRUB's blue one.
 GRUB_THEME=/boot/grub/themes/scorpion/theme.txt
 if command -v os-prober >/dev/null 2>&1 && [ -n "$(os-prober 2>/dev/null)" ]; then

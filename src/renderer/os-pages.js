@@ -47,7 +47,7 @@ export const PAGES = {
       + card(pref('Lock the screen after', 'lock', waits('lock')), pref('Turn the screen off after', 'screen', waits('screen')),
         line && pref('Sleep on battery after', 'sleepBattery', waits('sleepBattery')), pref(line ? 'Sleep when plugged in after' : 'Sleep after', 'sleepAc', waits('sleepAc'), 'Try sleep once from the power menu first: some computers do not wake well'))
       + card(lid && pref('When I close the lid', 'lid', [['sleep', 'Sleep'], ['lock', 'Lock only'], ['shutdown', 'Shut down'], ['nothing', 'Do nothing']]),
-        pref('When I press the power button', 'powerKey', [['ask', 'Ask me'], ['sleep', 'Sleep'], ['shutdown', 'Shut down'], ['nothing', 'Do nothing']]));
+        pref('When I press the power button', 'powerKey', [['ask', 'Ask me'], ['sleep', 'Sleep'], ['shutdown', 'Shut down'], ['nothing', 'Do nothing']], p.powerKey === 'ask' ? 'While the screen is locked, it shuts down without asking' : p.powerKey === 'sleep' ? 'Works while the screen is unlocked' : ''));
   },
 
   defaults({ kinds, found }) {
@@ -69,7 +69,8 @@ export const PAGES = {
         row('Try it here', '', '<input class="text-input" placeholder="Type something" aria-label="Try the keyboard" data-keep>'));
   },
 
-  display({ brightness, outputs, canScreens }) {
+  display({ brightness, outputs, canScreens, trying }) {
+    const ask = trying === null || trying === undefined ? '' : card(row('Keep this screen setting?', `It goes back by itself in <span data-left>${Math.ceil(trying / 1000)}</span> seconds`, group(button('Keep', 'keep', {}, 'primary'), button('Go back', 'undo'))));
     const SC = [[1, '100%'], [1.25, '125%'], [1.5, '150%'], [1.75, '175%'], [2, '200%'], [2.5, '250%']];
     const TR = [['normal', 'Landscape'], ['90', 'Portrait (turned left)'], ['270', 'Portrait (turned right)'], ['180', 'Upside down']];
     const bright = (brightness?.level === null || brightness?.level === undefined) ? '' :
@@ -82,20 +83,22 @@ export const PAGES = {
         + row('Orientation', '', select('Orientation', TR, o.transform, 'rotate', 'transform', { name: o.name })) : '';
       return card(head + body);
     }).join('');
-    return bright + (canScreens ? screens : '<p class="muted small">Screen settings work on Scorpion OS itself.</p>')
+    return ask + bright + (canScreens ? screens : '<p class="muted small">Screen settings work on Scorpion OS itself.</p>')
       + card(`<div class="row wrap">${button('More arrangement options', 'advanced')}</div>`);
   },
 
   backup({ has, drives, live }) {
     if (live) return '<p class="muted">Scorpion OS is running from the USB stick. Install it first, then you can back up your files.</p>';
     if (!has) return '<p class="muted">Backing up your files works on Scorpion OS itself.</p>';
-    const note = '<p class="muted small">Your home folder — Documents, Pictures, Downloads and the rest — is copied to a “Scorpion Backup” folder on the disk. Temporary caches are skipped, and the system and other people\'s files are not included. To roll the system back instead, use Undo a change in Settings → System.</p>';
+    const note = '<p class="muted small">Your home folder — Documents, Pictures, Downloads and the rest — is copied to a “Scorpion Backup” folder on the disk. Files of Windows programs are included. Temporary caches are skipped, and the system and other people\'s files are not included. To roll the system back instead, use Undo a change in Settings → System.</p>';
     if (!drives.length) return card(row('Back up your files', 'Plug in an external disk — a USB stick or a hard drive — and it shows up here', '')) + note;
     return card(...drives.map((d) => {
-      const when = d.last ? `Last backup ${esc(new Date(d.last.date).toLocaleString())} · ${d.last.files} file${d.last.files === 1 ? '' : 's'}` : 'No backup yet';
+      const when = d.last ? `Last backup ${esc(new Date(d.last.date).toLocaleString())} · ${d.last.files} file${d.last.files === 1 ? '' : 's'}${d.last.missed ? `, ${d.last.missed} could not be copied` : ''}` : 'No backup yet';
+      const back = (who, value) => `<button type="button" class="btn small" ${data('restore', value)} data-confirm="${esc(`Copy ${who} back from ${d.name}? Files that are newer on this computer stay as they are.`)}">Restore</button>`;
       return row(esc(d.name), `${when} · ${sizeText(d.free)} free of ${sizeText(d.size)}`,
         group(button('Back up now', 'run', { id: d.id }, 'primary'),
-          d.last ? `<button type="button" class="btn small" ${data('restore', { id: d.id })} data-confirm="${esc(`Copy your files back from ${d.name}? Where a file is in both, the copy from the disk replaces the one on this computer.`)}">Restore</button>` : ''));
+          d.last ? back('your files', { id: d.id }) : ''))
+        + (d.others || []).map((b) => row(`Backup of \u201c${esc(b.who)}\u201d`, `Made under another account name \u00b7 ${esc(new Date(b.date).toLocaleString())}`, back(`the files of \u201c${b.who}\u201d`, { id: d.id, who: b.who }))).join('');
     })) + note;
   },
 

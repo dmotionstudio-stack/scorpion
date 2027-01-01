@@ -724,7 +724,7 @@ export function initDesktop({ api, $, esc, toast, errText, setView, S }) {
     const add = $('#pin-add');
     if (add) add.onclick = () => showApps();
     for (const b of box.querySelectorAll('[data-look-preset]')) b.onclick = () => save(lookPatch(b.dataset.lookPreset, S.settings));
-    for (const b of box.querySelectorAll('[data-access]')) b.onchange = () => save({ access: { ...cleanAccess(S.settings.access), [b.dataset.access]: b.checked } });
+    for (const b of box.querySelectorAll('[data-access]')) b.onchange = () => save({ access: { [b.dataset.access]: b.checked } });
     for (const b of box.querySelectorAll('[data-font]')) b.onchange = () => save({ fonts: { ...cleanFonts(S.settings.fonts), [b.dataset.font]: b.value } });
     const saveTail = (patch) => saveTaskbar({ tail: { ...tailOptions(S.settings.taskbar?.tail), ...patch } });
     for (const b of box.querySelectorAll('[data-tail]')) b.onclick = () => saveTail({ [b.dataset.tail]: b.dataset.value });

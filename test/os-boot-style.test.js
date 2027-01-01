@@ -68,7 +68,7 @@ test('no boot menu at startup, except to choose Windows', () => {
   const sh = read('os/build-iso.sh');
   assert.match(sh, /^set timeout_style=hidden$/m, 'the live system starts without the menu (Esc shows it)');
   assert.match(sh, /GRUB_TIMEOUT_STYLE=hidden/);
-  assert.match(sh, /GRUB_RECORDFAIL_TIMEOUT=0/, 'an unclean shutdown must not bring the menu up for 30 seconds');
+  assert.match(sh, /^GRUB_RECORDFAIL_TIMEOUT=3$/m, 'after a failed start there is time to choose the previous kernel, but not 30 seconds of it');
   assert.match(sh, /GRUB_THEME=\/boot\/grub\/themes\/scorpion\/theme\.txt/);
   assert.match(sh, /os-prober[^\n]*; then\r?\n\s+GRUB_TIMEOUT_STYLE=menu/, 'another system on the disk keeps the menu');
 });

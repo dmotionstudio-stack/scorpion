@@ -6,7 +6,8 @@
   sleep battery|ac   sleeps, if the computer runs on that kind of power now (scorpion-idle)
 
 systemd-logind handles the lid and the button itself (sleep, shut down). Where something else was chosen, this holds
-logind back for as long as the session runs, so the sign-in screen keeps its usual ones.
+logind back for as long as the session runs, so the sign-in screen keeps its usual ones. While the screen is locked labwc
+runs no shortcuts and the power menu could not be seen: "ask" then gives the button back to logind, which shuts down.
 """
 import glob
 import importlib.machinery
@@ -20,6 +21,8 @@ import sys
 LOW = 20  # percent
 LOCK = "/usr/lib/scorpion-os/scorpion-lock"
 CONFIG = os.path.join(os.path.dirname(os.path.realpath(__file__)), "scorpion-session-config")
+LOCK_UNIT = "/org/freedesktop/systemd1/unit/scorpion_2dlock_2eservice"  # scorpion-lock.service
+STATE = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "scorpion", "power-before")
 PROFILES = ("net.hadess.PowerProfiles", "/net/hadess/PowerProfiles", "net.hadess.PowerProfiles")
 
 
@@ -51,9 +54,10 @@ def supplies(root="/sys/class/power_supply"):
     return (online if seen else level is None), level
 
 
-def held_back(chosen):
+def held_back(chosen, locked=False):
     """What logind must leave alone."""
-    return [w for w, off in (("handle-lid-switch", chosen["lid"] != "sleep"), ("handle-power-key", chosen["powerKey"] != "shutdown")) if off]
+    key = chosen["powerKey"] != "shutdown" and not (locked and chosen["powerKey"] == "ask")
+    return [w for w, off in (("handle-lid-switch", chosen["lid"] != "sleep"), ("handle-power-key", key)) if off]
 
 
 def act(what):
@@ -72,21 +76,37 @@ def screens():
 
 
 class Saver:
-    """Below the limit on battery: the saver power mode; plugged in again, the one from before."""
+    """Below the limit on battery: the saver power mode; plugged in again, the one from before. That one is kept in a file:
+    this program is started again when a choice changes, and ends with the session."""
 
-    def __init__(self, get, put):
-        self.get, self.put, self.before = get, put, None
+    def __init__(self, get, put, kept=None):
+        self.get, self.put, self.kept = get, put, kept
+        self.before = (read(kept) if kept else "") or None
+
+    def remember(self, mode):
+        self.before = mode
+        if not self.kept:
+            return
+        try:
+            if mode:
+                os.makedirs(os.path.dirname(self.kept), exist_ok=True)
+                with open(self.kept, "w", encoding="utf-8") as f:
+                    f.write(mode)
+            elif os.path.exists(self.kept):
+                os.remove(self.kept)
+        except OSError as err:
+            print("scorpion-power:", err, file=sys.stderr)
 
     def look(self, plugged, level):
         if not plugged and level is not None and level < LOW and self.before is None:
             now = self.get()
             if now and now != "power-saver":
-                self.before = now
+                self.remember(now)
                 self.put("power-saver")
         elif plugged and self.before is not None:
             if self.get() == "power-saver":
                 self.put(self.before)
-            self.before = None
+            self.remember(None)
 
 
 def run():
@@ -94,13 +114,40 @@ def run():
 
     chosen = prefs()
     bus = Gio.bus_get_sync(Gio.BusType.SYSTEM)
-    held = []
-    what = held_back(chosen)
-    if what:
-        args = GLib.Variant("(ssss)", (":".join(what), "Scorpion OS", "Chosen in Settings, Power and sleep", "block"))
-        _, fds = bus.call_with_unix_fd_list_sync("org.freedesktop.login1", "/org/freedesktop/login1", "org.freedesktop.login1.Manager",
-                                                 "Inhibit", args, GLib.VariantType("(h)"), 0, -1, None, None)
-        held.append(fds.get(0))  # held until this program ends
+    held = {}  # what logind leaves alone: the open file that holds it, until it is closed or this program ends
+
+    def hold(what):
+        for name in [n for n in held if n not in what]:
+            os.close(held.pop(name))
+        for name in [n for n in what if n not in held]:
+            args = GLib.Variant("(ssss)", (name, "Scorpion OS", "Chosen in Settings, Power and sleep", "block"))
+            _, fds = bus.call_with_unix_fd_list_sync("org.freedesktop.login1", "/org/freedesktop/login1", "org.freedesktop.login1.Manager",
+                                                     "Inhibit", args, GLib.VariantType("(h)"), 0, -1, None, None)
+            held[name] = fds.steal_fds()[0]
+        print("scorpion-power:", json.dumps({"holding": sorted(held)}), flush=True)
+
+    hold(held_back(chosen))
+
+    # Locked or not: scorpion-lock.service runs while the screen is locked.
+    def lock_state(state):
+        hold(held_back(chosen, state in ("active", "activating", "reloading")))
+
+    def lock_changed(_bus, _sender, _path, _iface, _signal, params):
+        state = params.unpack()[1].get("ActiveState")
+        if state:
+            lock_state(state)
+
+    user = None
+    if chosen["powerKey"] == "ask":
+        try:
+            user = Gio.bus_get_sync(Gio.BusType.SESSION)
+            systemd = "org.freedesktop.systemd1"
+            user.signal_subscribe(systemd, "org.freedesktop.DBus.Properties", "PropertiesChanged", LOCK_UNIT, None, 0, lock_changed)
+            user.call_sync(systemd, "/org/freedesktop/systemd1", systemd + ".Manager", "Subscribe", None, None, 0, 3000, None)
+            lock_state(user.call_sync(systemd, LOCK_UNIT, "org.freedesktop.DBus.Properties", "Get",
+                                      GLib.Variant("(ss)", (systemd + ".Unit", "ActiveState")), None, 0, 3000, None).unpack()[0])
+        except GLib.Error as err:
+            print("scorpion-power:", err.message, file=sys.stderr)
 
     def profile(value=None):
         name = GLib.Variant("s", "ActiveProfile")
@@ -113,7 +160,7 @@ def run():
             print("scorpion-power:", err.message, file=sys.stderr)
         return None
 
-    saver = Saver(profile, profile)
+    saver = Saver(profile, profile, STATE)
 
     def changed(_bus, _sender, _path, _iface, _signal, params):
         now = params.unpack()[1]
@@ -125,6 +172,8 @@ def run():
     def look():
         if chosen["saverLow"] is True:
             saver.look(*supplies())
+        elif saver.before is not None:  # the choice was turned off meanwhile: back to their own mode
+            saver.look(True, None)
         return True
 
     bus.signal_subscribe("org.freedesktop.UPower", "org.freedesktop.DBus.Properties", "PropertiesChanged", None, None, 0, changed)
@@ -132,7 +181,6 @@ def run():
     GLib.timeout_add_seconds(60, look)
     loop = GLib.MainLoop()
     GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, loop.quit)
-    print("scorpion-power:", json.dumps({"holding": what}), flush=True)
     loop.run()
 
 

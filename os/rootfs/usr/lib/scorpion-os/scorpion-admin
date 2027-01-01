@@ -148,16 +148,18 @@ def erase_guest():
 
 def guest(on):
     if on == "off":
-        forget(GUEST_CONF)
+        # The setup that erases the guest's files goes last: until the account is gone, they have to keep being erased.
         try:
             found = pwd.getpwnam(GUEST)
         except KeyError:
+            forget(GUEST_CONF)
             return
         if "Scorpion OS guest" not in found.pw_gecos and "Guest" != found.pw_gecos:
             stop("The account named guest was not made here, so it stays.")
         if subprocess.run(["pgrep", "-u", str(found.pw_uid)], stdout=subprocess.DEVNULL, check=False).returncode == 0:
             stop("The guest is still signed in.")
         run("userdel", "-r", "-f", "--", GUEST)
+        forget(GUEST_CONF)
         return
     try:
         pwd.getpwnam(GUEST)

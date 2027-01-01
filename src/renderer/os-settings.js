@@ -85,6 +85,22 @@ export function initOsSettings({ api, $, esc, toast, errText, open }) {
 
   const act = (action, value) => call({ action, value });
 
+  // A screen setting that is being tried: the seconds left, then the page as it is once the screens went back.
+  let ticking = 0;
+  function countDown() {
+    clearInterval(ticking);
+    if (shown !== 'display' || typeof page?.trying !== 'number') return;
+    const end = performance.now() + page.trying;
+    ticking = setInterval(() => {
+      const left = end - performance.now();
+      const el = $('[data-os-panel="display"] [data-left]');
+      if (el) el.textContent = Math.max(0, Math.ceil(left / 1000));
+      if (left > -1500) return; // a moment for the screens to change
+      clearInterval(ticking);
+      if (shown === 'display') change();
+    }, 250);
+  }
+
   // ---------- the five pages ----------
   async function change(action, value) {
     const asked = shown;
@@ -99,6 +115,7 @@ export function initOsSettings({ api, $, esc, toast, errText, open }) {
       if (next.error && box.querySelector('.os-form')) { page = next; return; }
       page = next;
       draw();
+      countDown();
     } catch (err) { toast(errText(err), 'error'); if (shown === asked) draw(); } finally { box.removeAttribute('aria-busy'); }
   }
   const valueOf = (el) => JSON.parse(el.dataset.value || '{}');
@@ -158,6 +175,7 @@ export function initOsSettings({ api, $, esc, toast, errText, open }) {
       const next = PANELS[section] || PAGES[section] ? section : null;
       if (next === shown) return;
       shown = next;
+      clearInterval(ticking);
       joining = null;
       page = null;
       ui.form = '';

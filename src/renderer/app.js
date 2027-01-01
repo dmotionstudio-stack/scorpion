@@ -1914,7 +1914,7 @@ function petSync(state, level) {
   api.petReport?.({ on, state, level, look, accent: on ? accentColor() : undefined, lines: S.settings.orbLines, style: S.settings.orbStyle, glow: S.settings.orbGlow }).catch?.(() => {});
 }
 
-// The floating voice (main: orb-float.js). While Scorpion is minimized, in the tray or (Scorpion OS) covered by apps, its small orb and
+// The floating voice (main: orb-float.js). While Scorpion is minimized, in the tray or (Scorpion as the Linux desktop) covered by apps, its small orb and
 // card show what this window does. IX.floating: they are up. IX.quiet: this window cannot be seen, so the microphone opens only for a
 // click on the orb or the wake word switched on in Settings. IX.silent: the orb's screen was closed, and only its voice runs.
 function onFloatMode({ on, hidden, desktop }) {

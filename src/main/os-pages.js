@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { run, quickState, isLiveSession, parseDesktopEntry, desktopFiles, listApps, openSettings, levelOf, systemControl } from './linux-control.js';
-import { cleanPrefs, isPref, LOCALE } from './os-prefs.js';
+import { cleanPrefs, isPref, LOCALE, DISPLAY_SCALES, DISPLAY_TRANSFORMS, MAX_SCREENS } from './os-prefs.js';
 import { createDrives } from './drives.js';
 
 const LIB = '/usr/lib/scorpion-os';
@@ -349,8 +349,7 @@ const STORAGE_ACTIONS = {
 
 // ---------- display and screens (wlr-randr on Scorpion OS's Wayland) ----------
 const WLR = 'wlr-randr';
-export const DISPLAY_SCALES = [1, 1.25, 1.5, 1.75, 2, 2.5];
-export const DISPLAY_TRANSFORMS = ['normal', '90', '180', '270'];
+export { DISPLAY_SCALES, DISPLAY_TRANSFORMS };
 // wlr-randr's plain-text listing (the shipped 0.3.0 has no --json). One block per screen:
 //   NAME "make model (NAME)"
 //     Make: ... / Model: ... / Enabled: yes|no
@@ -398,10 +397,71 @@ export function parseDisplays(text) {
 }
 async function currentDisplays() { try { return parseDisplays(await run(WLR, [], { timeout: 5000 })); } catch { return []; } }
 const findScreen = (outs, name) => { const o = outs.find((x) => x.name === String(name)); if (!o) throw new Error('That screen is not connected any more.'); return o; };
+// What a screen is set to, as it is kept in session.json (under screenKey: this screen on this socket).
+export const screenKey = (o) => `${o.name} ${o.label}`.slice(0, 200);
+const nearest = (list, n) => list.reduce((a, b) => (Math.abs(b - n) < Math.abs(a - n) ? b : a));
+export const screenChoice = (o) => ({ on: o.on, mode: o.w ? `${o.w}x${o.h}@${o.refresh}` : null, scale: nearest(DISPLAY_SCALES, o.scale), transform: DISPLAY_TRANSFORMS.includes(o.transform) ? o.transform : 'normal' });
+// The wlr-randr calls that bring the screens (outs) to what wanted(screen) says ({ on, mode, scale, transform, x, y }; nothing: it stays as it
+// is). One screen always stays on, and is on before another goes off.
+export function screenSteps(outs, wanted) {
+  const plan = outs.map((o) => { const want = wanted(o); return { o, want, on: want ? want.on : o.on }; });
+  if (plan.length && !plan.some((p) => p.on)) plan[0].on = true;
+  const change = [], off = [];
+  for (const { o, want, on } of plan) {
+    if (!on) { if (o.on) off.push(['--output', o.name, '--off']); continue; }
+    const args = ['--output', o.name];
+    if (!o.on) args.push('--on');
+    if (want) {
+      const now = screenChoice(o);
+      if (want.mode && want.mode !== now.mode && o.modes.some((m) => `${m.w}x${m.h}@${m.refresh}` === want.mode)) args.push('--mode', `${want.mode}Hz`);
+      if (Math.abs(want.scale - o.scale) > 0.01) args.push('--scale', String(want.scale));
+      if (want.transform !== o.transform) args.push('--transform', want.transform);
+      if (Number.isFinite(want.x) && (want.x !== o.x || want.y !== o.y)) args.push('--pos', `${want.x},${want.y}`);
+    }
+    if (args.length > 2) change.push(args);
+  }
+  return [...change, ...off];
+}
+async function setScreens(wanted) {
+  for (const args of screenSteps(await currentDisplays(), wanted)) await run(WLR, args).catch((err) => console.error('screens:', err.message));
+}
+// The choices kept for the screens that are connected: when the session starts, and when one is plugged in or taken out (main.js).
+export async function restoreScreens() {
+  if (process.platform !== 'linux' || trial) return;
+  const saved = readPrefs().screens;
+  await setScreens((o) => (Object.hasOwn(saved, screenKey(o)) ? saved[screenKey(o)] : null));
+}
+// A change is tried first: without a yes the screens go back by themselves, since the new picture may not be seen at all.
+export const TRY_MS = 15_000;
+let trial = null; // { before: the screens as they were, touched: names, until, timer }
+const startTimer = () => { trial.until = Date.now() + TRY_MS; trial.timer = setTimeout(() => { undoScreens().catch((err) => console.error('screens:', err.message)); }, TRY_MS); };
+async function tryScreen(outs, name, args) {
+  const fresh = !trial;
+  if (fresh) trial = { before: outs, touched: new Set() }; else clearTimeout(trial.timer);
+  try { await run(WLR, ['--output', name, ...args]); trial.touched.add(name); } catch (err) { if (fresh) trial = null; else startTimer(); throw err; }
+  startTimer();
+}
+async function undoScreens() {
+  if (!trial) return;
+  const { before, timer } = trial;
+  clearTimeout(timer);
+  try { await setScreens((o) => { const was = before.find((b) => b.name === o.name); return was ? { ...screenChoice(was), scale: was.scale, transform: was.transform, x: was.x, y: was.y } : null; }); } finally { trial = null; }
+}
+async function keepScreens() {
+  if (!trial) throw new Error('The screens already went back to how they were.');
+  const { touched } = trial;
+  const outs = await currentDisplays();
+  if (!outs.length) throw new Error('The screens could not be read, so they go back to how they were.');
+  if (trial) clearTimeout(trial.timer);
+  trial = null;
+  const saved = { ...readPrefs().screens };
+  for (const o of outs) if (touched.has(o.name)) { delete saved[screenKey(o)]; saved[screenKey(o)] = screenChoice(o); }
+  await setPrefs({ screens: Object.fromEntries(Object.entries(saved).slice(-MAX_SCREENS)) });
+}
 async function display() {
   const brightness = await levelOf('brightness').catch(() => null);
   const outputs = await currentDisplays();
-  return { brightness, outputs, canScreens: outputs.length > 0 };
+  return { brightness, outputs, canScreens: outputs.length > 0, trying: trial ? Math.max(0, trial.until - Date.now()) : null };
 }
 const DISPLAY_ACTIONS = {
   brightness: ({ level }) => systemControl('brightness', Number(level)),
@@ -409,36 +469,50 @@ const DISPLAY_ACTIONS = {
     const m = /^(\d+)x(\d+)@([\d.]+)$/.exec(String(res || ''));
     if (!m) throw new Error('Which resolution?');
     const w = Number(m[1]), h = Number(m[2]), refresh = Number(m[3]);
-    const o = findScreen(await currentDisplays(), name);
+    const outs = await currentDisplays();
+    const o = findScreen(outs, name);
     if (!o.modes.some((x) => x.w === w && x.h === h && x.refresh === refresh)) throw new Error('That screen does not have that resolution.');
-    await run(WLR, ['--output', o.name, '--mode', `${w}x${h}@${refresh}Hz`]);
-    return 'Resolution changed.';
+    await tryScreen(outs, o.name, ['--mode', `${w}x${h}@${refresh}Hz`]);
+    return null;
   },
   async scale({ name, scale }) {
     if (!DISPLAY_SCALES.includes(Number(scale))) throw new Error('That size is not one of the list.');
-    const o = findScreen(await currentDisplays(), name);
-    await run(WLR, ['--output', o.name, '--scale', String(Number(scale))]);
-    return 'Size changed.';
+    const outs = await currentDisplays();
+    await tryScreen(outs, findScreen(outs, name).name, ['--scale', String(Number(scale))]);
+    return null;
   },
   async rotate({ name, transform }) {
     if (!DISPLAY_TRANSFORMS.includes(String(transform))) throw new Error('Unknown orientation.');
-    const o = findScreen(await currentDisplays(), name);
-    await run(WLR, ['--output', o.name, '--transform', String(transform)]);
-    return 'Orientation changed.';
+    const outs = await currentDisplays();
+    await tryScreen(outs, findScreen(outs, name).name, ['--transform', String(transform)]);
+    return null;
   },
   async screen({ name, on }) {
     const outs = await currentDisplays();
     const o = findScreen(outs, name);
     if (!on && outs.filter((x) => x.on).length <= 1) throw new Error('At least one screen has to stay on.');
-    await run(WLR, ['--output', o.name, on ? '--on' : '--off']);
-    return on ? null : 'Screen turned off.';
+    await tryScreen(outs, o.name, [on ? '--on' : '--off']);
+    return null;
   },
+  keep: async () => { await keepScreens(); return 'Kept.'; },
+  undo: async () => { await undoScreens(); return null; },
   advanced: () => openSettings('display').then(() => null),
 };
 
 // ---------- backup (your files to an external disk) ----------
 const BACKUP = '/usr/bin/scorpion-backup';
-const backupLog = (mount) => path.join(mount, 'Scorpion Backup', os.userInfo().username, '.scorpion-backup.log');
+// Every backup on a disk that this person can read: after installing anew the account may have another name. Their own first.
+export function backupsOn(mount, me = os.userInfo().username) {
+  const box = path.join(mount, 'Scorpion Backup');
+  let names = [];
+  try { names = fs.readdirSync(box); } catch { return []; } // none yet, or unplugged meanwhile
+  return names.filter((who) => !who.startsWith('.')).flatMap((who) => {
+    try {
+      const j = JSON.parse(readText(path.join(box, who, '.scorpion-backup.log')).trim().split('\n').at(-1));
+      return [{ who, mine: who === me, date: j.date, files: Number(j.files) || 0, bytes: Number(j.bytes) || 0, missed: Number(j.missed) || 0 }];
+    } catch { return []; }
+  }).sort((a, b) => b.mine - a.mine || a.who.localeCompare(b.who));
+}
 async function backupMount(id) {
   const d = (await createDrives().list()).find((x) => x.id === String(id));
   if (!d || !d.mount) throw new Error('That disk is not here any more.');
@@ -448,9 +522,8 @@ async function backupTargets() {
   const list = (await createDrives().list()).filter((d) => d.mount && d.mount !== '/' && d.mount !== '/cdrom');
   return list.map((d) => {
     let free = 0; try { const s = fs.statfsSync(d.mount); free = s.bavail * s.bsize; } catch { /* unplugged meanwhile */ }
-    let last = null;
-    try { const lines = readText(backupLog(d.mount)).trim().split('\n').filter(Boolean); if (lines.length) { const j = JSON.parse(lines.at(-1)); last = { date: j.date, files: Number(j.files) || 0, bytes: Number(j.bytes) || 0 }; } } catch { /* no backup on this disk yet */ }
-    return { id: d.id, name: d.name, size: d.size, free, mount: d.mount, last };
+    const backups = backupsOn(d.mount);
+    return { id: d.id, name: d.name, size: d.size, free, mount: d.mount, last: backups.find((b) => b.mine) || null, others: backups.filter((b) => !b.mine) };
   });
 }
 async function backup() {
@@ -461,12 +534,16 @@ const BACKUP_ACTIONS = {
   look: () => null,
   async run({ id }) {
     const out = await run(BACKUP, ['run', await backupMount(id)], { timeout: 6 * 60 * 60_000 });
-    const files = Number(/(?:^|\n)done\t(\d+)\t\d+/.exec(out)?.[1]) || 0;
+    const [, files, missed] = (/(?:^|\n)done\t(\d+)\t\d+(?:\t(\d+))?/.exec(out) || []).map(Number);
+    if (missed) return `Backed up, except ${missed} file${missed === 1 ? '' : 's'} that could not be copied. They are listed in not-copied.txt, beside the backup on the disk.`;
     return files ? `Backed up. ${files} file${files === 1 ? '' : 's'} copied to the disk.` : 'Backed up. Everything was already up to date.';
   },
-  async restore({ id }) {
-    await run(BACKUP, ['restore', await backupMount(id)], { timeout: 6 * 60 * 60_000 });
-    return 'Your files were copied back from the disk.';
+  async restore({ id, who }) {
+    const mount = await backupMount(id);
+    if (who !== undefined && !backupsOn(mount).some((b) => b.who === who)) throw new Error('That backup is not on the disk any more.');
+    const out = await run(BACKUP, ['restore', mount, ...(who === undefined ? [] : [who])], { timeout: 6 * 60 * 60_000 });
+    const missed = Number(/(?:^|\n)done\t\d+\t\d+\t(\d+)/.exec(out)?.[1]) || 0;
+    return missed ? `Your files were copied back, except ${missed} that could not be.` : 'Your files were copied back from the disk.';
   },
 };
 

@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseDisplays, DISPLAY_SCALES, DISPLAY_TRANSFORMS } from '../src/main/os-pages.js';
+import { parseDisplays, screenChoice, screenKey, screenSteps, DISPLAY_SCALES, DISPLAY_TRANSFORMS } from '../src/main/os-pages.js';
+import { cleanPrefs, isPref } from '../src/main/os-prefs.js';
 import { PAGES } from '../src/renderer/os-pages.js';
 
 // Scorpion OS's native Display page reads and sets screens with wlr-randr (os/config/packages.list).
@@ -64,4 +65,29 @@ test('the page draws per-screen controls, safely', () => {
   assert.match(html, /1920 \u00d7 1080 \u00b7 60 Hz/, 'a readable resolution option');
   // The off screen offers no resolution/scale controls, only the switch.
   assert.equal((html.match(/data-do="mode"/g) || []).length, 1, 'only the on screen has a resolution picker');
+});
+
+test('the kept choices are put back, one screen always stays on, and nothing is done twice', () => {
+  const outs = parseDisplays(SAMPLE);
+  const [a, b] = outs;
+  assert.deepEqual(screenSteps(outs, () => null), []);
+  assert.deepEqual(screenSteps(outs, screenChoice), [], 'already so');
+  const want = { [a.name]: { on: false, mode: null, scale: 1, transform: 'normal' }, [b.name]: { on: true, mode: '2560x1440@59.951', scale: 2, transform: '90' } };
+  assert.deepEqual(screenSteps(outs, (o) => want[o.name]), [
+    ['--output', 'HDMI-A-1', '--on', '--mode', '2560x1440@59.951Hz', '--scale', '2'], ['--output', 'eDP-1', '--off']]);
+  // The other screen was taken out, and this one had been off.
+  assert.deepEqual(screenSteps([{ ...a, on: false }], (o) => want[o.name]), [['--output', 'eDP-1', '--on']]);
+  // A resolution it does not have (another cable) is left alone.
+  assert.deepEqual(screenSteps([a], () => ({ ...screenChoice(a), mode: '9999x9999@60' })), []);
+  const screens = { [screenKey(a)]: screenChoice(a), [screenKey(b)]: screenChoice(b) };
+  assert.ok(isPref('screens', screens));
+  assert.deepEqual(cleanPrefs({ screens }).screens, screens);
+  for (const bad of [null, [], { x: { on: true, mode: '1; reboot', scale: 1, transform: 'normal' } }, { x: { on: true, mode: null, scale: 7, transform: 'normal' } }]) assert.equal(isPref('screens', bad), false);
+});
+
+test('a change has to be kept, or it goes back', () => {
+  const outputs = parseDisplays(SAMPLE);
+  const html = PAGES.display({ brightness: null, canScreens: true, outputs, trying: 14200 });
+  assert.match(html, /Keep this screen setting\?[\s\S]*data-left>15<[\s\S]*data-do="keep"[\s\S]*data-do="undo"/);
+  assert.doesNotMatch(PAGES.display({ brightness: null, canScreens: true, outputs, trying: null }), /data-do="keep"/);
 });

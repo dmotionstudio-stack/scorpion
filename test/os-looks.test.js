@@ -59,3 +59,16 @@ test('Super+S opens Start and folders open in Scorpion Files', () => {
   assert.match(read('os/rootfs/usr/share/applications/scorpion-files.desktop'), /^MimeType=inode\/directory;$/m);
   assert.match(read('os/rootfs/usr/lib/scorpion-os/scorpion-files'), /^exec scorpion --files=/m);
 });
+
+test('a look or one switch leaves the other accessibility choices as they were', async () => {
+  const store = await import('../src/main/store.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'access-'));
+  try {
+    store.initStore(dir);
+    store.updateSettings({ access: { bigText: true, screenReader: true, keyboard: true } });
+    store.updateSettings(lookPatch('easy', store.getSettings()));
+    assert.deepEqual(store.getSettings().access, { bigText: true, screenReader: true, keyboard: true, contrast: true, stillness: true });
+    store.updateSettings({ access: { contrast: false } });
+    assert.deepEqual(store.getSettings().access, { bigText: true, screenReader: true, keyboard: true, contrast: false, stillness: true });
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
