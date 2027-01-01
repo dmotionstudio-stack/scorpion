@@ -69,7 +69,7 @@ export const PAGES = {
         row('Try it here', '', '<input class="text-input" placeholder="Type something" aria-label="Try the keyboard" data-keep>'));
   },
 
-  display({ brightness, outputs, canScreens, trying }) {
+  display({ brightness, outputs, canScreens, trying, nightlight }) {
     const ask = trying === null || trying === undefined ? '' : card(row('Keep this screen setting?', `It goes back by itself in <span data-left>${Math.ceil(trying / 1000)}</span> seconds`, group(button('Keep', 'keep', {}, 'primary'), button('Go back', 'undo'))));
     const SC = [[1, '100%'], [1.25, '125%'], [1.5, '150%'], [1.75, '175%'], [2, '200%'], [2.5, '250%']];
     const TR = [['normal', 'Landscape'], ['90', 'Portrait (turned left)'], ['270', 'Portrait (turned right)'], ['180', 'Upside down']];
@@ -83,8 +83,26 @@ export const PAGES = {
         + row('Orientation', '', select('Orientation', TR, o.transform, 'rotate', 'transform', { name: o.name })) : '';
       return card(head + body);
     }).join('');
-    return ask + bright + (canScreens ? screens : '<p class="muted small">Screen settings work on Scorpion OS itself.</p>')
-      + card(`<div class="row wrap">${button('More arrangement options', 'advanced')}</div>`);
+    const n = nightlight || {};
+    const times = (list) => list.map((h) => [h, `${Number(h.slice(0, 2)) % 12 || 12}:${h.slice(3)} ${Number(h.slice(0, 2)) < 12 ? 'AM' : 'PM'}`]);
+    const nightBody = n.on ? row('Warmth', '', `<span style="display:flex;align-items:center;gap:8px;flex:1;max-width:340px"><span class="muted small">Cooler</span><input type="range" min="0" max="100" value="${Number(n.warmth) || 0}" aria-label="Warmth" data-as="warmth" ${data('nightlight')}><span class="muted small">Warmer</span></span>`)
+      + row('Schedule', '', select('Schedule', [['always', 'Always on'], ['custom', 'In the evening']], n.schedule, 'nightlight', 'schedule', {}))
+      + (n.schedule === 'custom' ? row('From', 'Evening, then morning', group(select('From', times(['17:00', '18:00', '19:00', '20:00', '21:00', '22:00', '23:00']), n.from, 'nightlight', 'from', {}), select('Until', times(['05:00', '06:00', '07:00', '08:00', '09:00', '10:00']), n.to, 'nightlight', 'to', {}))) : '') : '';
+    const night = card(`<div class="os-row"><span><b>Night light</b><span class="muted small">Warms the screen's colours after dark to help you sleep</span></span>${toggle('Night light', n.on, 'nightlight', {})}</div>${nightBody}`);
+    const onScreens = (outputs || []).filter((o) => o.on);
+    let arrange = '';
+    if (canScreens && onScreens.length >= 2) {
+      const lw = (s) => Math.round(s.w / (s.scale || 1)), lh = (s) => Math.round(s.h / (s.scale || 1));
+      const main = onScreens.find((o) => o.x === 0 && o.y === 0) || onScreens[0];
+      const minX = Math.min(...onScreens.map((o) => o.x)), minY = Math.min(...onScreens.map((o) => o.y));
+      const spanX = Math.max(...onScreens.map((o) => o.x + lw(o))) - minX || 1, spanY = Math.max(...onScreens.map((o) => o.y + lh(o))) - minY || 1;
+      const k = Math.min(300 / spanX, 130 / spanY);
+      const boxes = onScreens.map((o) => `<div style="position:absolute;left:${Math.round((o.x - minX) * k)}px;top:${Math.round((o.y - minY) * k)}px;width:${Math.max(28, Math.round(lw(o) * k))}px;height:${Math.max(20, Math.round(lh(o) * k))}px;border:${o.name === main.name ? 2 : 1}px solid var(${o.name === main.name ? '--accent' : '--border'});border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:11px;color:var(--muted);background:var(--panel-2);overflow:hidden">${esc(o.name)}</div>`).join('');
+      const placeOf = (o) => (o.y + lh(o) <= main.y + 1 ? 'above' : o.y >= main.y + lh(main) - 1 ? 'below' : o.x + lw(o) <= main.x + 1 ? 'left' : 'right');
+      const pickers = onScreens.filter((o) => o.name !== main.name).map((o) => row(`Position of ${esc(o.label)}`, '', select('Position', [['left', `Left of ${esc(main.label)}`], ['right', `Right of ${esc(main.label)}`], ['above', `Above ${esc(main.label)}`], ['below', `Below ${esc(main.label)}`]], placeOf(o), 'arrange', 'place', { name: o.name }))).join('');
+      arrange = card(`<div class="os-row"><span><b>Arrangement</b><span class="muted small">Where each screen sits, so the pointer crosses between them in the right place</span></span></div><div style="position:relative;margin:10px 0;height:${Math.round(spanY * k) + 4}px;background:var(--panel);border:1px solid var(--border);border-radius:10px">${boxes}</div>${pickers}`);
+    }
+    return ask + bright + night + (canScreens ? screens : '<p class="muted small">Screen settings work on Scorpion OS itself.</p>') + arrange;
   },
 
   backup({ has, drives, live }) {

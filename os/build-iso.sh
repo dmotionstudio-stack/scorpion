@@ -173,7 +173,7 @@ for ts in "$BRAND_LANG"/calamares-scorpion_*.ts; do
   "$LRELEASE" -silent "$ts" -qm "${ts%.ts}.qm"
 done
 rm -f "$BRAND_LANG"/calamares-scorpion_*.ts
-chmod 755 "$CHROOT/usr/bin/scorpion-session" "$CHROOT/usr/bin/scorpion-install" "$CHROOT/usr/bin/scorpion-windows" "$CHROOT/usr/bin/scorpion-recovery" "$CHROOT/usr/bin/scorpion-backup" "$CHROOT"/usr/lib/scorpion-os/*
+chmod 755 "$CHROOT/usr/bin/scorpion-session" "$CHROOT/usr/bin/scorpion-install" "$CHROOT/usr/bin/scorpion-windows" "$CHROOT/usr/bin/scorpion-recovery" "$CHROOT/usr/bin/scorpion-backup" "$CHROOT/usr/bin/scorpion-nightlight" "$CHROOT"/usr/lib/scorpion-os/*
 chmod 600 "$CHROOT/etc/netplan/01-network-manager-all.yaml"
 # The design's defaults for apps (usr/share/glib-2.0/schemas) and its fonts.
 in_chroot /usr/lib/x86_64-linux-gnu/glib-2.0/glib-compile-schemas /usr/share/glib-2.0/schemas

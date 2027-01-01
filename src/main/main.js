@@ -14,7 +14,7 @@ import { createMods } from './mods.js';
 import { createPreview } from './preview.js';
 import { SCAN_SCRIPT, describe as describePage } from './agent-browser.js';
 import { createDrives, driveLabel } from './drives.js';
-import { osPage, emptyOldBin, restoreScreens } from './os-pages.js';
+import { osPage, emptyOldBin, restoreScreens, restoreNightlight } from './os-pages.js';
 import { downloadFile, fetchJson, humanSize } from './fetcher.js';
 import { recommend, replyTokens } from './speed.js';
 import { idleDue } from './idle-unload.js';
@@ -3097,6 +3097,7 @@ function registerIpc() {
     let soon = null;
     for (const e of ['display-added', 'display-removed']) screen.on(e, () => { clearTimeout(soon); soon = setTimeout(screens, 1500); });
     screens();
+    restoreNightlight().catch((err) => console.error('nightlight:', err.message));
   }
   h('shell:show', (to) => { if (to?.view) showView(to.view, to); else showView(to || 'home'); return true; });
   // The keyboard's volume keys (each step is 2%).

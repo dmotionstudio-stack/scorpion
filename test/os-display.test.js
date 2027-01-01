@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseDisplays, screenChoice, screenKey, screenSteps, DISPLAY_SCALES, DISPLAY_TRANSFORMS } from '../src/main/os-pages.js';
+import { parseDisplays, screenChoice, screenKey, screenSteps, screenPlace, DISPLAY_SCALES, DISPLAY_TRANSFORMS } from '../src/main/os-pages.js';
 import { cleanPrefs, isPref } from '../src/main/os-prefs.js';
 import { PAGES } from '../src/renderer/os-pages.js';
 
@@ -90,4 +90,47 @@ test('a change has to be kept, or it goes back', () => {
   const html = PAGES.display({ brightness: null, canScreens: true, outputs, trying: 14200 });
   assert.match(html, /Keep this screen setting\?[\s\S]*data-left>15<[\s\S]*data-do="keep"[\s\S]*data-do="undo"/);
   assert.doesNotMatch(PAGES.display({ brightness: null, canScreens: true, outputs, trying: null }), /data-do="keep"/);
+});
+
+// Two screens, both on: for the arrangement picker and the to-scale diagram.
+const TWO = [
+  'eDP-1 "Main (eDP-1)"', '  Enabled: yes', '  Modes:', '    1920x1080 px, 60.000000 Hz (current)', '  Position: 0,0', '  Transform: normal', '  Scale: 1.000000',
+  'HDMI-A-1 "Side (HDMI-A-1)"', '  Enabled: yes', '  Modes:', '    1920x1080 px, 60.000000 Hz (current)', '  Position: 1920,0', '  Transform: normal', '  Scale: 1.000000',
+].join('\n');
+
+test('a screen keeps its place, and can be put next to the main one', () => {
+  const outs = parseDisplays(TWO);
+  const [main, side] = outs;
+  assert.deepEqual([main.x, main.y, side.x, side.y], [0, 0, 1920, 0], 'positions are read');
+  assert.deepEqual([screenChoice(main).x, screenChoice(main).y], [0, 0], 'the place is part of the choice');
+  assert.equal(screenPlace(side, main), 'right');
+  assert.equal(screenPlace(parseDisplays(['X "X"', '  Enabled: yes', '  Modes:', '    800x600 px, 60.000000 Hz (current)', '  Position: 0,-600', '  Scale: 1.000000'].join('\n'))[0], main), 'above');
+  // Moving the side screen below the main one is a single --pos step.
+  const want = { [side.name]: { ...screenChoice(side), x: 0, y: 1080 } };
+  assert.deepEqual(screenSteps(outs, (o) => want[o.name] || null), [['--output', 'HDMI-A-1', '--pos', '0,1080']]);
+});
+
+test('the Display page shows night light and, with two screens, the arrangement', () => {
+  const html = PAGES.display({ brightness: null, canScreens: true, outputs: parseDisplays(TWO), nightlight: { on: true, warmth: 70, schedule: 'custom', from: '20:00', to: '06:00' } });
+  assert.match(html, /Night light/);
+  assert.match(html, /data-do="nightlight"/);
+  assert.match(html, /data-as="warmth"/);
+  assert.match(html, /In the evening/, 'the evening schedule option');
+  assert.match(html, /Arrangement/);
+  assert.match(html, /data-do="arrange"/);
+  assert.match(html, /Right of/, 'the side screen reads as right of the main one');
+  assert.ok(!/undefined|NaN|\[object/.test(html));
+  // Off, the warmth and schedule rows are hidden; one screen means no arrangement.
+  assert.doesNotMatch(PAGES.display({ brightness: null, canScreens: true, outputs: parseDisplays(TWO), nightlight: { on: false, warmth: 50, schedule: 'always', from: '20:00', to: '06:00' } }), /data-as="warmth"/);
+  assert.doesNotMatch(PAGES.display({ brightness: null, canScreens: true, outputs: parseDisplays(SAMPLE) }), /data-do="arrange"/);
+});
+
+test('night light settings are checked', () => {
+  const ok = { on: true, warmth: 60, schedule: 'custom', from: '20:00', to: '06:00' };
+  assert.ok(isPref('nightlight', ok));
+  assert.equal(cleanPrefs({ nightlight: ok }).nightlight.warmth, 60);
+  assert.equal(cleanPrefs({ nightlight: { bad: 1 } }).nightlight.on, false, 'a bad value falls back to the default');
+  for (const bad of [null, {}, { on: true, warmth: 200, schedule: 'always', from: '20:00', to: '06:00' },
+    { on: true, warmth: 50, schedule: 'nope', from: '20:00', to: '06:00' },
+    { on: true, warmth: 50, schedule: 'custom', from: '25:00', to: '06:00' }]) assert.equal(isPref('nightlight', bad), false);
 });

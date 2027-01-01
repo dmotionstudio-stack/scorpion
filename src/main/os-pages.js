@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { run, quickState, isLiveSession, parseDesktopEntry, desktopFiles, listApps, openSettings, levelOf, systemControl } from './linux-control.js';
-import { cleanPrefs, isPref, LOCALE, DISPLAY_SCALES, DISPLAY_TRANSFORMS, MAX_SCREENS } from './os-prefs.js';
+import { cleanPrefs, isPref, LOCALE, DISPLAY_SCALES, DISPLAY_TRANSFORMS, MAX_SCREENS, NIGHT_SCHEDULES } from './os-prefs.js';
 import { createDrives } from './drives.js';
 
 const LIB = '/usr/lib/scorpion-os';
@@ -400,7 +400,28 @@ const findScreen = (outs, name) => { const o = outs.find((x) => x.name === Strin
 // What a screen is set to, as it is kept in session.json (under screenKey: this screen on this socket).
 export const screenKey = (o) => `${o.name} ${o.label}`.slice(0, 200);
 const nearest = (list, n) => list.reduce((a, b) => (Math.abs(b - n) < Math.abs(a - n) ? b : a));
-export const screenChoice = (o) => ({ on: o.on, mode: o.w ? `${o.w}x${o.h}@${o.refresh}` : null, scale: nearest(DISPLAY_SCALES, o.scale), transform: DISPLAY_TRANSFORMS.includes(o.transform) ? o.transform : 'normal' });
+export const screenChoice = (o) => ({ on: o.on, mode: o.w ? `${o.w}x${o.h}@${o.refresh}` : null, scale: nearest(DISPLAY_SCALES, o.scale), transform: DISPLAY_TRANSFORMS.includes(o.transform) ? o.transform : 'normal', x: o.x, y: o.y });
+// Night light warms the screen after dark (wlsunset). The warmth slider (0 coolest, 100 warmest) is a colour temperature in kelvin.
+const NIGHTLIGHT = '/usr/bin/scorpion-nightlight';
+const warmthK = (w) => Math.round(4500 - Math.max(0, Math.min(100, Number(w) || 0)) * 20); // 0 -> 4500K, 100 -> 2500K
+async function applyNightlight(n) {
+  if (process.platform !== 'linux') return;
+  if (!n || !n.on) { await run(NIGHTLIGHT, ['off']).catch(() => {}); return; }
+  const args = n.schedule === 'custom' ? ['on', String(warmthK(n.warmth)), n.from, n.to] : ['on', String(warmthK(n.warmth))];
+  await run(NIGHTLIGHT, args).catch((err) => console.error('nightlight:', err.message));
+}
+// Put the kept night-light setting back at sign-in (main.js), like the screens.
+export async function restoreNightlight() { if (process.platform === 'linux') await applyNightlight(readPrefs().nightlight); }
+// Where a screen sits next to the main one: the place its x,y works out to, for the picker.
+const LW = (s) => Math.round(s.w / (s.scale || 1)), LH = (s) => Math.round(s.h / (s.scale || 1));
+export function screenPlace(o, main) {
+  if (!main || o.name === main.name) return null;
+  if (o.y + LH(o) <= main.y + 1) return 'above';
+  if (o.y >= main.y + LH(main) - 1) return 'below';
+  if (o.x + LW(o) <= main.x + 1) return 'left';
+  if (o.x >= main.x + LW(main) - 1) return 'right';
+  return 'right';
+}
 // The wlr-randr calls that bring the screens (outs) to what wanted(screen) says ({ on, mode, scale, transform, x, y }; nothing: it stays as it
 // is). One screen always stays on, and is on before another goes off.
 export function screenSteps(outs, wanted) {
@@ -461,7 +482,7 @@ async function keepScreens() {
 async function display() {
   const brightness = await levelOf('brightness').catch(() => null);
   const outputs = await currentDisplays();
-  return { brightness, outputs, canScreens: outputs.length > 0, trying: trial ? Math.max(0, trial.until - Date.now()) : null };
+  return { brightness, outputs, canScreens: outputs.length > 0, trying: trial ? Math.max(0, trial.until - Date.now()) : null, nightlight: readPrefs().nightlight };
 }
 const DISPLAY_ACTIONS = {
   brightness: ({ level }) => systemControl('brightness', Number(level)),
@@ -496,6 +517,28 @@ const DISPLAY_ACTIONS = {
   },
   keep: async () => { await keepScreens(); return 'Kept.'; },
   undo: async () => { await undoScreens(); return null; },
+  async nightlight(opts) {
+    const n = { ...readPrefs().nightlight };
+    if ('on' in opts) n.on = opts.on === true || opts.on === 'true';
+    if ('warmth' in opts) n.warmth = Math.max(0, Math.min(100, Math.round(Number(opts.warmth))));
+    if ('schedule' in opts) n.schedule = NIGHT_SCHEDULES.includes(opts.schedule) ? opts.schedule : n.schedule;
+    if ('from' in opts && /^([01]\d|2[0-3]):[0-5]\d$/.test(opts.from)) n.from = opts.from;
+    if ('to' in opts && /^([01]\d|2[0-3]):[0-5]\d$/.test(opts.to)) n.to = opts.to;
+    if (!isPref('nightlight', n)) throw new Error('That night light setting is not valid.');
+    await setPrefs({ nightlight: n });
+    await applyNightlight(n);
+    return null;
+  },
+  async arrange({ name, place }) {
+    if (!['left', 'right', 'above', 'below'].includes(String(place))) throw new Error('Unknown position.');
+    const outs = await currentDisplays();
+    const o = findScreen(outs, name);
+    const main = outs.find((x) => x.name !== name && x.x === 0 && x.y === 0) || outs.find((x) => x.name !== name);
+    if (!main) throw new Error('There is only one screen.');
+    const at = { left: [main.x - LW(o), main.y], right: [main.x + LW(main), main.y], above: [main.x, main.y - LH(o)], below: [main.x, main.y + LH(main)] }[place];
+    await tryScreen(outs, o.name, ['--pos', `${at[0]},${at[1]}`]);
+    return null;
+  },
   advanced: () => openSettings('display').then(() => null),
 };
 
