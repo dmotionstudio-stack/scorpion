@@ -1,0 +1,12 @@
+# The lid, the power button and a low battery, as chosen in Settings → Power
+# and sleep (scorpion-power). Settings restarts it when a choice changes.
+[Unit]
+Description=Lid, power button and battery saver
+PartOf=scorpion-session.target
+
+[Service]
+ExecStart=/usr/lib/scorpion-os/scorpion-power
+Restart=on-failure
+RestartSec=2
+StandardOutput=append:%h/.local/state/scorpion/idle.log
+StandardError=inherit

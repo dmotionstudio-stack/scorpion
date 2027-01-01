@@ -86,6 +86,7 @@ labwc
 xwayland
 lightdm
 lightdm-gtk-greeter
+accountsservice
 # the sign-in screen runs on X
 xserver-xorg
 mako-notifier

@@ -4,6 +4,7 @@
 # Apps started through D-Bus and systemd (the session's own services below
 # among them) see this session's display and settings.
 dbus-update-activation-environment --systemd WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE XDG_SESSION_DESKTOP DESKTOP_SESSION \
+  $(env | sed -n 's/^\(LANG\|LANGUAGE\|LC_[A-Z]*\)=.*/\1/p') \
   XKB_DEFAULT_LAYOUT XKB_DEFAULT_VARIANT XKB_DEFAULT_OPTIONS GTK_THEME XCURSOR_THEME XCURSOR_SIZE \
   MOZ_ENABLE_WAYLAND QT_QPA_PLATFORM SDL_VIDEODRIVER _JAVA_AWT_WM_NONREPARENTING XDG_DATA_DIRS >/dev/null 2>&1
 [ -n "$WLR_RENDERER" ] && dbus-update-activation-environment --systemd WLR_RENDERER >/dev/null 2>&1
@@ -50,6 +51,7 @@ systemctl --user start scorpion-session.target && exit 0
 ) >>"$logs/shell.log" 2>&1 &
 
 /usr/lib/scorpion-os/scorpion-idle >>"$logs/idle.log" 2>&1 &
+/usr/lib/scorpion-os/scorpion-power >>"$logs/idle.log" 2>&1 &
 
 # Scorpion: the desktop, taskbar (the edge rail) and launcher.
 /usr/lib/scorpion-os/run-scorpion >>"$logs/scorpion.log" 2>&1 &

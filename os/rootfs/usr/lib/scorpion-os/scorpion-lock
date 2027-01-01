@@ -10,6 +10,8 @@
 # with nothing on it: a black screen that ignores the mouse and keyboard. So
 # it's started again straight away, until it ends with the right password
 # (exit 0). Returns once the screen is locked, so the computer can then sleep.
+# Someone without a password (the guest) could not get back in.
+id -nG | grep -qw nopasswdlogin && exit 0
 systemctl --user start scorpion-lock.service 2>/dev/null && exit 0
 pgrep -x swaylock >/dev/null && exit 0
 (

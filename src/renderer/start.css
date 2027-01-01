@@ -38,3 +38,8 @@ body.start { color: var(--shell-ink, #f7f2df); font: 13px/1.35 var(--font-ui); u
 .sm-foot button:not(.wide) { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 8px; }
 .sm-foot button:hover { background: color-mix(in srgb, var(--accent) 16%, transparent); }
 .sm-foot svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+/* What the computer's power button asks. */
+.sm-power { flex: none; display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 0; }
+.sm-power[hidden] { display: none; }
+.sm-power button { flex: 1; padding: 10px 8px; border-radius: 8px; white-space: nowrap; background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.sm-power button:hover { background: var(--accent); color: var(--accent-ink, #141006); }

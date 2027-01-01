@@ -7,6 +7,11 @@ export const SPINE = [
   { id: 'display', label: 'Display', sections: ['display'] },
   { id: 'devices', label: 'Devices and Bluetooth', sections: ['devices'] },
   { id: 'look', label: 'Personalization', sections: ['look', 'desktop'] },
+  { id: 'accounts', label: 'Accounts', sections: ['accounts'] },
+  { id: 'power', label: 'Power and sleep', sections: ['power'] },
+  { id: 'defaults', label: 'Default apps', sections: ['defaults'] },
+  { id: 'language', label: 'Language and keyboard', sections: ['language'] },
+  { id: 'storage', label: 'Storage', sections: ['storage'] },
   { id: 'scorpion', label: 'Scorpion AI', sections: ['voice', 'orb', 'chat', 'privacy', 'engine'] },
   { id: 'system', label: 'System', sections: ['system', 'security'] },
 ];
@@ -27,6 +32,11 @@ export function spineLayout(count, height = 52) {
 }
 
 export const SPINE_ICONS = {
+  accounts: 'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21a8 8 0 0 1 16 0',
+  power: 'M3 8h15v8H3zM21 11v2M6 11v2M9 11v2',
+  defaults: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM17 14v6M14 17h6',
+  language: 'M3 7h18v11H3zM7 11h.01M11 11h.01M15 11h.01M8 15h8',
+  storage: 'M4 6c0-4 16-4 16 0s-16 4-16 0zM4 6v12c0 4 16 4 16 0V6M4 12c0 4 16 4 16 0',
   network: 'M2 9a15 15 0 0 1 20 0M5.5 13a10 10 0 0 1 13 0M9 17a5 5 0 0 1 6 0M12 20.5h.01',
   sound: 'M4 9v6h4l5 4V5L8 9zM16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11',
   display: 'M3 5h18v11H3zM9 20h6M12 16v4',

@@ -1366,6 +1366,29 @@ body.os-settings #view-settings h1 { font-size: 26px; margin-bottom: 14px; }
 body.os-settings #view-settings [data-sec], body.os-settings .os-row { box-sizing: border-box; max-width: 760px; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; margin: 0 0 8px; }
 body.os-settings #view-settings [data-sec] [data-sec], body.os-settings #view-settings [data-sec] .os-row { border: 0; background: none; padding: 8px 0; }
 body.os-settings #view-settings [data-sec].hidden { display: none; }
+/* Accounts, Power and sleep, Default apps, Language and keyboard, Storage (os-pages.js): several cards on a page. */
+body.os-settings #view-settings .os-page[data-sec] { background: none; border: 0; padding: 0; }
+body.os-settings #view-settings .os-page:is(.sec-off, .hidden) { display: none; }
+.os-page[aria-busy="true"] { opacity: .6; cursor: progress; }
+.os-card { box-sizing: border-box; max-width: 760px; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 4px 16px; margin: 0 0 10px; }
+body.os-settings #view-settings .os-card > .os-row { border-radius: 0; margin: 0; padding: 10px 0; max-width: none; }
+body.os-settings #view-settings .os-card > * + .os-row { border-top: 1px solid var(--border); }
+.os-row .os-select { width: auto; max-width: 260px; min-width: 130px; }
+.os-row .text-input[data-keep] { width: 220px; }
+.os-short { width: 90px; }
+.os-row > .os-me:first-child { display: flex; flex-direction: row; align-items: center; gap: 12px; }
+.os-me > span:last-child { display: flex; flex-direction: column; }
+.os-face { width: 46px; height: 46px; flex: none; display: grid; place-items: center; overflow: hidden; border-radius: 50%; background: var(--accent); color: var(--accent-ink, #141006); }
+.os-face img { width: 100%; height: 100%; object-fit: cover; }
+.os-face svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.os-form { display: flex; flex-direction: column; gap: 10px; max-width: 380px; padding: 6px 0 14px; }
+.os-form label:not(.check) { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.os-disk { padding: 12px 0; }
+.os-disk .between { justify-content: space-between; }
+.os-bar { display: flex; height: 14px; margin-top: 8px; border-radius: 7px; overflow: hidden; background: var(--border); }
+.os-bar i { height: 100%; min-width: 2px; }
+.os-dot { display: inline-block; width: 10px; height: 10px; margin-right: 8px; border-radius: 3px; }
+.part-apps { background: var(--accent); } .part-models { background: #d8761f; } .part-files { background: #8fb339; } .part-system { background: #a39d8b; } .part-bin { background: #c8443a; }
 .os-user { font-family: var(--font-title, var(--font-ui)); font-weight: 600; padding: 4px 12px 10px; }
 
 /* Scorpion OS: a page in its own window has the window's title bar, not the app's ways around. */

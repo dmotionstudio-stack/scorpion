@@ -169,6 +169,10 @@ Manager**. To make Windows the default, in Scorpion OS edit `/etc/default/grub`
 - **Uninstall**: right-click an app in Apps → My apps. Apps from the Store and Windows programs can be removed (a
   Windows program's own uninstaller opens); apps that came with Scorpion OS are not offered.
 - **Apps from Flathub** also work from a terminal: `flatpak install flathub <app>`.
+- **Settings pages**: Accounts (people, password, guest), Power and sleep (waits, lid, power button), Default apps,
+  Language and keyboard, and Storage. One person's choices are in `~/.config/scorpion-os/session.json`; what changes the whole
+  computer goes through `scorpion-admin`, which asks for an administrator's password. A removed person's files stay in
+  `/home/removed-…`, for administrators only. The guest's files are erased at every sign-in and sign-out.
 - **Interface size** (Settings → Look): Automatic zooms all of Scorpion to fit the screen, 150% on 1080p, 175% on 1440p
   and 200% on 4K; or pick 100% to 250%. The system's own apps (GTK) and the terminal (foot, 11 pt at 100%) follow it.
 - **After a system update**, a notice says "Updates are installed. Restart to finish." with **Restart now** (it asks

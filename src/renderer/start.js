@@ -24,6 +24,7 @@ function render() {
   const q = $('#search').value.trim();
   const whole = M.all || (!q && !M.pinned.length); // nothing pinned yet: all of them
   const list = q ? searchApps(M.apps, q) : whole ? M.apps : M.pinned.slice(0, PINNED_SHOWN);
+  $('#grid-title').parentElement.hidden = Boolean(q) && !list.length && Boolean(searchSettings(q).length || (M.filesFor === q && M.files.length));
   $('#grid-title').textContent = q ? 'Apps' : whole ? 'All apps' : 'Pinned';
   $('#all').hidden = Boolean(q) || !M.pinned.length;
   $('#all').textContent = M.all ? '‹ Pinned' : 'All apps ›';
@@ -69,6 +70,7 @@ function open() {
   Object.assign(M, { open: true, all: false, focused: false });
   $('#search').value = '';
   $('#sm').hidden = false;
+  $('#power-row').hidden = !M.asked;
   render();
   load();
   setTimeout(() => $('#search').focus(), 60);
@@ -120,7 +122,15 @@ document.addEventListener('contextmenu', async (e) => {
   render();
 });
 
-window.scorpionPanel = { toggle: () => (M.open ? close() : open()), close };
+// The computer's own power button, where Settings says to ask (the tail opens this menu): what should it do?
+api.onShellStart?.((what) => { if (what === 'power') M.asked = true; });
+$('#power-row').addEventListener('click', (e) => {
+  const what = e.target.closest('[data-power]')?.dataset.power;
+  if (!what) return;
+  close();
+  api.shellPower(what).catch(() => {});
+});
+window.scorpionPanel = { toggle: () => { if (M.open && !M.asked) close(); else if (M.open) { $('#power-row').hidden = false; fit(); } else { M.closedAt = 0; open(); } M.asked = false; }, close };
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
 // A click elsewhere closes it (not the power menu taking the focus).
 addEventListener('focus', () => { if (M.open) { M.focused = true; M.inMenu = false; } });

@@ -56,7 +56,13 @@ function over() { clearTimeout(hover); if (!open) hover = setTimeout(() => exten
 function left() { clearTimeout(hover); if (open && !pinned) hover = setTimeout(() => extend(false), 350); }
 function pin() { pinned = true; if (open) { clearTimeout(hover); place(); } else extend(true); }
 document.documentElement.addEventListener('mouseenter', over);
-document.documentElement.addEventListener('mousemove', () => { if (open) clearTimeout(hover); });
+// Once the mouse has left, WebKit repeats its last move at the same spot: only a move to another one means it is back.
+let at = '';
+document.documentElement.addEventListener('mousemove', (e) => {
+  const now = `${e.clientX},${e.clientY}`;
+  if (open && now !== at) clearTimeout(hover);
+  at = now;
+});
 document.documentElement.addEventListener('mouseleave', left);
 
 // The shell closes it on a click anywhere else (scorpion-shell, place_tray).

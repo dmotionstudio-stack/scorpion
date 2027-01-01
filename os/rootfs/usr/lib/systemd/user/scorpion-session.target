@@ -6,4 +6,4 @@ Description=Scorpion OS session
 BindsTo=graphical-session.target
 Wants=graphical-session-pre.target
 After=graphical-session-pre.target
-Wants=scorpion.service scorpion-shell.service scorpion-idle.service
+Wants=scorpion.service scorpion-shell.service scorpion-idle.service scorpion-power.service

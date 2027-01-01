@@ -109,7 +109,7 @@ const dataDirs = () => {
 };
 // Every .desktop file by its id (applications/foo/bar.desktop is foo-bar.desktop);
 // the first data folder wins, as the spec says.
-function desktopFiles() {
+export function desktopFiles() {
   const found = new Map();
   for (const base of dataDirs()) {
     const root = path.join(base, 'applications');

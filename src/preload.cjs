@@ -94,6 +94,7 @@ contextBridge.exposeInMainWorld('scorpion', {
   intentRun: invoke('intent:run'),
   // Scorpion OS: quick settings and, from the ISO, the installer.
   shellQuick: invoke('shell:quick'),
+  osPage: invoke('os:page'),
   shellInstall: invoke('shell:install'),
   // Scorpion OS: updates and snapshots (Settings → This computer).
   sysUpdates: invoke('sys:updates'),

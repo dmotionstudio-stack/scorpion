@@ -2,13 +2,17 @@
 // controls of the computer itself (Network, Sound, Display, Devices). The rest
 // opens the system's own tools.
 import { SPINE, SPINE_ICONS } from './os-settings-core.js';
-import { bars, batteryLine, btSub, needsPassword, wifiSub } from './quick-core.js';
+import { PAGES, formValue } from './os-pages.js';
+import { searchSettings } from './start-core.js';
+import { bars, btSub, needsPassword, wifiSub } from './quick-core.js';
 
 export function initOsSettings({ api, $, esc, toast, errText, open }) {
   const nav = $('#os-spine');
   let state = null;
   let joining = null;
   let shown = null;
+  let page = null; // what one of the five pages (os-pages.js) shows
+  const ui = { form: '' };
 
   function drawSpine(active, ids) {
     const items = SPINE.filter((s) => ids.includes(s.id));
@@ -23,7 +27,7 @@ export function initOsSettings({ api, $, esc, toast, errText, open }) {
     const q = (nav.querySelector('input')?.value || '').trim().toLowerCase();
     for (const b of nav.querySelectorAll('.os-node')) {
       const s = SPINE.find((x) => x.id === b.dataset.spine);
-      b.hidden = Boolean(q) && !`${s.label} ${s.sections.join(' ')}`.toLowerCase().includes(q);
+      b.hidden = Boolean(q) && !`${s.label} ${s.sections.join(' ')}`.toLowerCase().includes(q) && !searchSettings(q).some((x) => s.sections.includes(x.section));
     }
   }
   nav.addEventListener('input', filter);
@@ -53,11 +57,8 @@ export function initOsSettings({ api, $, esc, toast, errText, open }) {
         + (sound.outputs || []).map((o) => row(esc(o.name), o.active ? 'In use' : '', o.active ? '' : `<button type="button" class="btn small" data-output="${Number(o.id)}">Use this</button>`)).join('')
         + `<div class="row wrap os-tools">${tool('sound', 'Advanced sound settings')}</div>`;
     },
-    display({ brightness, battery }) {
-      const power = batteryLine(battery);
+    display({ brightness }) {
       return (brightness?.level === null || brightness?.level === undefined ? '' : row('Brightness', `${brightness.level}%`, slider('brightness', brightness.level, 'Brightness')))
-        + (power ? row('Battery', esc(`${power.pct} · ${power.detail}`), '') : '')
-        + (battery?.profile ? row('Power mode', '', `<span class="row">${[['power-saver', 'Saver'], ['balanced', 'Balanced'], ['performance', 'Fast']].map(([v, l]) => `<button type="button" class="btn small${battery.profile === v ? ' primary' : ''}" data-profile="${v}" aria-pressed="${battery.profile === v}">${l}</button>`).join('')}</span>`) : '')
         + `<div class="row wrap os-tools">${tool('display', 'Screens: arrangement and size')}</div>`;
     },
     devices({ bluetooth: bt }) {
@@ -70,6 +71,11 @@ export function initOsSettings({ api, $, esc, toast, errText, open }) {
   function draw() {
     const box = shown && $(`[data-os-panel="${shown}"]`);
     if (!box) return;
+    if (PAGES[shown]) {
+      box.classList.add('os-page');
+      box.innerHTML = !page ? '<p class="muted">One moment…</p>' : page.supported ? PAGES[shown](page, ui) : '<p class="muted">These controls work on Scorpion OS itself.</p>';
+      return;
+    }
     box.innerHTML = state?.supported ? PANELS[shown](state) : '<p class="muted">These controls work on Scorpion OS itself.</p>';
     if (joining) box.querySelector('.os-join input')?.focus();
   }
@@ -82,10 +88,51 @@ export function initOsSettings({ api, $, esc, toast, errText, open }) {
   }
 
   const act = (action, value) => call({ action, value });
+
+  // ---------- the five pages ----------
+  async function change(action, value) {
+    const asked = shown;
+    const box = $(`[data-os-panel="${asked}"]`);
+    box.setAttribute('aria-busy', 'true');
+    try {
+      const next = await api.osPage({ page: asked, action, value });
+      if (next.error) toast(next.error, 'error'); else if (next.result) toast(next.result);
+      if (!next.error) ui.form = '';
+      if (shown !== asked) return;
+      // A refused form keeps what was typed.
+      if (next.error && box.querySelector('.os-form')) { page = next; return; }
+      page = next;
+      draw();
+    } catch (err) { toast(errText(err), 'error'); if (shown === asked) draw(); } finally { box.removeAttribute('aria-busy'); }
+  }
+  const valueOf = (el) => JSON.parse(el.dataset.value || '{}');
+  function pageClick(t) {
+    if (t.dataset.show !== undefined) {
+      ui.form = ui.form === t.dataset.show ? '' : t.dataset.show;
+      draw();
+      $(`[data-os-panel="${shown}"] .os-form input`)?.focus();
+    } else if (t.dataset.folder) api.filesOpen(t.dataset.folder).catch((err) => toast(errText(err), 'error'));
+    else if (t.dataset.profile) act('profile', { profile: t.dataset.profile }).then(() => change());
+    else if (t.dataset.do && t.matches('button') && (!t.dataset.confirm || confirm(t.dataset.confirm))) change(t.dataset.do, valueOf(t));
+  }
+  function pageChange(el) {
+    if (!el.dataset.do || !el.dataset.as) return;
+    const picked = el.matches('select') ? JSON.parse(el.value) : Number(el.value);
+    if (picked === null) return;
+    const value = valueOf(el);
+    change(el.dataset.do, el.dataset.as === 'add' ? { list: [...value.list, picked] } : { ...value, [el.dataset.as]: picked });
+  }
+  function pageSubmit(f) {
+    const { value, problem } = formValue(f.dataset.form, [...new FormData(f)]);
+    if (problem) { toast(problem, 'error'); return; }
+    if (f.dataset.form === 'clean' && value.what.includes('bin') && !confirm('Empty the Recycle Bin? What is in it is deleted for good.')) return;
+    change(f.dataset.form, value);
+  }
   for (const box of document.querySelectorAll('[data-os-panel]')) {
     box.addEventListener('click', (e) => {
       const t = e.target.closest('button');
-      if (!t) return;
+      if (!t || box.hasAttribute('aria-busy')) return;
+      if (PAGES[shown]) { pageClick(t); return; }
       if (t.dataset.os === 'mute') act('mute');
       else if (t.dataset.os) act(t.dataset.os, { on: t.dataset.on === '1' });
       else if (t.dataset.tool) api.shellQuick({ action: 'settings', value: { page: t.dataset.tool } }).then((r) => { if (r?.error) toast(r.error, 'error'); }).catch((err) => toast(errText(err), 'error'));
@@ -100,22 +147,25 @@ export function initOsSettings({ api, $, esc, toast, errText, open }) {
     });
     box.addEventListener('submit', (e) => {
       e.preventDefault();
+      if (PAGES[shown]) { if (!box.hasAttribute('aria-busy')) pageSubmit(e.target); return; }
       const form = e.target.closest('[data-join]');
       const password = form.querySelector('input').value;
       joining = null;
       act('wifiConnect', { ssid: form.dataset.join, password });
     });
-    box.addEventListener('change', (e) => { if (e.target.dataset.level) act(e.target.dataset.level, { level: Number(e.target.value) }); });
+    box.addEventListener('change', (e) => { if (PAGES[shown]) pageChange(e.target); else if (e.target.dataset.level) act(e.target.dataset.level, { level: Number(e.target.value) }); });
   }
 
   return {
     // The panel of a tab is filled when it opens (null: none of these is open).
     show(section) {
-      const next = PANELS[section] ? section : null;
+      const next = PANELS[section] || PAGES[section] ? section : null;
       if (next === shown) return;
       shown = next;
       joining = null;
-      if (shown) { draw(); call(); }
+      page = null;
+      ui.form = '';
+      if (shown) { draw(); if (PAGES[shown]) change(); else call(); }
     },
     spine: drawSpine,
   };

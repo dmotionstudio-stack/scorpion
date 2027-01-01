@@ -19,7 +19,10 @@ export function searchApps(apps, query) {
 // The computer's settings by the words people look for them with: each opens Settings at that page.
 export const SETTINGS = [
   ['Network and Wi-Fi', 'network', 'internet wifi wireless cable vpn'], ['Sound', 'sound', 'audio volume speaker microphone mute'],
-  ['Display', 'display', 'screen monitor resolution brightness battery power mode'], ['Devices and Bluetooth', 'devices', 'bluetooth printer headphones mouse keyboard'],
+  ['Display', 'display', 'screen monitor resolution brightness arrangement'], ['Devices and Bluetooth', 'devices', 'bluetooth printer headphones mouse'],
+  ['Accounts', 'accounts', 'account user person people password picture guest sign in login name'], ['Power and sleep', 'power', 'battery sleep lid lock power mode saver button idle'],
+  ['Default apps', 'defaults', 'default browser open with email pdf music video file type'], ['Language and keyboard', 'language', 'language region keyboard layout french spanish german azerty num lock dates'],
+  ['Storage', 'storage', 'disk space free up clean recycle bin usb drive eject format'],
   ['Personalization', 'look', 'theme colour color font size look appearance'], ['Desktop, taskbar and background', 'desktop', 'wallpaper picture tail taskbar side menu'],
   ['Date and time', 'clock', 'clock timezone time zone'], ['System and updates', 'system', 'update updates about version performance accessibility'],
 ];

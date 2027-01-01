@@ -1,0 +1,366 @@
+// Scorpion OS's Settings: Accounts, Power and sleep, Default apps, Language and keyboard, Storage. Each page is read whole
+// (osPage) and changed one thing at a time. What belongs to one person is done as that person; what belongs to the whole
+// computer goes through scorpion-admin, which asks for an administrator's password (pkexec).
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { run, quickState, isLiveSession, parseDesktopEntry, desktopFiles, listApps, openSettings } from './linux-control.js';
+import { cleanPrefs, isPref, LOCALE } from './os-prefs.js';
+import { createDrives } from './drives.js';
+
+const LIB = '/usr/lib/scorpion-os';
+const config = (...p) => path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), ...p);
+const readText = (file) => { try { return fs.readFileSync(file, 'utf8'); } catch { return ''; } };
+function writeText(file, text) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(`${file}.new`, text);
+  fs.renameSync(`${file}.new`, file);
+}
+// The administrator's helper. Closing the password box is not an error worth a scary message.
+async function admin(args, { input, timeout = 15 * 60_000 } = {}) {
+  try { return await run('pkexec', [`${LIB}/scorpion-admin`, ...args], { timeout, input }); } catch (err) {
+    throw new Error(/dismissed|not authorized|authentication failed/i.test(err.message) ? 'Not changed: an administrator has to allow it.' : err.message);
+  }
+}
+
+// ---------- what the session's programs read ----------
+const prefsFile = () => config('scorpion-os', 'session.json');
+export function readPrefs() { try { return cleanPrefs(JSON.parse(readText(prefsFile()) || '{}')); } catch { return cleanPrefs({}); } }
+const IDLE = ['lock', 'screen', 'sleepBattery', 'sleepAc', 'lockAfterSleep'];
+const POWER = ['saverLow', 'lid', 'powerKey'];
+const KEYS = ['keyboards', 'repeat', 'numlock'];
+async function setPrefs(changes) {
+  for (const [k, v] of Object.entries(changes)) if (!isPref(k, v)) throw new Error('That choice is not one of the list.');
+  writeText(prefsFile(), `${JSON.stringify({ ...readPrefs(), ...changes }, null, 2)}\n`);
+  const touched = (list) => list.some((k) => Object.hasOwn(changes, k));
+  if (touched(IDLE)) await run('systemctl', ['--user', 'restart', 'scorpion-idle.service']);
+  if (touched(POWER)) await run('systemctl', ['--user', 'restart', 'scorpion-power.service']);
+  return touched(KEYS) ? keyboardNow() : null;
+}
+// The window manager reads its folder again. It can only do that in the folder it started with: after the first choice, at the next sign-in.
+async function keyboardNow() {
+  const dir = await run(`${LIB}/scorpion-session-config`, ['labwc']);
+  const running = await run('pgrep', ['-a', '-u', String(process.getuid?.() ?? ''), '-x', 'labwc']).catch(() => '');
+  const here = running.includes(`--config-dir ${dir}`) && dir !== '/usr/share/scorpion/labwc';
+  if (here) await run('pkill', ['-HUP', '-u', String(process.getuid()), '-x', 'labwc']);
+  return here ? null : 'Saved. The keyboard changes the next time you sign in.';
+}
+
+// ---------- accounts ----------
+export function parsePeople(passwd, group) {
+  const admins = (String(group).split('\n').find((l) => l.startsWith('sudo:')) || '').split(':')[3]?.split(',').filter(Boolean) || [];
+  return String(passwd).split('\n').map((l) => l.split(':')).filter((c) => c.length >= 7 && Number(c[2]) >= 1000 && Number(c[2]) < 60000)
+    .map(([name, , uid, , gecos]) => ({ name, uid: Number(uid), full: gecos.split(',')[0].trim() || name, admin: admins.includes(name) }));
+}
+// An account name made from a person's name: "Zoé O'Neil" is zoe.
+export function accountName(full, taken = []) {
+  const base = String(full).normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim().split(/\s+/)[0].replace(/[^a-z0-9]/g, '').replace(/^[0-9]+/, '').slice(0, 24) || 'person';
+  let name = base;
+  for (let i = 2; taken.includes(name) || name === 'guest' || name === 'root'; i++) name = `${base}${i}`;
+  return name;
+}
+const ACCOUNTS = ['--system', 'call', 'org.freedesktop.Accounts'];
+// The sign-in screen's own record of a person, which they may change themselves.
+async function accountsPath(name) {
+  const out = await run('busctl', [...ACCOUNTS, '/org/freedesktop/Accounts', 'org.freedesktop.Accounts', 'FindUserByName', 's', name], { timeout: 5000 });
+  const found = /"(\/org\/freedesktop\/Accounts\/User\d+)"/.exec(out)?.[1];
+  if (!found) throw new Error('Your account was not found.');
+  return found;
+}
+const accountCall = async (name, method, value) => run('busctl', [...ACCOUNTS, await accountsPath(name), 'org.freedesktop.Accounts.User', method, 's', value], { timeout: 60_000 });
+const face = () => path.join(os.homedir(), '.face');
+function accounts() {
+  const everyone = parsePeople(readText('/etc/passwd'), readText('/etc/group'));
+  const mine = os.userInfo().username;
+  const picture = (() => { try { return `data:image/png;base64,${fs.readFileSync(face()).toString('base64')}`; } catch { return null; } })();
+  return {
+    me: { ...(everyone.find((p) => p.name === mine) || { name: mine, full: mine, admin: false }), picture },
+    others: everyone.filter((p) => p.name !== mine && p.name !== 'guest'),
+    guest: everyone.some((p) => p.name === 'guest'),
+    autologin: /^autologin-user=(.+)$/m.exec(readText('/etc/lightdm/lightdm.conf.d/60-scorpion-autologin.conf'))?.[1] === mine,
+    lockAfterSleep: readPrefs().lockAfterSleep,
+    encrypted: fs.existsSync('/etc/crypttab') && /^\s*[^#\s]/m.test(readText('/etc/crypttab')),
+  };
+}
+const goodPassword = (p) => { if (typeof p !== 'string' || p.length < 4 || /[\n\r]/.test(p)) throw new Error('The password needs at least 4 characters.'); return p; };
+const notLive = () => { if (isLiveSession()) throw new Error('Install Scorpion OS first: accounts are not kept while it runs from the USB stick.'); };
+const ACCOUNT_ACTIONS = {
+  async picture(_, { pickPicture }) {
+    const png = await pickPicture();
+    if (!png) return null;
+    fs.writeFileSync(face(), png);
+    await accountCall(os.userInfo().username, 'SetIconFile', face()).catch(() => {}); // the sign-in screen's copy
+    return 'Your picture has changed.';
+  },
+  async name({ full }) {
+    notLive();
+    const name = String(full || '').trim();
+    if (!name || name.length > 60 || /[:,\p{Cc}]/u.test(name)) throw new Error('Write a name without commas or colons.');
+    await accountCall(os.userInfo().username, 'SetRealName', name);
+    return 'Your name has changed.';
+  },
+  async password({ current, next }) {
+    notLive();
+    goodPassword(next);
+    if (!current || /[\n\r]/.test(current)) throw new Error('Write your current password too.');
+    // passwd asks for the one in use first, and changes the keyring's with it.
+    await run('passwd', [], { input: `${current}\n${next}\n${next}\n`, timeout: 30_000 }).catch((err) => {
+      throw new Error(/token manipulation|authentication/i.test(err.message) ? 'The current password is not right, or the new one is too simple or too much like it.' : err.message);
+    });
+    return 'Your password has changed.';
+  },
+  async autologin({ on }) { notLive(); await admin(['autologin', on ? os.userInfo().username : '-']); return null; },
+  async guest({ on }) { notLive(); await admin(['guest', on ? 'on' : 'off']); return on ? 'The guest can sign in from the sign-in screen.' : null; },
+  async add({ full, password, isAdmin }) {
+    notLive();
+    const name = String(full || '').trim();
+    if (!name) throw new Error('Write their name.');
+    await admin(['person-add', accountName(name, parsePeople(readText('/etc/passwd'), '').map((p) => p.name)), isAdmin === true ? 'admin' : 'normal', name], { input: goodPassword(password) });
+    return `${name} can sign in now.`;
+  },
+  async remove({ name }) {
+    notLive();
+    const kept = (await admin(['person-remove', String(name)])).trim();
+    return kept ? `Removed. Their files are kept in ${kept}.` : 'Removed.';
+  },
+  lockAfterSleep: ({ on }) => setPrefs({ lockAfterSleep: on === true }),
+};
+
+// ---------- power and sleep ----------
+async function power() {
+  const { battery } = await quickState();
+  return { battery, lid: fs.existsSync('/proc/acpi/button/lid') || Number.isFinite(battery?.battery), prefs: readPrefs() };
+}
+
+// ---------- default apps ----------
+export const KINDS = [
+  ['web', 'Web browser', ['x-scheme-handler/http', 'x-scheme-handler/https', 'text/html', 'application/xhtml+xml']],
+  ['mail', 'Email', ['x-scheme-handler/mailto']],
+  ['photos', 'Photos', ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/bmp', 'image/tiff', 'image/svg+xml']],
+  ['music', 'Music', ['audio/mpeg', 'audio/flac', 'audio/ogg', 'audio/x-wav', 'audio/wav', 'audio/mp4', 'audio/aac', 'audio/x-vorbis+ogg', 'audio/x-opus+ogg']],
+  ['videos', 'Videos', ['video/mp4', 'video/x-matroska', 'video/webm', 'video/quicktime', 'video/x-msvideo', 'video/mpeg', 'video/ogg']],
+  ['pdf', 'PDF files', ['application/pdf']],
+  ['text', 'Text files', ['text/plain', 'text/markdown', 'text/csv']],
+  ['folders', 'Folders', ['inode/directory']],
+];
+// Sections of an ini-like file, changed in place: everything else in it is kept.
+export function setDefaults(text, types, id) {
+  const lines = String(text).replace(/\r\n/g, '\n').split('\n');
+  let start = lines.findIndex((l) => l.trim() === '[Default Applications]');
+  if (start < 0) { while (lines.length && !lines.at(-1).trim()) lines.pop(); if (lines.length) lines.push(''); start = lines.push('[Default Applications]') - 1; }
+  let end = lines.findIndex((l, i) => i > start && /^\s*\[/.test(l));
+  if (end < 0) end = lines.length;
+  const kept = lines.slice(start + 1, end).filter((l) => l.trim() && !types.includes(l.split('=')[0].trim()));
+  return [...lines.slice(0, start + 1), ...kept, ...types.map((t) => `${t}=${id};`), ...(end < lines.length ? ['', ...lines.slice(end)] : [''])].join('\n');
+}
+export function dropDefaults(text) {
+  let inside = false;
+  return String(text).replace(/\r\n/g, '\n').split('\n').filter((l) => { if (/^\s*\[/.test(l)) inside = l.trim() === '[Default Applications]'; return !inside; }).join('\n');
+}
+// "png" and ".PNG" are image/png: the longest matching ending of the system's list (weight:type:*.ending).
+export function typeOfEnding(globs, ending) {
+  const want = `*.${String(ending).trim().toLowerCase().replace(/^\*?\.?/, '')}`;
+  return String(globs).split('\n').filter((l) => !l.startsWith('#')).map((l) => l.split(':')).filter((c) => c[2]?.toLowerCase() === want).sort((a, b) => Number(b[0]) - Number(a[0]))[0]?.[1] || null;
+}
+function openers() {
+  const found = [];
+  for (const [id, file] of desktopFiles()) {
+    let e;
+    try { e = parseDesktopEntry(fs.readFileSync(file, 'utf8')); } catch { continue; }
+    if (e.Hidden === 'true' || !e.Name || !e.Exec || !e.MimeType || (e.NoDisplay === 'true' && !id.startsWith('scorpion-files'))) continue;
+    found.push({ id, name: e.Name, types: e.MimeType.split(';').map((t) => t.trim()).filter(Boolean) });
+  }
+  return found;
+}
+const userDefaults = () => config('mimeapps.list');
+const defaultFor = (type) => run('xdg-mime', ['query', 'default', type], { timeout: 8000 }).then((s) => s.trim().split(/[;\n]/)[0] || null, () => null);
+async function row(all, types) {
+  const now = await defaultFor(types[0]);
+  // text/plain is what the system falls back on for every kind of text.
+  const apps = all.filter((a) => a.types.includes(types[0])).map(({ id, name }) => ({ id, name }));
+  if (now && !apps.some((a) => a.id === now)) apps.push({ id: now, name: all.find((a) => a.id === now)?.name || now.replace(/\.desktop$/, '') });
+  return { now, apps: apps.sort((a, b) => a.name.localeCompare(b.name)) };
+}
+async function defaults() {
+  const all = openers();
+  return { kinds: await Promise.all(KINDS.map(async ([id, label, types]) => ({ id, label, ...(await row(all, types)) }))) };
+}
+function saveDefault(types, app) {
+  const opener = openers().find((a) => a.id === app);
+  if (!opener || !opener.types.includes(types[0])) throw new Error("That app doesn't open this.");
+  writeText(userDefaults(), setDefaults(readText(userDefaults()), types.filter((t) => opener.types.includes(t)), app));
+}
+const endingType = (ending) => {
+  const type = typeOfEnding(readText('/usr/share/mime/globs2'), ending);
+  if (!type) throw new Error('This system doesn\'t know that ending. Write it like .png');
+  return type;
+};
+const DEFAULT_ACTIONS = {
+  kind({ kind, app }) { const k = KINDS.find(([id]) => id === kind); if (!k) throw new Error('Which kind of file?'); saveDefault(k[2], String(app)); return null; },
+  async ending({ ending }) { const type = endingType(ending); return { found: { ending: String(ending).trim(), type, ...(await row(openers(), [type])) } }; },
+  async endingApp({ ending, app }) { saveDefault([endingType(ending)], String(app)); return 'Saved.'; },
+  reset() { writeText(userDefaults(), dropDefaults(readText(userDefaults()))); return 'Every kind of file opens with its original app again.'; },
+};
+
+// ---------- language and keyboard ----------
+export const LANGUAGES = [['en_US.UTF-8', 'English'], ['fr_FR.UTF-8', 'Français'], ['es_ES.UTF-8', 'Español'], ['de_DE.UTF-8', 'Deutsch'], ['it_IT.UTF-8', 'Italiano'], ['pt_BR.UTF-8', 'Português'], ['nl_NL.UTF-8', 'Nederlands'], ['pl_PL.UTF-8', 'Polski']];
+// One way of writing dates and money for each country: in the chosen language where it is spoken there,
+// else in the one most people there speak.
+export function regionsFor(supported, language = 'en_US.UTF-8') {
+  const short = String(language).split('_')[0];
+  const names = new Intl.DisplayNames(['en'], { type: 'region' });
+  const found = new Map();
+  const rank = (locale, country) => (locale.startsWith(`${short}_`) ? 2 : locale.startsWith(`${new Intl.Locale(`und-${country}`).maximize().language}_`) ? 1 : 0);
+  for (const l of String(supported).split('\n')) {
+    const [name, letters] = l.trim().split(/\s+/);
+    const locale = letters === 'UTF-8' && /^[a-z]+_[A-Z]{2}$/.test(name) ? `${name}.UTF-8` : name; // Hindi is only "hi_IN UTF-8" there
+    if (!LOCALE.test(locale)) continue;
+    const country = locale.slice(-8, -6);
+    if (!found.has(country) || rank(locale, country) > rank(found.get(country), country)) found.set(country, locale);
+  }
+  return [...found].map(([c, locale]) => [locale, names.of(c)]).sort((a, b) => a[1].localeCompare(b[1]));
+}
+export function exampleOf(locale, when = new Date(2026, 11, 31, 14, 25)) {
+  const tag = String(locale).split('.')[0].replace('_', '-');
+  const money = { US: 'USD', GB: 'GBP', CA: 'CAD', HT: 'HTG', BR: 'BRL', MX: 'MXN', CH: 'CHF', JP: 'JPY', CN: 'CNY', IN: 'INR', PL: 'PLN', DO: 'DOP' }[tag.split('-').at(-1)];
+  return [when.toLocaleDateString(tag, { dateStyle: 'full' }), when.toLocaleTimeString(tag, { timeStyle: 'short' }), (1234.5).toLocaleString(tag, money ? { style: 'currency', currency: money } : { minimumFractionDigits: 2 })].join(' · ');
+}
+// xkb's own list (evdev.lst): "us" English (US); "fr(bepo)" French (BEPO).
+export function parseKeyboards(lst) {
+  const found = [];
+  let part = '';
+  for (const l of String(lst).split('\n')) {
+    if (l.startsWith('!')) { part = l.slice(1).trim(); continue; }
+    const m = part === 'layout' ? /^\s+(\S+)\s+(.+)$/.exec(l) : part === 'variant' ? /^\s+(\S+)\s+(\w+):\s+(.+)$/.exec(l) : null;
+    if (m) found.push(part === 'layout' ? [m[1], m[2].trim()] : [`${m[2]}(${m[1]})`, m[3].trim()]);
+  }
+  return found.filter(([id]) => isPref('keyboards', [id])).sort((a, b) => a[1].localeCompare(b[1]));
+}
+const systemKeyboards = () => {
+  const text = readText('/etc/default/keyboard');
+  const get = (k) => (new RegExp(`^${k}="?([^"\\n]*)"?`, 'm').exec(text)?.[1] || '').split(',');
+  const variants = get('XKBVARIANT');
+  const list = get('XKBLAYOUT').filter(Boolean).map((l, i) => (variants[i] ? `${l}(${variants[i]})` : l));
+  return list.length ? list : ['us'];
+};
+function language() {
+  const p = readPrefs();
+  const now = LOCALE.test(process.env.LANG || '') ? process.env.LANG : 'en_US.UTF-8';
+  const lang = p.language || now;
+  const region = p.region || (LOCALE.test(process.env.LC_TIME || '') ? process.env.LC_TIME : lang);
+  const regions = regionsFor(readText('/usr/share/i18n/SUPPORTED'), lang);
+  if (!regions.some(([l]) => l === region)) regions.unshift([region, new Intl.DisplayNames(['en'], { type: 'region' }).of(region.slice(-8, -6))]);
+  return { languages: LANGUAGES.some(([l]) => l === lang) ? LANGUAGES : [[lang, lang.split('.')[0]], ...LANGUAGES], language: lang, region, regions, example: exampleOf(region),
+    keyboards: p.keyboards.length ? p.keyboards : systemKeyboards(), all: parseKeyboards(readText('/usr/share/X11/xkb/rules/evdev.lst')), repeat: p.repeat ?? 30, numlock: p.numlock === true };
+}
+const installed = async (locale) => (await run('locale', ['-a']).catch(() => '')).split('\n').some((l) => l.toLowerCase().replace('utf8', 'utf-8') === locale.toLowerCase());
+const LANGUAGE_ACTIONS = {
+  async language({ locale }) {
+    if (!LANGUAGES.some(([l]) => l === locale)) throw new Error('That language is not in the list.');
+    let apps = '';
+    if (locale !== 'en_US.UTF-8') apps = (await admin(['language', locale, 'apps'])).trim();
+    await setPrefs({ language: locale });
+    return `Saved. Apps use it the next time you sign in.${apps === 'no-apps' ? " Their words could not be downloaded: choose it again when you're online." : ''}`;
+  },
+  async region({ locale }) {
+    if (!regionsFor(readText('/usr/share/i18n/SUPPORTED')).some(([l]) => l.slice(-8) === String(locale).slice(-8)) || !LOCALE.test(locale)) throw new Error('That region is not in the list.');
+    if (!(await installed(locale))) await admin(['language', locale]);
+    await setPrefs({ region: locale });
+    return 'Saved. Apps use it the next time you sign in.';
+  },
+  keyboards: ({ list }) => {
+    if (!Array.isArray(list) || !list.length) throw new Error('One keyboard has to stay.');
+    return setPrefs({ keyboards: list });
+  },
+  repeat: ({ level }) => setPrefs({ repeat: Number(level) }),
+  numlock: ({ on }) => setPrefs({ numlock: on === true }),
+};
+
+// ---------- storage ----------
+const trash = () => path.join(process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share'), 'Trash');
+const thumbs = () => path.join(process.env.XDG_CACHE_HOME || path.join(os.homedir(), '.cache'), 'thumbnails');
+// Bytes used by these folders on their own disk (du says the sum even where it may not look into some). Run from the stick, files come
+// from several layers, which du takes for other disks.
+export function sizeOf(dirs) {
+  const here = dirs.filter((d) => fs.existsSync(d));
+  if (!here.length) return Promise.resolve(0);
+  return new Promise((resolve) => {
+    let out = '';
+    const du = spawn('du', [isLiveSession() ? '-sB1' : '-sxB1', '-c', '--', ...here], { stdio: ['ignore', 'pipe', 'ignore'] });
+    const late = setTimeout(() => du.kill(), 90_000);
+    du.stdout.on('data', (d) => { out += d; });
+    du.on('error', () => { clearTimeout(late); resolve(0); });
+    du.on('close', () => { clearTimeout(late); resolve(Number(/^(\d+)\s+total$/m.exec(out)?.[1]) || 0); });
+  });
+}
+let sizes = null;
+async function storage({ modelsDir }, { fresh = false } = {}) {
+  const disk = fs.statfsSync('/');
+  const total = disk.blocks * disk.bsize;
+  const used = total - disk.bfree * disk.bsize;
+  const list = (await createDrives().list()).filter((d) => d.mount !== '/cdrom').map((d) => { let free = 0; try { const s = fs.statfsSync(d.mount); free = s.bavail * s.bsize; } catch { /* taken out meanwhile */ } return { id: d.id, name: d.name, size: d.size, free, mount: d.mount }; });
+  if (fresh || !sizes || Date.now() - sizes.at > 5 * 60_000) {
+    const home = os.homedir();
+    const [apps, models, bin, files, cache, packages] = await Promise.all([
+      sizeOf(['/usr', '/opt', '/snap', '/var/lib/flatpak', path.join(home, '.local/share/flatpak'), path.join(home, '.wine')]), sizeOf([modelsDir]), sizeOf([trash()]), sizeOf([home]), sizeOf([thumbs()]), sizeOf(['/var/cache/apt/archives'])]);
+    const inHome = await sizeOf([path.join(home, '.local/share/flatpak'), path.join(home, '.wine')]);
+    const mine = modelsDir.startsWith(`${home}/`) ? models : 0;
+    sizes = { at: Date.now(), apps, models, bin, files: Math.max(0, files - mine - bin - inHome), cache, packages };
+  }
+  const { apps, models, bin, files, cache, packages } = sizes;
+  // Run from the stick, the apps are on the stick, not on this disk.
+  if (isLiveSession()) return { total, used, apps: 0, models, bin, files: Math.min(files, used), system: Math.max(0, used - models - bin - files), free: { bin, cache, packages: 0 }, drives: list, binDays: readPrefs().binDays };
+  return { total, used, apps, models, bin, files, system: Math.max(0, used - apps - models - bin - files), free: { bin, cache, packages }, drives: list, binDays: readPrefs().binDays };
+}
+// What was put in the Recycle Bin more than this many days ago: [name in the bin].
+export function oldInBin(infos, days, now = Date.now()) {
+  return infos.filter(({ text }) => { const at = Date.parse(/^DeletionDate=(\S+)/m.exec(text)?.[1] || ''); return Number.isFinite(at) && now - at > days * 86_400_000; }).map(({ name }) => name);
+}
+export function emptyOldBin(days = readPrefs().binDays, dir = trash(), now = Date.now()) {
+  if (!days) return 0;
+  let names = [];
+  try { names = fs.readdirSync(path.join(dir, 'info')).filter((f) => f.endsWith('.trashinfo')); } catch { return 0; }
+  const old = oldInBin(names.map((f) => ({ name: f.slice(0, -'.trashinfo'.length), text: readText(path.join(dir, 'info', f)) })), days, now);
+  for (const name of old) {
+    fs.rmSync(path.join(dir, 'files', name), { recursive: true, force: true });
+    fs.rmSync(path.join(dir, 'info', `${name}.trashinfo`), { force: true });
+  }
+  return old.length;
+}
+const STORAGE_ACTIONS = {
+  look: () => { sizes = null; return null; },
+  async clean({ what = [] }) {
+    sizes = null;
+    if (what.includes('bin')) await run('gio', ['trash', '--empty'], { timeout: 10 * 60_000 });
+    if (what.includes('cache')) fs.rmSync(thumbs(), { recursive: true, force: true });
+    if (what.includes('packages')) await admin(['clean']);
+    return 'Done.';
+  },
+  async binDays({ on }) { await setPrefs({ binDays: on ? 30 : 0 }); emptyOldBin(); sizes = null; return null; },
+  async eject({ id }) {
+    const drives = createDrives();
+    await drives.list();
+    await drives.eject(String(id));
+    return 'You can unplug it now.';
+  },
+  disks: () => openSettings('storage').then(() => null),
+};
+
+// ---------- the pages ----------
+const PAGES = {
+  accounts: [accounts, ACCOUNT_ACTIONS], power: [power, { pref: ({ key, value }) => setPrefs({ [key]: value }) }], defaults: [defaults, DEFAULT_ACTIONS],
+  language: [language, LANGUAGE_ACTIONS], storage: [storage, STORAGE_ACTIONS],
+};
+export async function osPage({ page, action, value } = {}, deps = {}) {
+  if (process.platform !== 'linux' || !fs.existsSync(LIB)) return { supported: false };
+  if (!Object.hasOwn(PAGES, page)) throw new Error('There is no such page.');
+  const [state, actions] = PAGES[page];
+  let result = null, error = null;
+  if (action) {
+    if (!Object.hasOwn(actions, action)) throw new Error('Unknown choice.');
+    try { result = await actions[action](value || {}, deps); } catch (err) { error = err.message; }
+  }
+  if (action === 'kind' || action === 'reset') await listApps({ fresh: true });
+  return { supported: true, page, live: isLiveSession(), ...(await state(deps)), result: typeof result === 'string' ? result : null, ...(result?.found ? { found: result.found } : {}), error };
+}

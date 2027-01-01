@@ -1,0 +1,108 @@
+#!/usr/bin/python3
+"""What this person chose in Settings (Power and sleep, Language and keyboard), from
+~/.config/scorpion-os/session.json, for the parts of the session that are not Scorpion itself:
+
+  env    the session's language, region and keyboards, as shell exports (scorpion-session)
+  idle   when to lock, switch the screens off and sleep, as shell variables (scorpion-idle)
+  labwc  makes the window manager's folder with the keyboard's choices in it, and prints its path
+"""
+import json
+import os
+import re
+import shlex
+import shutil
+import sys
+
+HOME = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
+OWN = os.path.join(HOME, "scorpion-os")
+SHARED = os.environ.get("SCORPION_LABWC", "/usr/share/scorpion/labwc")
+LOCALE = re.compile(r"[a-z]{2,3}_[A-Z]{2}\.UTF-8")
+KEYBOARD = re.compile(r"[a-z]{2,12}(?:\([\w-]{1,32}\))?")
+DEFAULTS = {"lock": 600, "screen": 900, "sleepBattery": 0, "sleepAc": 0, "lockAfterSleep": True, "saverLow": False, "lid": "sleep", "powerKey": "ask"}
+
+
+def load():
+    try:
+        with open(os.path.join(OWN, "session.json"), encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        data = {}
+    return {**DEFAULTS, **(data if isinstance(data, dict) else {})}
+
+
+def seconds(value, default):
+    return value if isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= 86400 else default
+
+
+def keyboards(prefs):
+    """The chosen keyboards as xkb wants them: (layouts, variants), or None to keep the computer's."""
+    found = [k for k in prefs.get("keyboards") or [] if isinstance(k, str) and KEYBOARD.fullmatch(k)][:4]
+    if not found:
+        return None
+    return ",".join(k.split("(")[0] for k in found), ",".join(k.partition("(")[2].rstrip(")") for k in found)
+
+
+def env(prefs):
+    out = {}
+    lang, region = prefs.get("language"), prefs.get("region")
+    if isinstance(lang, str) and LOCALE.fullmatch(lang):
+        out["LANG"] = lang
+        out["LANGUAGE"] = lang.split(".")[0] + ":" + lang.split("_")[0]
+    if isinstance(region, str) and LOCALE.fullmatch(region):
+        for name in ("TIME", "NUMERIC", "MONETARY", "PAPER", "MEASUREMENT", "TELEPHONE", "ADDRESS"):
+            out["LC_" + name] = region
+    return {**out, **xkb(prefs)}
+
+
+def xkb(prefs):
+    chosen = keyboards(prefs)
+    if not chosen:
+        return {}
+    return {"XKB_DEFAULT_LAYOUT": chosen[0], "XKB_DEFAULT_VARIANT": chosen[1],
+            "XKB_DEFAULT_OPTIONS": "grp:win_space_toggle" if "," in chosen[0] else ""}
+
+
+def labwc(prefs):
+    """The shared folder with the keyboard's repeat speed, Num Lock and layouts changed. Nothing chosen: the shared one."""
+    repeat = prefs.get("repeat")
+    repeat = repeat if isinstance(repeat, int) and not isinstance(repeat, bool) and 10 <= repeat <= 60 else None
+    numlock = prefs.get("numlock") if isinstance(prefs.get("numlock"), bool) else None
+    if repeat is None and numlock is None and not keyboards(prefs):
+        return SHARED
+    made = os.path.join(OWN, "labwc")
+    os.makedirs(made, exist_ok=True)
+    for name in os.listdir(SHARED):
+        if name not in ("rc.xml", "environment"):
+            shutil.copy(os.path.join(SHARED, name), os.path.join(made, name))
+    with open(os.path.join(SHARED, "rc.xml"), encoding="utf-8") as f:
+        rc = f.read()
+    if repeat is not None:
+        rc = re.sub(r"<repeatRate>\d+</repeatRate>", f"<repeatRate>{repeat}</repeatRate>", rc, count=1)
+    if numlock is not None:
+        rc = rc.replace("<keyboard>", "<keyboard>\n    <numlock>%s</numlock>" % ("on" if numlock else "off"), 1)
+    for name, text in (("rc.xml", rc), ("environment", "".join(f"{k}={v}\n" for k, v in xkb(prefs).items()))):
+        path = os.path.join(made, name)
+        with open(path + ".new", "w", encoding="utf-8") as f:
+            f.write(text)
+        os.replace(path + ".new", path)
+    return made
+
+
+def main():
+    what = sys.argv[1] if len(sys.argv) > 1 else ""
+    prefs = load()
+    if what == "env":
+        for name, value in env(prefs).items():
+            print(f"export {name}={shlex.quote(value)}")
+    elif what == "idle":
+        for name, key in (("LOCK", "lock"), ("SCREEN", "screen"), ("SLEEP_BATTERY", "sleepBattery"), ("SLEEP_AC", "sleepAc")):
+            print(f"{name}={seconds(prefs[key], DEFAULTS[key])}")
+        print(f"LOCK_AFTER_SLEEP={0 if prefs['lockAfterSleep'] is False else 1}")
+    elif what == "labwc":
+        print(labwc(prefs))
+    else:
+        sys.exit(__doc__)
+
+
+if __name__ == "__main__":
+    main()

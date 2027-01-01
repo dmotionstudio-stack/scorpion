@@ -13,7 +13,7 @@ test('every Settings tab has a place on the tail, with an icon', () => {
   for (const s of SPINE) assert.ok(SPINE_ICONS[s.id], s.id);
   assert.equal(spineOf('settings', 'desktop'), 'look');
   assert.equal(spineOf('models', null), 'scorpion');
-  assert.deepEqual(sectionsFor(false, false, true).slice(0, 4), OS_SECTIONS);
+  assert.deepEqual(sectionsFor(false, false, true).slice(0, OS_SECTIONS.length), OS_SECTIONS);
   assert.deepEqual(sectionsFor(false, false), sectionsFor(false, false, false));
   assert.ok(!sectionsFor(false, false).some(([id]) => id === 'network'), 'only on Scorpion OS');
 });

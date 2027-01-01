@@ -14,6 +14,7 @@ import { createMods } from './mods.js';
 import { createPreview } from './preview.js';
 import { SCAN_SCRIPT, describe as describePage } from './agent-browser.js';
 import { createDrives, driveLabel } from './drives.js';
+import { osPage, emptyOldBin } from './os-pages.js';
 import { downloadFile, fetchJson, humanSize } from './fetcher.js';
 import { recommend, replyTokens } from './speed.js';
 import { idleDue } from './idle-unload.js';
@@ -638,6 +639,17 @@ function floatSync({ again = false } = {}) {
 let navReady = false;
 let pendingNav = null;
 // A folder: its own window on Scorpion OS; elsewhere Scorpion's Files screen.
+// A picture for the person's account, cut to a square.
+async function pickFace() {
+  const on = BrowserWindow.getFocusedWindow();
+  const r = await dialog.showOpenDialog(...(on ? [on] : []), { title: 'Choose your picture', properties: ['openFile'], filters: [{ name: 'Pictures', extensions: ['png', 'jpg', 'jpeg', 'webp'] }] });
+  if (r.canceled || !r.filePaths[0]) return null;
+  const img = nativeImage.createFromBuffer(await fs.promises.readFile(r.filePaths[0]));
+  if (img.isEmpty()) throw new Error("That picture can't be opened.");
+  const { width, height } = img.getSize();
+  const side = Math.min(width, height);
+  return img.crop({ x: Math.floor((width - side) / 2), y: Math.floor((height - side) / 2), width: side, height: side }).resize({ width: 256, height: 256, quality: 'best' }).toPNG();
+}
 function showFolder(dir, { select, fresh } = {}) {
   if (!appWindows || lock.isLocked()) { showView('files', { dir, select }); return dir; }
   appWindows.openFolder(dir, { fresh });
@@ -3072,6 +3084,13 @@ function registerIpc() {
     if (action) { try { result = await winctl.quickAction(String(action), value || {}); } catch (err) { error = err.message; } }
     return { ...(await winctl.quickState({ wifiScan: Boolean(wifiScan), btScan: Boolean(btScan) })), result, error };
   });
+  // Settings → Accounts, Power and sleep, Default apps, Language and keyboard, Storage.
+  h('os:page', (arg) => osPage(arg || {}, { modelsDir: store.paths.models, pickPicture: pickFace }));
+  if (OS_DESKTOP) { // the Recycle Bin empties itself, where that was chosen
+    const emptyBin = () => { try { emptyOldBin(); } catch (err) { console.error('recycle bin:', err.message); } };
+    setTimeout(emptyBin, 60_000);
+    setInterval(emptyBin, 12 * 3600_000);
+  }
   h('shell:show', (to) => { if (to?.view) showView(to.view, to); else showView(to || 'home'); return true; });
   // The keyboard's volume keys (each step is 2%).
   // Quick spoken controls (orb-commands.js parseQuickControl): a level (volume, brightness) or a window action, done at once.
@@ -4017,7 +4036,7 @@ app.on('second-instance', (e, argv) => {
   }
   // --panel=quick|notify (Super+A, Super+N): the panel beside the clock.
   const panel = argv.find((a) => a.startsWith('--panel='));
-  if (panel) { const name = panel.slice('--panel='.length); if (['quick', 'notify'].includes(name)) send('shell:start', name); return; }
+  if (panel) { const name = panel.slice('--panel='.length); if (['quick', 'notify', 'power'].includes(name)) send('shell:start', name); return; }
   if (argv.includes('--settings')) { showView('settings'); return; } // Super+I
   // --files=<folder> (Scorpion Files, usr/lib/scorpion-os/scorpion-files).
   const folder = argv.find((a) => a.startsWith('--files='));

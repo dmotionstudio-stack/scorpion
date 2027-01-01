@@ -105,6 +105,12 @@ function step(now) {
   if (progress !== goal) { frame = requestAnimationFrame(step); return; }
   frame = 0;
   report();
+  repaint();
+}
+// WebKit leaves traces of the stinger's glow where it passed: everything is drawn again once it has stopped.
+function repaint() {
+  document.body.style.opacity = '.999';
+  requestAnimationFrame(() => requestAnimationFrame(() => { document.body.style.opacity = ''; }));
 }
 
 // Folded while asked to be: by hand, by an app in front, or by hiding itself.
@@ -183,8 +189,20 @@ api.onShellStart?.((what) => (what === 'quick' || what === 'notify' ? api.host({
 $('#sting').addEventListener('click', () => api.shellGlance('talk').catch(() => {}));
 // A folded tail comes out while the pointer is on it.
 let away = 0;
-document.addEventListener('pointerover', () => { clearTimeout(away); if ((autoHide || options.autoFold) && !over) { over = true; settle(); } });
-const left = () => { clearTimeout(away); away = setTimeout(() => { if (over) { over = false; if (options.autoFold) byHand = null; settle(); } }, 600); };
+// Once the pointer has left, WebKit repeats its last event at the same spot: only another spot means it is back.
+let out = true;
+let at = '';
+function here(e) {
+  const now = `${e.clientX},${e.clientY}`;
+  if (out && now === at) return;
+  at = now;
+  out = false;
+  clearTimeout(away);
+  if ((autoHide || options.autoFold) && !over) { over = true; settle(); }
+}
+document.addEventListener('pointerover', here);
+document.addEventListener('pointermove', here);
+const left = () => { out = true; clearTimeout(away); away = setTimeout(() => { if (over) { over = false; if (options.autoFold) byHand = null; settle(); } }, 600); };
 document.documentElement.addEventListener('pointerleave', left);
 // The page isn't told when the pointer leaves through a part that lets it through: the shell host says so.
 window.scorpionTailLeft = left;

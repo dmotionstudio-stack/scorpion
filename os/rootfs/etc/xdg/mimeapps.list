@@ -3,6 +3,14 @@
 [Default Applications]
 # Folders open in Scorpion's own Files.
 inode/directory=scorpion-files.desktop
+# Pictures open in the viewer, not in the drawing app.
+image/png=org.gnome.eog.desktop
+image/jpeg=org.gnome.eog.desktop
+image/gif=org.gnome.eog.desktop
+image/webp=org.gnome.eog.desktop
+image/bmp=org.gnome.eog.desktop
+image/tiff=org.gnome.eog.desktop
+image/svg+xml=org.gnome.eog.desktop
 application/x-ms-dos-executable=scorpion-windows.desktop
 application/x-msdownload=scorpion-windows.desktop
 application/vnd.microsoft.portable-executable=scorpion-windows.desktop
