@@ -12,7 +12,7 @@ export function initOsSettings({ api, $, esc, toast, errText, open }) {
   let joining = null;
   let shown = null;
   let page = null; // what one of the five pages (os-pages.js) shows
-  const ui = { form: '' };
+  const ui = { form: '', micTest: false };
 
   function drawSpine(active, ids) {
     const items = SPINE.filter((s) => ids.includes(s.id));
@@ -38,7 +38,6 @@ export function initOsSettings({ api, $, esc, toast, errText, open }) {
 
   const row = (label, sub, control) => `<div class="os-row"><span><b>${label}</b>${sub ? `<span class="muted small">${sub}</span>` : ''}</span>${control}</div>`;
   const toggle = (action, on, label) => `<button type="button" class="os-switch" role="switch" aria-checked="${on === true}" aria-label="${label}" data-os="${action}" data-on="${on ? '' : '1'}"></button>`;
-  const slider = (action, level, label) => `<input type="range" min="0" max="100" value="${Number(level) || 0}" aria-label="${label}" data-level="${action}">`;
   const tool = (page, label) => `<button type="button" class="btn small" data-tool="${page}">${label}</button>`;
 
   const PANELS = {
@@ -50,12 +49,6 @@ export function initOsSettings({ api, $, esc, toast, errText, open }) {
           `<button type="button" class="btn small" data-net="${esc(n.ssid)}">${n.connected ? 'Disconnect' : 'Join'}</button>`)
           + (joining === n.ssid ? `<form class="os-join row" data-join="${esc(n.ssid)}"><input class="text-input" type="password" placeholder="Password" autocomplete="off" aria-label="Password for ${esc(n.ssid)}" required><button class="btn small primary">Join</button></form>` : '')).join('')
         + `<div class="row wrap os-tools">${tool('network', 'Advanced network settings')}</div>`;
-    },
-    sound({ sound }) {
-      return (sound.level === null ? '<p class="muted">No sound device was found.</p>'
-        : row('Volume', `${sound.level}%`, slider('volume', sound.level, 'Volume')) + row('Sound', sound.muted ? 'Muted' : 'On', toggle('mute', !sound.muted, 'Sound')))
-        + (sound.outputs || []).map((o) => row(esc(o.name), o.active ? 'In use' : '', o.active ? '' : `<button type="button" class="btn small" data-output="${Number(o.id)}">Use this</button>`)).join('')
-        + `<div class="row wrap os-tools">${tool('sound', 'Advanced sound settings')}</div>`;
     },
     devices({ bluetooth: bt }) {
       return row('Bluetooth', esc(btSub(bt)), bt.adapter ? toggle('bluetooth', bt.on, 'Bluetooth') : '')
@@ -84,6 +77,36 @@ export function initOsSettings({ api, $, esc, toast, errText, open }) {
   }
 
   const act = (action, value) => call({ action, value });
+
+  // The microphone test's live level meter (renderer-only; needs a real mic). It reads the default input with Web Audio
+  // and moves the bar. Everything else on the Sound page goes through wpctl/pactl in the main process.
+  let micStream = null, micCtx = null, micRaf = 0;
+  function stopMeter() {
+    cancelAnimationFrame(micRaf); micRaf = 0;
+    if (micStream) { micStream.getTracks().forEach((tr) => tr.stop()); micStream = null; }
+    if (micCtx) { micCtx.close().catch(() => {}); micCtx = null; }
+  }
+  async function toggleMeter() {
+    stopMeter();
+    if (!ui.micTest) return;
+    try {
+      micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      micCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const analyser = micCtx.createAnalyser();
+      analyser.fftSize = 512;
+      micCtx.createMediaStreamSource(micStream).connect(analyser);
+      const buf = new Uint8Array(analyser.fftSize);
+      const tick = () => {
+        analyser.getByteTimeDomainData(buf);
+        let peak = 0;
+        for (const v of buf) peak = Math.max(peak, Math.abs(v - 128));
+        const bar = $('[data-os-panel="sound"] [data-mic-bar]');
+        if (bar) bar.style.width = `${Math.min(100, Math.round((peak / 128) * 140))}%`;
+        micRaf = requestAnimationFrame(tick);
+      };
+      tick();
+    } catch { ui.micTest = false; draw(); toast("Couldn't open the microphone.", 'error'); }
+  }
 
   // A screen setting that is being tried: the seconds left, then the page as it is once the screens went back.
   let ticking = 0;
@@ -124,7 +147,8 @@ export function initOsSettings({ api, $, esc, toast, errText, open }) {
       ui.form = ui.form === t.dataset.show ? '' : t.dataset.show;
       draw();
       $(`[data-os-panel="${shown}"] .os-form input`)?.focus();
-    } else if (t.dataset.folder) api.filesOpen(t.dataset.folder).catch((err) => toast(errText(err), 'error'));
+    } else if (t.dataset.mictest !== undefined) { ui.micTest = !ui.micTest; draw(); toggleMeter(); }
+    else if (t.dataset.folder) api.filesOpen(t.dataset.folder).catch((err) => toast(errText(err), 'error'));
     else if (t.dataset.profile) act('profile', { profile: t.dataset.profile }).then(() => change());
     else if (t.dataset.do && t.matches('button') && (!t.dataset.confirm || confirm(t.dataset.confirm))) change(t.dataset.do, valueOf(t));
   }
@@ -174,6 +198,8 @@ export function initOsSettings({ api, $, esc, toast, errText, open }) {
     show(section) {
       const next = PANELS[section] || PAGES[section] ? section : null;
       if (next === shown) return;
+      stopMeter();
+      ui.micTest = false;
       shown = next;
       clearInterval(ticking);
       joining = null;

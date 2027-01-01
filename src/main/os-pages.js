@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { run, quickState, isLiveSession, parseDesktopEntry, desktopFiles, listApps, openSettings, levelOf, systemControl } from './linux-control.js';
+import { run, quickState, isLiveSession, parseDesktopEntry, desktopFiles, listApps, openSettings, levelOf, systemControl, parseVolume } from './linux-control.js';
 import { cleanPrefs, isPref, LOCALE, DISPLAY_SCALES, DISPLAY_TRANSFORMS, MAX_SCREENS, NIGHT_SCHEDULES } from './os-prefs.js';
 import { createDrives } from './drives.js';
 
@@ -590,10 +590,117 @@ const BACKUP_ACTIONS = {
   },
 };
 
+// ---------- sound (PipeWire: wpctl for the default output/input and the device lists, pactl for the per-app streams and card profiles) ----------
+const AUDIO_SINK = '@DEFAULT_AUDIO_SINK@';
+const AUDIO_SOURCE = '@DEFAULT_AUDIO_SOURCE@';
+const clampVol = (level) => Math.max(0, Math.min(100, Math.round(Number(level) || 0)));
+// `wpctl status` lists the audio nodes under the Audio block; its Sinks: and Sources: subsections are the outputs and inputs.
+//   ├─ Sinks:
+//   │  *   46. Built-in Audio Analog Stereo        [vol: 0.40]
+//   │      47. HDMI / DisplayPort 1 Output         [vol: 1.00 MUTED]
+//   ├─ Sources:
+//   │  *   48. Built-in Audio Analog Stereo        [vol: 1.00]
+// The * marks the default. (linux-control's parseSinks does the Sinks block alone; this does both.)
+export function parseAudioNodes(out) {
+  const sinks = [], sources = [];
+  let audio = false, into = null;
+  for (const raw of String(out).split('\n')) {
+    const line = raw.replace(/[│├└─]/g, ' ');
+    if (/^\S/.test(raw)) { audio = /^Audio\b/.test(raw.trim()); into = null; continue; }
+    if (!audio) continue;
+    if (/^\s*\w[\w ]*:\s*$/.test(line)) { into = /^\s*Sinks:\s*$/.test(line) ? sinks : /^\s*Sources:\s*$/.test(line) ? sources : null; continue; }
+    if (!into) continue;
+    const m = /^\s*(\*)?\s*(\d+)\.\s+(.+?)\s*(?:\[vol:[^\]]*\])?\s*$/.exec(line);
+    if (m) into.push({ id: Number(m[2]), name: m[3], active: Boolean(m[1]) });
+  }
+  return { sinks, sources };
+}
+// `pactl list sink-inputs`: one block per app that is playing sound. Its friendly name is application.name
+// (else media.name or node.name); the first percentage on the Volume line is its level.
+export function parseSinkInputs(out) {
+  const blocks = [];
+  let cur = null;
+  for (const raw of String(out).split('\n')) {
+    const head = /^Sink Input #(\d+)/.exec(raw);
+    if (head) { cur = { index: Number(head[1]), level: 0, muted: false, app: '', media: '', node: '' }; blocks.push(cur); continue; }
+    if (!cur) continue;
+    const t = raw.trim();
+    let m;
+    if (/^Mute:/i.test(t)) cur.muted = /\byes\b/i.test(t);
+    else if (/^Volume:/i.test(t)) { const p = /(\d+)%/.exec(t); if (p) cur.level = Number(p[1]); }
+    else if ((m = /^application\.name\s*=\s*"(.*)"$/.exec(t))) cur.app = m[1];
+    else if ((m = /^media\.name\s*=\s*"(.*)"$/.exec(t))) cur.media = m[1];
+    else if ((m = /^node\.name\s*=\s*"(.*)"$/.exec(t))) cur.node = m[1];
+  }
+  return blocks.map(({ index, level, muted, app, media, node }) => ({ index, level, muted, name: app || media || node || `Stream ${index}` }));
+}
+// `pactl list cards`: each card's Profiles and its Active Profile. A profile line is "id: Description (… available: yes)";
+// the id can hold colons and plus signs (output:analog-stereo+input:analog-stereo). device.description is the friendly name.
+export function parseCards(out) {
+  const cards = [];
+  let cur = null, mode = null;
+  for (const raw of String(out).split('\n')) {
+    if (/^Card #\d+/.test(raw)) { cur = { card: '', label: '', active: null, profiles: [] }; cards.push(cur); mode = null; continue; }
+    if (!cur) continue;
+    const t = raw.trim();
+    let m;
+    if (/^Profiles:\s*$/.test(t)) { mode = 'profiles'; continue; }
+    if ((m = /^Active Profile:\s*(.+?)\s*$/.exec(t))) { cur.active = m[1]; mode = null; continue; }
+    if (!cur.card && (m = /^Name:\s*(.+?)\s*$/.exec(t))) { cur.card = m[1]; continue; }
+    if ((m = /^device\.description\s*=\s*"(.*)"$/.exec(t))) { cur.label = m[1]; continue; }
+    if (mode === 'profiles') {
+      const p = /^([\w:+._-]+):\s+(.+?)\s+\((?:.*?\bavailable:\s*(\w+))?.*\)\s*$/.exec(t);
+      if (p) { if (p[3] !== 'no') cur.profiles.push({ id: p[1], name: p[2] }); }
+      else if (/:\s*$/.test(t)) mode = null; // the start of the next section
+    }
+  }
+  return cards.filter((c) => c.card && c.profiles.length).map((c) => ({ card: c.card, label: c.label || c.card, active: c.active, profiles: c.profiles }));
+}
+async function sound() {
+  const status = await run('wpctl', ['status']).catch(() => '');
+  const { sinks, sources } = parseAudioNodes(status);
+  const [out, inp, appsText, cardsText] = await Promise.all([
+    run('wpctl', ['get-volume', AUDIO_SINK]).then(parseVolume, () => null),
+    run('wpctl', ['get-volume', AUDIO_SOURCE]).then(parseVolume, () => null),
+    run('pactl', ['list', 'sink-inputs']).catch(() => ''),
+    run('pactl', ['list', 'cards']).catch(() => ''),
+  ]);
+  return { sink: out, source: inp, outputs: sinks, inputs: sources, apps: parseSinkInputs(appsText), cards: parseCards(cardsText) };
+}
+const setNodeVolume = async (node, level) => { await run('wpctl', ['set-mute', node, '0']).catch(() => {}); await run('wpctl', ['set-volume', '-l', '1.0', node, (clampVol(level) / 100).toFixed(2)]); };
+const setDefaultNode = async (id, what) => { if (!Number.isInteger(Number(id))) throw new Error(`Which ${what}?`); await run('wpctl', ['set-default', String(Number(id))]); };
+const SOUND_ACTIONS = {
+  volume: ({ level }) => setNodeVolume(AUDIO_SINK, level).then(() => null),
+  mute: ({ on }) => run('wpctl', ['set-mute', AUDIO_SINK, on ? '0' : '1']).then(() => null),
+  inputVolume: ({ level }) => setNodeVolume(AUDIO_SOURCE, level).then(() => null),
+  inputMute: ({ on }) => run('wpctl', ['set-mute', AUDIO_SOURCE, on ? '0' : '1']).then(() => null),
+  output: ({ id }) => setDefaultNode(id, 'output').then(() => 'Sound output changed.'),
+  input: ({ id }) => setDefaultNode(id, 'microphone').then(() => 'Microphone changed.'),
+  async appVolume({ index, level }) {
+    if (!Number.isInteger(Number(index))) throw new Error('Which app?');
+    await run('pactl', ['set-sink-input-mute', String(Number(index)), '0']).catch(() => {});
+    await run('pactl', ['set-sink-input-volume', String(Number(index)), `${clampVol(level)}%`]);
+    return null;
+  },
+  appMute({ index, on }) {
+    if (!Number.isInteger(Number(index))) throw new Error('Which app?');
+    return run('pactl', ['set-sink-input-mute', String(Number(index)), on ? '0' : '1']).then(() => null);
+  },
+  async profile({ card, profile }) {
+    if (typeof card !== 'string' || !card || typeof profile !== 'string' || !profile) throw new Error('Which profile?');
+    const c = parseCards(await run('pactl', ['list', 'cards']).catch(() => '')).find((x) => x.card === card);
+    if (!c || !c.profiles.some((p) => p.id === profile)) throw new Error('That profile is not one this device offers.');
+    await run('pactl', ['set-card-profile', card, profile]);
+    return null;
+  },
+  advanced: () => openSettings('sound').then(() => null),
+};
+
 // ---------- the pages ----------
 const PAGES = {
   accounts: [accounts, ACCOUNT_ACTIONS], power: [power, { pref: ({ key, value }) => setPrefs({ [key]: value }) }], defaults: [defaults, DEFAULT_ACTIONS],
   display: [display, DISPLAY_ACTIONS], language: [language, LANGUAGE_ACTIONS], storage: [storage, STORAGE_ACTIONS], backup: [backup, BACKUP_ACTIONS],
+  sound: [sound, SOUND_ACTIONS],
 };
 export async function osPage({ page, action, value } = {}, deps = {}) {
   if (process.platform !== 'linux' || !fs.existsSync(LIB)) return { supported: false };

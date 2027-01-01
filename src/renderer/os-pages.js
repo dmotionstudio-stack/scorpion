@@ -105,6 +105,28 @@ export const PAGES = {
     return ask + bright + night + (canScreens ? screens : '<p class="muted small">Screen settings work on Scorpion OS itself.</p>') + arrange;
   },
 
+  sound(s, ui = {}) {
+    const { sink, source, outputs = [], inputs = [], apps = [], cards = [] } = s || {};
+    if (!sink && !source && !outputs.length && !inputs.length && !apps.length && !cards.length) return '<p class="muted">No sound device was found.</p>';
+    const vol = (level, label, act, value) => `<input type="range" min="0" max="100" value="${Math.min(100, Number(level) || 0)}" aria-label="${label}" data-as="level" ${data(act, value)}>`;
+    const devices = (list, act) => list.map((o) => row(esc(o.name), o.active ? 'In use' : '', o.active ? '' : button('Use this', act, { id: o.id }))).join('');
+    const output = card(sink ? row('Volume', `${sink.level}%`, vol(sink.level, 'Volume', 'volume')) : '',
+      sink ? row('Sound', sink.muted ? 'Muted' : 'On', toggle('Sound', !sink.muted, 'mute', {})) : '',
+      devices(outputs, 'output')) || card('<p class="muted small">No sound output was found.</p>');
+    const input = (source || inputs.length) ? card(source ? row('Microphone volume', `${source.level}%`, vol(source.level, 'Microphone volume', 'inputVolume')) : '',
+      source ? row('Microphone', source.muted ? 'Muted' : 'On', toggle('Microphone', !source.muted, 'inputMute', {})) : '',
+      devices(inputs, 'input')) : '';
+    const test = (source || inputs.length) ? card(
+      `<div class="os-row"><span><b>Test your microphone</b><span class="muted small">Speak — the bar should move</span></span><button type="button" class="os-switch" role="switch" aria-checked="${ui.micTest === true}" aria-label="Test your microphone" data-mictest></button></div>`,
+      ui.micTest ? row('Input level', '', '<span style="display:inline-flex;flex:1;max-width:320px;height:10px;border-radius:999px;background:var(--panel-2);overflow:hidden"><i data-mic-bar style="display:block;height:100%;width:0%;background:var(--accent);border-radius:999px;transition:width .08s linear"></i></span>') : '') : '';
+    const appRow = (a) => `<div class="os-row"><span><b>${esc(a.name)}</b>${a.muted ? '<span class="muted small">Muted</span>' : ''}</span>${group(vol(a.level, `${esc(a.name)} volume`, 'appVolume', { index: a.index }), toggle(`Mute ${esc(a.name)}`, !a.muted, 'appMute', { index: a.index }))}</div>`;
+    const appCard = card(`<div class="os-row"><span><b>Apps</b><span class="muted small">Set the volume of each app on its own</span></span></div>`,
+      apps.length ? apps.map(appRow).join('') : '<p class="muted small">Nothing is playing right now.</p>');
+    const profiles = cards.length ? card('<p class="muted small">A profile decides which inputs and outputs a sound device offers.</p>',
+      ...cards.map((c) => row(esc(c.label), '', select(`Profile for ${esc(c.label)}`, c.profiles.map((p) => [p.id, p.name]), c.active, 'profile', 'profile', { card: c.card })))) : '';
+    return output + input + test + appCard + profiles;
+  },
+
   backup({ has, drives, live }) {
     if (live) return '<p class="muted">Scorpion OS is running from the USB stick. Install it first, then you can back up your files.</p>';
     if (!has) return '<p class="muted">Backing up your files works on Scorpion OS itself.</p>';
