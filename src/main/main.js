@@ -21,6 +21,7 @@ import { NEW_KINDS, createItem } from './new-items.js';
 import { emptyTrash, restoreFromTrash } from './trash.js';
 import { createAppWindows } from './app-windows.js';
 import { ORB_ICON, folderSvg } from '../renderer/scorpion-icons.js';
+import { findNames } from './find-names.js';
 import path from 'node:path';
 import os from 'node:os';
 import fs from 'node:fs';
@@ -70,7 +71,7 @@ import { createAppUpdates } from './app-updates.js';
 import { createDictation } from './dictation.js';
 import { createOrbPet } from './orb-pet.js';
 import { createOrbFloat } from './orb-float.js';
-import { BAR, floatWanted } from '../shared/orb-float.js';
+import { floatWanted } from '../shared/orb-float.js';
 import { installerOpen } from '../renderer/tail-core.js';
 import { listFolder } from './files-list.js';
 import { scanForModels, commonFolders, wholeComputerRoots, isGguf } from './model-scan.js';
@@ -321,8 +322,8 @@ const themeBg = () => THEME_BG[store.getSettings().theme] || THEME_BG.classic;
 // Scorpion Voice: the window stays hidden until the page has turned itself into the small orb (lite:ready), so the whole Scorpion screen never
 // shows for a moment at launch (it did on a Mac); a few seconds is the most it waits.
 let liteShow = () => {};
-let appWindows = null; // Scorpion OS: folder windows and the Orb app (app-windows.js)
-const ORB_APP = 'scorpion-orb'; // the Orb's entry on the desktop, in Start and on the tail
+let appWindows = null; // Scorpion OS: folder windows (app-windows.js)
+const AI_APP = 'scorpion-orb'; // Scorpion AI's entry on the desktop, in Start and on the tail (the id older pins have)
 const ownIcon = (kind) => `data:image/svg+xml;base64,${Buffer.from(kind === 'orb' ? ORB_ICON : folderSvg()).toString('base64')}`;
 // Scorpion OS always starts on the desktop, just installed too (the welcome waits until Scorpion is first opened); only a set lock shows Scorpion's window.
 const startsOnDesktop = () => OS_DESKTOP && !lock.lockEnabled();
@@ -343,7 +344,7 @@ function createWindow() {
     // Small enough to sit beside other windows (the sidebar tucks away when narrow: app.js).
     minWidth: 480,
     minHeight: 360,
-    title: 'Scorpion',
+    title: OS_DESKTOP ? 'Scorpion AI' : 'Scorpion',
     show: false,
     backgroundColor: native ? '#00000000' : themeBg(),
     ...(native && process.platform === 'win32' ? { backgroundMaterial: 'acrylic' } : {}),
@@ -414,6 +415,7 @@ function createWindow() {
   win.on('closed', () => orbFloat?.stop()); // a small orb left behind would keep Scorpion running
   if (OS_DESKTOP) for (const e of ['show', 'hide', 'minimize', 'restore', 'focus', 'blur', 'closed']) win.on(e, sayBehind);
   win.on('closed', () => orbPet?.stop());
+  if (OS_DESKTOP) win.on('page-title-updated', (e) => e.preventDefault()); // Scorpion AI, whatever page it shows
   win.loadURL('scorpion://app/index.html');
   if (LITE && !startHidden && !process.env.SCORPION_SCREENSHOT) {
     let shown = false;
@@ -432,7 +434,7 @@ function createWindow() {
     if (LITE && !quitting && !leaving) { e.preventDefault(); if (win.isResizable()) send('lite:back'); else { win.hide(); ensureTray(); } return; }
     // As the Windows desktop, closing Scorpion's window only hides it (the
     // taskbar's Scorpion button brings it back).
-    // On Scorpion OS too: the assistant bar lives as long as this window does.
+    // On Scorpion OS too: the shell and the schedules live as long as this window does.
     if (!quitting && (desktop.shellMode() === 'shell' || OS_DESKTOP)) { e.preventDefault(); win.hide(); return; }
     if (quitting || !keepsRunning()) return;
     e.preventDefault();
@@ -624,7 +626,7 @@ function floatSync({ again = false } = {}) {
   if (!orbFloat || !navReady || !win || win.isDestroyed()) return;
   const covers = process.platform === 'linux' && desktop.shellMode() === 'shell';
   const hidden = win.isMinimized() || !win.isVisible();
-  const on = floatWanted({ lite: LITE, enabled: store.getSettings().orbFloat !== false, leaving: leaving || quitting, dismissed: floatDismissed, hidden, covers, appsOpen, focused: win.isFocused(), desktop: OS_DESKTOP, installing });
+  const on = floatWanted({ lite: LITE, enabled: store.getSettings().orbFloat !== false, leaving: leaving || quitting, dismissed: floatDismissed, hidden, covers, appsOpen, focused: win.isFocused(), desktop: OS_DESKTOP });
   // A hidden window is slowed down to one beat a second: too slow to listen and talk. (As the desktop it never is: shell.js.)
   if (desktop.shellMode() !== 'shell') win.webContents.setBackgroundThrottling(!on);
   orbFloat.set(on, { hidden, again });
@@ -679,6 +681,7 @@ function openPage(key, msg) {
 }
 
 function showView(view, detail) {
+  if (view === 'ai') { showWindow(); return; } // Scorpion AI, as it was left
   const page = OS_DESKTOP && pageOf(view, detail?.section);
   if (page && !lock.isLocked()) { openPage(page, { view, ...detail }); return; }
   showWindow();
@@ -1922,6 +1925,12 @@ function askUser(info, signal, threadId) {
     approvalThreads.set(info.id, threadId);
     signal.addEventListener('abort', () => resolve(false), { once: true });
     send('chat:event', { threadId, type: 'approval', ...info });
+    // Scorpion AI is put away on Scorpion OS: the question waits there, so it is announced.
+    if (OS_DESKTOP && win && !win.isDestroyed() && (!win.isVisible() || win.isMinimized()) && Notification.isSupported()) {
+      const n = new Notification({ title: 'Scorpion AI needs your answer', body: 'It asks before it goes on. Click to read the question.' });
+      n.on('click', () => showView('ai'));
+      n.show();
+    }
     if (LITE) controlOverlayAt?.task.asking(info.id, true);
   });
 }
@@ -2283,7 +2292,6 @@ async function applyZoom() {
   if (win && !win.isDestroyed()) win.webContents.setZoomFactor(currentZoom());
   if (previewPane && win && !win.isDestroyed()) previewPane.rezoom(win.webContents.getZoomFactor()); // the browser view follows the zoom
   sendTaskbarInset(); // the rail's room is counted in the page's own pixels
-  orbFloat?.keep(); // Scorpion OS's bar is sized by the zoom
   await winctl.textScale(Math.min(2, currentZoom())); // the system's own apps (GTK) follow on Scorpion OS
 }
 async function applyAccess(a = accessSettings(), only = ACCESS_FEATURES) {
@@ -2964,7 +2972,7 @@ function registerIpc() {
   h('shell:setDesktop', async (on) => { await winctl.setUserShell(on ? shellCommand() : null); return desktopStatus(); });
   // The open windows, without Scorpion's own (its main window marked self).
   const openWindows = async () => {
-    // Folder windows and the Orb app are windows like any app's: they are listed.
+    // Folder windows are windows like any app's: they are listed.
     const apps = appWindows?.all() || [];
     const others = BrowserWindow.getAllWindows().filter((w) => w !== win && !w.isDestroyed() && !apps.includes(w));
     const alive = win && !win.isDestroyed();
@@ -2976,13 +2984,12 @@ function registerIpc() {
     const self = alive ? (process.platform === 'linux' ? win.getTitle() : nativeId(win)) : null;
     const list = (await winctl.listWindows({ kept: true })).filter((w) => !own(w));
     for (const w of list) w.self = process.platform === 'linux' ? isOurs(w) && w.title === self : w.hwnd === self;
+    if (OS_DESKTOP) for (const w of list) if (w.self) Object.assign(w, { process: 'Scorpion AI', exe: AI_APP, own: 'orb' });
     if (apps.length) {
-      const orbTitle = appWindows.orb?.getTitle();
       const titles = appWindows.titles();
       for (const w of list) {
-        if (!isOurs(w) || !titles.has(w.title)) continue;
-        const orb = w.title === orbTitle;
-        Object.assign(w, { process: orb ? 'Orb' : 'Files', exe: orb ? ORB_APP : 'scorpion-folders', appId: w.appId, own: orb ? 'orb' : 'folder' });
+        if (w.self || !isOurs(w) || !titles.has(w.title)) continue;
+        Object.assign(w, { process: 'Files', exe: 'scorpion-folders', appId: w.appId, own: 'folder' });
       }
     }
     return list;
@@ -3005,8 +3012,7 @@ function registerIpc() {
   h('shell:glance', (what) => {
     if (what === 'mail') return process.platform === 'darwin' ? shell.openExternal('mailto:') : openDefault('mailto', process.platform === 'linux' ? 'mailto:' : 'outlookmail:');
     if (what === 'chat') return showView('chat');
-    // The tail's stinger: on Scorpion OS's desktop it opens the same panel as the corner orb.
-    if (what === 'talk') return OS_DESKTOP && orbFloat?.on ? (orbFloat.panel(), true) : showView('orb', { talk: true });
+    if (what === 'talk') return showView('orb', { talk: true });
     if (process.platform === 'darwin') {
       if (!MAC_LINKS[what]) throw new Error('Unknown item');
       return winctl.openSettings(MAC_LINKS[what]);
@@ -3298,7 +3304,6 @@ function registerIpc() {
   h('preview:bounds', (rect = {}) => { preview().setBounds(rect, win && !win.isDestroyed() ? win.webContents.getZoomFactor() : 1); return true; });
   h('pet:report', (s) => orbPet?.report(s && typeof s === 'object' ? s : {}) ?? false);
   h('pet:click', () => { orbPet?.clicked(); return true; });
-  h('float:now', () => { orbFloat?.catchUp(); return true; });
   h('float:report', (r) => orbFloat?.report(r && typeof r === 'object' ? r : {}) ?? false);
   h('float:move', (d) => orbFloat?.move(d) ?? false);
   h('float:resize', (factor) => orbFloat?.resize(factor) ?? false);
@@ -3308,11 +3313,6 @@ function registerIpc() {
     else if (what === 'settings') showView('settings', { section: 'orb' });
     else if (what === 'hide') { floatDismissed = true; floatSync(); }
     else if (['talk', 'stop', 'yes', 'no'].includes(what)) send('float:action', { what, id });
-    else if (what === 'panel') orbFloat?.panel();
-    else if (what === 'close') orbFloat?.panel(false);
-    else if (what === 'collapse') orbFloat?.collapse(Boolean(id));
-    else if (what === 'say') send('float:action', { what, id: String(id || '').slice(0, 4000) });
-    else if (what === 'go' && ['chat', 'library', 'people', 'settings'].includes(id)) { orbFloat?.panel(false); showView(id); }
     return true;
   });
   h('preview:go', ({ url } = {}) => showPreview(url, { web: true }));
@@ -3591,7 +3591,7 @@ function registerIpc() {
   const iconsFor = (fresh) => (process.platform === 'linux' ? winctl.appIcons() : process.platform === 'darwin' ? macAppIcons(fresh) : appIcons.appIcons({ fresh: Boolean(fresh) }));
   h('shell:appIcons', async (fresh) => {
     const icons = await iconsFor(Boolean(fresh));
-    return OS_DESKTOP ? { ...icons, [ORB_APP]: ownIcon('orb') } : icons;
+    return OS_DESKTOP ? { ...icons, [AI_APP]: ownIcon('orb') } : icons;
   });
   h('orb:shortcut', (accel) => registerSummon(accel));
   h('shell:pin', ({ id, name, on }) => setPinned({ id, name, on }));
@@ -3621,10 +3621,10 @@ function registerIpc() {
   });
   h('shell:apps', async (fresh) => {
     const list = (await winctl.listApps({ fresh: Boolean(fresh) })).map((a) => ({ id: a.id, name: a.name, removable: a.removable || null }));
-    return OS_DESKTOP ? [...list, { id: ORB_APP, name: 'Orb', removable: null }].sort((a, b) => a.name.localeCompare(b.name)) : list;
+    return OS_DESKTOP ? [...list, { id: AI_APP, name: 'Scorpion AI', removable: null }].sort((a, b) => a.name.localeCompare(b.name)) : list;
   });
   h('shell:launch', async ({ id, name }) => {
-    if (OS_DESKTOP && id === ORB_APP) { appWindows.openOrb(); return true; }
+    if (OS_DESKTOP && id === AI_APP) { showView('ai'); return true; }
     const done = await winctl.launchApp({ id, name }, { viaExplorer: desktop.shellMode() !== 'shell' });
     // For the start menu's "Recent" (kept quietly: nothing on screen changes).
     const t = store.getSettings().taskbar || {};
@@ -3632,16 +3632,16 @@ function registerIpc() {
     return done;
   });
   h('shell:recent', () => store.getSettings().taskbar?.recent || []);
-  // Scorpion OS's desktop dashboard (dashboard.js): the last chats, the free disk space and the model in use.
+  // Scorpion OS's side menu (dashboard.js): whether it is out, and the free disk space.
   h('shell:dashboard', (arg) => {
     if (typeof arg?.open === 'boolean') store.updateSettings({ dashboardOpen: arg.open }); // its handle
     let freeGb = -1;
     try { const s = fs.statfsSync(app.getPath('home')); freeGb = Math.round((s.bavail * s.bsize) / 1e9); } catch { /* unknown */ }
-    const chats = store.listThreads().filter((t) => !t.orb).slice(0, 3).map((t) => ({ id: t.id, title: t.title || 'New chat' }));
-    return { open: store.getSettings().dashboardOpen !== false, chats, freeGb, model: path.basename(String(store.getSettings().chatModel || '')).replace(/\.gguf$/i, '') };
+    return { open: store.getSettings().dashboardOpen !== false, freeGb };
   });
-  h('shell:openChat', (id) => { showView('chat'); send('open-thread', String(id)); return true; });
   h('files:list', (dir) => listFolder(dir));
+  // The start menu's search: your own files and folders by name.
+  h('files:find', (q) => findNames(app.getPath('home'), String(q || '').slice(0, 100)));
   // Folder windows (folder.html).
   let fileClip = { items: [], move: false }; // cut or copied in one window, pasted in any
   const trashDir = () => path.join(app.getPath('home'), '.local', 'share', 'Trash', 'files');
@@ -3665,7 +3665,7 @@ function registerIpc() {
     fs.mkdirSync(bin, { recursive: true });
     const system = [['Files', app.getPath('home'), 'home'], ['Downloads', app.getPath('downloads'), 'download'], ['Documents', app.getPath('documents'), 'documents'], ['Recycle Bin', bin, 'trash']]
       .map(([name, p, emblem]) => ({ name, path: p, dir: true, system: true, emblem }));
-    return { ...list, items: [...system, { name: 'Orb', path: ORB_APP, dir: false, system: true, emblem: 'orb' }, ...(list.items || [])] };
+    return { ...list, items: [...system, { name: 'Scorpion AI', path: AI_APP, dir: false, system: true, emblem: 'orb' }, ...(list.items || [])] };
   });
   // A new folder or document in a folder (Files and the desktop's right-click menu).
   h('files:new', ({ dir, kind }) => createItem(String(dir || ''), String(kind || '')));
@@ -3674,7 +3674,7 @@ function registerIpc() {
   h('files:privacy', () => (process.platform === 'darwin' ? shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles').then(() => true) : false));
   h('files:open', (p) => {
     // Scorpion OS: a folder opens in its own window, not by way of the system's file handler and a second start of the app.
-    if (OS_DESKTOP && p === ORB_APP) { appWindows.openOrb(); return p; }
+    if (OS_DESKTOP && p === AI_APP) { showView('ai'); return p; }
     if (OS_DESKTOP && fs.statSync(String(p), { throwIfNoEntry: false })?.isDirectory()) return showFolder(String(p));
     return winctl.openPath(p);
   });
@@ -3919,9 +3919,7 @@ app.whenReady().then(async () => {
   orbPet = createOrbPet({ BrowserWindow, screen, preload: path.join(__dirname, '..', 'preload.cjs'), windowRects: winctl.windowRects, enabled: () => store.getSettings().orbPet !== false,
     onClick: () => { if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } } });
   if (!LITE) {
-    orbFloat = createOrbFloat({ mirrors: () => (appWindows?.orb ? [appWindows.orb] : []), BrowserWindow, screen, preload: path.join(__dirname, '..', 'preload.cjs'), getSaved: () => store.getSettings().orbFloatPlace, save: (p) => store.updateSettings({ orbFloatPlace: p }), getCollapsed: () => store.getSettings().barCollapsed, saveCollapsed: (v) => store.updateSettings({ barCollapsed: v }), onMode: (m) => send('float:mode', { ...m, desktop: OS_DESKTOP }), desktop: OS_DESKTOP, zoom: currentZoom,
-      // A tail lying along the bottom would be under the bar.
-      lift: () => { const t = store.getSettings().taskbar?.tail; return t?.shape === 'straight' && !String(t.corner || 'bottom-left').startsWith('top') ? BAR.lift : 0; } });
+    orbFloat = createOrbFloat({ BrowserWindow, screen, preload: path.join(__dirname, '..', 'preload.cjs'), getSaved: () => store.getSettings().orbFloatPlace, save: (p) => store.updateSettings({ orbFloatPlace: p }), onMode: (m) => send('float:mode', { ...m, desktop: OS_DESKTOP }), });
     for (const e of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(e, () => orbFloat.keep());
     floatSync({ again: true });
   }

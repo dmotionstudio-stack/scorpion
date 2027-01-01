@@ -25,6 +25,8 @@
     #preview { overflow: hidden; }
     #preview .drawer { position: static; transform: none; width: var(--dash-w); height: 640px; pointer-events: none; }
     #preview .handle { display: none; }
+    html.framed body { background: var(--panel, #15130d); height: auto; padding: 0; align-items: start; }
+    html.framed #options { overflow: visible; }
     @media (max-width: 700px) { body { grid-template-columns: 1fr; } #preview { display: none; } }
   </style>
   <script type="module" src="sidemenu.js"></script>

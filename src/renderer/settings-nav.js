@@ -17,6 +17,8 @@ export const GENERAL_SECTIONS = [['look', 'Look'], ['desktop', 'Desktop'], ['orb
 
 // Scorpion OS adds the computer's own settings (os-settings.js), shown before these.
 export const OS_SECTIONS = [['network', 'Network'], ['sound', 'Sound'], ['display', 'Display'], ['devices', 'Devices']];
+// And how the model runs is Scorpion AI's there, not the computer's: these fields leave System for a tab of their own.
+export const ENGINE_FIELDS = ['gpu-layers', 'ctx-size', 'parallel-chats', 'idle-unload', 'mods-field'];
 
 // Scorpion Voice (the lite build) only talks and runs commands: its Settings are the orb, the voice, privacy, the system and the
 // model, with no agents, skills, schedules, memory, documents, people, connections, desktop, look or chat pages.
@@ -29,4 +31,4 @@ export const groupsFor = (lite) => (lite
 // src/main/sectools.js); released builds have no backend for it, so it is dropped.
 export const sectionsFor = (lite, sectools, os = false) => [...(os ? OS_SECTIONS : []), ...(lite
   ? GENERAL_SECTIONS.filter(([id]) => LITE_SECTIONS.has(id)).map(([id, label]) => [id, id === 'voice' ? 'Voice' : label])
-  : GENERAL_SECTIONS.filter(([id]) => id !== 'security' || sectools === true))];
+  : GENERAL_SECTIONS.filter(([id]) => id !== 'security' || sectools === true)), ...(os && !lite ? [['engine', 'Engine']] : [])];

@@ -7,7 +7,7 @@ export const SPINE = [
   { id: 'display', label: 'Display', sections: ['display'] },
   { id: 'devices', label: 'Devices and Bluetooth', sections: ['devices'] },
   { id: 'look', label: 'Personalization', sections: ['look', 'desktop'] },
-  { id: 'scorpion', label: 'Scorpion AI', sections: ['voice', 'orb', 'chat', 'privacy'] },
+  { id: 'scorpion', label: 'Scorpion AI', sections: ['voice', 'orb', 'chat', 'privacy', 'engine'] },
   { id: 'system', label: 'System', sections: ['system', 'security'] },
 ];
 

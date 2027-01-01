@@ -1,5 +1,4 @@
-// Scorpion OS: windows of their own, as apps have. Each folder opened from the desktop gets one (folder.html), and the Orb is an app
-// with one (orb-app.html). They are ordinary windows: the compositor frames them, snaps them and lists them on the tail.
+// Scorpion OS: windows of their own, as apps have: each folder opened from the desktop gets one (folder.html). They are ordinary windows: the compositor frames them, snaps them and lists them on the tail.
 const base = 'scorpion://app/';
 
 export const folderPage = (dir) => `${base}folder.html#${encodeURIComponent(dir)}`;
@@ -11,9 +10,8 @@ export function folderOf(url) {
 
 export function createAppWindows({ BrowserWindow, screen, preload, background = () => '#0e0d0b', icon, onChange = () => {} }) {
   const folders = new Set();
-  let orb = null;
   const alive = (w) => Boolean(w && !w.isDestroyed());
-  const all = () => [...folders, orb].filter(alive);
+  const all = () => [...folders].filter(alive);
   const front = (w) => { if (w.isMinimized()) w.restore(); w.show(); w.focus(); return w; };
 
   function make(url, { title, width, height, minWidth, minHeight }) {
@@ -34,7 +32,6 @@ export function createAppWindows({ BrowserWindow, screen, preload, background = 
 
   return {
     all,
-    get orb() { return alive(orb) ? orb : null; },
     titles: () => new Set(all().map((w) => w.getTitle())),
     // fresh: another window even if one shows this folder already ("Open in new window").
     openFolder(dir, { fresh = false } = {}) {
@@ -44,12 +41,6 @@ export function createAppWindows({ BrowserWindow, screen, preload, background = 
       folders.add(w);
       w.on('closed', () => folders.delete(w));
       return w;
-    },
-    openOrb() {
-      if (alive(orb)) return front(orb);
-      orb = make(`${base}orb-app.html`, { title: 'Orb', width: 400, height: 620, minWidth: 320, minHeight: 440 });
-      orb.on('closed', () => { orb = null; });
-      return orb;
     },
     send(channel, payload) { for (const w of all()) w.webContents.send(channel, payload); },
     close() { for (const w of all()) w.destroy(); },

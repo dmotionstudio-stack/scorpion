@@ -39,7 +39,7 @@
     <topMaximize>yes</topMaximize>
   </snapping>
 
-  <!-- Maximized, snapped and new windows stop above the Start button, the assistant bar and the clock. -->
+  <!-- Maximized, snapped and new windows stop above the Start button, the search box and the clock. -->
   <margin bottom="96" />
 
   <!-- Quarters of the screen, for any app: hold Ctrl while dragging a window into one, or Super+Alt+1 to 4. -->
@@ -144,8 +144,8 @@
     <windowRule identifier="*calamares*" matchOnce="true">
       <action name="ToggleFullscreen" />
     </windowRule>
-    <!-- Scorpion's own window, opened from the orb: an ordinary window, filling the screen. -->
-    <windowRule title="Scorpion" matchOnce="true">
+    <!-- Scorpion AI's window: an ordinary window, filling the screen. -->
+    <windowRule title="Scorpion AI" matchOnce="true">
       <action name="Maximize" />
     </windowRule>
     <!-- The edge rail: on top, no frame, never in the switcher. -->

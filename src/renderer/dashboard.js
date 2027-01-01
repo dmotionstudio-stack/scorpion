@@ -1,7 +1,7 @@
-// Scorpion OS's side menu (wallpaper.html): the greeting, Scorpion's tools, the apps you add and a few widgets, on the desktop itself.
-// A tool opens in Scorpion's window; nothing of it is a window until then. It is a drawer at one side: its handle slides it off the
+// Scorpion OS's side menu (wallpaper.html): the greeting, the computer's tools, the apps you add and a few widgets, on the desktop
+// itself. Scorpion AI is one entry of it: an app of its own. It is a drawer at one side: its handle slides it off the
 // screen and back, and the choice is kept. How it looks is set in its options window (sidemenu.html).
-import { cleanSideMenu } from './sidemenu-core.js';
+import { TOOLS, cleanSideMenu } from './sidemenu-core.js';
 import { esc, menuMarkup, styleMenu } from './sidemenu-view.js';
 
 const api = window.scorpion;
@@ -62,17 +62,14 @@ async function refresh() {
   const now = new Date();
   set('#dash-hello', greeting(now.getHours()));
   set('#dash-clock', esc(now.toLocaleString([], { weekday: 'long', hour: 'numeric', minute: '2-digit' })));
-  const [d, schedules] = await Promise.all([api.shellDashboard().catch(() => null), api.listSchedules?.().catch(() => []) ?? []]);
-  const on = (Array.isArray(schedules) ? schedules : []).filter((s) => s.enabled !== false).slice(0, 3);
-  set('#dash-today', on.length ? on.map((s) => `<p>${esc(s.name)}</p>`).join('') : '<p>Nothing scheduled</p>');
+  const d = await api.shellDashboard().catch(() => null);
   if (!d) return; // Scorpion may still be starting: asked again below
   if (!chosen && typeof d.open === 'boolean') {
     show(d.open);
     chosen = true;
   }
   requestAnimationFrame(() => drawer.classList.add('ready')); // slides from now on, not while it first appears
-  set('#dash-chats', d.chats?.length ? d.chats.map((c) => `<button type="button" data-chat="${esc(c.id)}">${esc(c.title)}</button>`).join('') : '<p>No chats yet</p>');
-  set('#dash-pc', `<p>${d.freeGb >= 0 ? `Disk ${d.freeGb} GB free` : 'Disk unknown'}</p><p>${d.model ? esc(d.model) : 'No model yet'}</p>`);
+  set('#dash-pc', `<p>${d.freeGb >= 0 ? `Disk ${d.freeGb} GB free` : 'Disk unknown'}</p>`);
 }
 
 // A click anywhere else on the desktop puts the menu away (without forgetting how the handle left it).
@@ -81,11 +78,13 @@ dash.addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (!b) return;
   if (cfg.closeAfter) show(false);
-  if (b.dataset.chat) { api.shellOpenChat(b.dataset.chat).catch(() => {}); return; }
   if ('options' in b.dataset) { api.shellShow('sidemenu').catch(() => {}); return; }
   const tool = b.dataset.tool;
   if (tool?.startsWith('app:')) api.shellLaunch({ id: tool.slice(4), name: cfg.names[tool] }).catch(() => {});
-  else if (tool) (tool === 'talk' ? api.shellGlance('talk') : api.shellShow(tool)).catch(() => {});
+  else if (tool) {
+    const to = TOOLS.find(([id]) => id === tool)[3];
+    (to.intent ? api.intentRun(to.intent) : to.app ? api.shellLaunch({ id: to.app, name: b.title }) : api.shellShow(to)).catch(() => {});
+  }
 });
 api.onSettingsChanged?.((s) => build(s));
 show(true);

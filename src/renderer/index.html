@@ -45,13 +45,17 @@
     </aside>
 
     <main class="main">
-      <!-- Scorpion OS: the sidebar's places as tabs across the top (app.js; the chats open as a drawer) -->
-      <nav class="os-top" id="os-top" aria-label="Scorpion" hidden>
-        <button type="button" data-top="home">Home</button>
-        <button type="button" data-top="chats" aria-expanded="false">Chats</button>
-        <button type="button" data-top="new">+ New chat</button>
-        <button type="button" data-top="library">Library</button>
-        <button type="button" data-top="settings">Settings</button>
+      <!-- Scorpion OS: this window is Scorpion AI, an app of its own, and this its menu (app.js; the chats are listed in it) -->
+      <nav class="ai-nav" id="ai-nav" aria-label="Scorpion AI" hidden>
+        <button type="button" data-ai="chat" title="Chat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg><span>Chat</span></button>
+        <button type="button" data-ai="voice" title="Voice"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6v12H9zM5 11a7 7 0 0014 0M12 18v3"/></svg><span>Voice</span></button>
+        <button type="button" data-ai="orb" title="Orb"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8a4 4 0 100 8 4 4 0 000-8zM3 16c-2-3 3-8 9-9s11 1 9 4-6 6-11 7"/></svg><span>Orb</span></button>
+        <button type="button" data-ai="humanoid" title="Humanoid"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 11a4 4 0 100-8 4 4 0 000 8zM4 21c0-5 4-7 8-7s8 2 8 7"/></svg><span>Humanoid</span></button>
+        <button type="button" data-ai="agents" title="Agents"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3 3 0 100-6 3 3 0 000 6zM3 20c0-4 3-6 6-6s6 2 6 6M16 6a3 3 0 010 6M17 14c3 0 5 2 5 6"/></svg><span>Agents</span></button>
+        <button type="button" data-ai="knowledge" title="Knowledge"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM15 3v4h4M9 12h7M9 16h7"/></svg><span>Knowledge</span></button>
+        <button type="button" data-ai="models" title="Models"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4"/></svg><span>Models</span></button>
+        <button type="button" data-ai="settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9a3 3 0 100 6 3 3 0 000-6zM12 2v4M12 18v4M2 12h4M18 12h4M5 5l3 3M16 16l3 3M19 5l-3 3M8 16l-3 3"/></svg><span>Settings</span></button>
+        <div class="ai-chats" id="ai-chats"><button type="button" data-ai="new">+ New chat</button></div>
       </nav>
       <!-- Pages without a top bar of their own (Library, Apps, Files): a Home button, always in reach -->
       <div class="homebar hidden" id="homebar"><button type="button" class="home-pill" id="homebar-home" title="Home (Alt+Home)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h5v-6h4v6h5V10"/></svg>Home</button><span class="homebar-title" id="homebar-title"></span></div>

@@ -120,65 +120,8 @@ test('the page may load the 3D library, and Scorpion OS keeps both windows on to
   assert.match(read('src/main/flavor.js'), /orbFloat: false/); // Scorpion Voice is a floating orb already
 });
 
-test("on Scorpion OS's desktop the orb is there unless Scorpion's window is in use", () => {
-  assert.equal(floatWanted({ desktop: true, hidden: true }), true);
-  assert.equal(floatWanted({ desktop: true, focused: true }), false);
-  assert.equal(floatWanted({ desktop: true, hidden: true, dismissed: true }), true, 'it has no hide button there');
-  assert.equal(floatWanted({ desktop: true, hidden: true, enabled: false }), false);
-  assert.equal(cardShows({ panel: true }), true);
-  assert.equal(floatWanted({ desktop: true, hidden: true, installing: true }), false, 'nothing floats over the installer');
-});
-
-test("on Scorpion OS's desktop the assistant is a bar at the bottom centre that stays put", async () => {
-  const { barBounds, cardAbove } = await import('../src/shared/orb-float.js');
-  const b = barBounds(AREA);
-  assert.equal(b.x + b.width / 2, AREA.x + AREA.width / 2);
-  assert.equal(b.y + b.height, AREA.y + AREA.height);
-  assert.equal(barBounds(AREA, 96).y, b.y - 96);
-  const c = cardAbove(b, 200, AREA);
-  assert.ok(c.y + c.height <= b.y + 10 && c.y >= AREA.y);
-  const away = barBounds(AREA, 0, true); // collapsed: only the handle, still at the bottom centre
-  assert.equal(away.y + away.height, AREA.y + AREA.height);
-  assert.ok(away.height < b.height && away.width < b.width);
-});
-
-test("the bar goes back to the bottom after it is shut and opened, wherever the window manager put it", () => {
-  let orb;
-  class Win {
-    constructor(o) { this.b = { x: 0, y: 0, width: o.width, height: o.height }; this.vis = false; this.webContents = { on() {}, isLoading: () => false, send() {} }; orb ||= this; }
-    loadURL() { return Promise.resolve(); } on() {} setVisibleOnAllWorkspaces() {} moveTop() {} focus() {} isFocused() { return false; }
-    isDestroyed() { return false; } isVisible() { return this.vis; } showInactive() { this.vis = true; } hide() { this.vis = false; }
-    getBounds() { return { ...this.b }; } setBounds(b) { this.b = { ...b }; } destroy() {}
-  }
-  const bounds = { x: 0, y: 0, width: 1280, height: 800 };
-  const display = { bounds, workArea: bounds };
-  const f = createOrbFloat({ BrowserWindow: Win, preload: 'p', desktop: true, getSaved: () => null, save() {}, onMode() {},
-    screen: { getPrimaryDisplay: () => display, getDisplayMatching: () => display, getDisplayNearestPoint: () => display } });
-  f.set(true, { hidden: true });
-  f.report({ on: true, state: 'standby' });
-  const docked = orb.getBounds();
-  assert.equal(docked.y + docked.height, 800);
-  f.collapse(true);
-  orb.b = { ...orb.b, y: 350 }; // put in the middle of the screen
-  f.collapse(false);
-  assert.deepEqual(orb.getBounds(), docked);
-  f.stop();
-});
-
-test('on a big screen the bar and its window grow with the interface size, and stay at the bottom', () => {
-  let orb;
-  class Win {
-    constructor(o) { this.b = { x: 0, y: 0, width: o.width, height: o.height }; this.vis = false; this.webContents = { on() {}, isLoading: () => false, send() {} }; orb ||= this; }
-    loadURL() { return Promise.resolve(); } on() {} setVisibleOnAllWorkspaces() {} moveTop() {} focus() {} isFocused() { return false; }
-    isDestroyed() { return false; } isVisible() { return this.vis; } showInactive() { this.vis = true; } hide() { this.vis = false; }
-    getBounds() { return { ...this.b }; } setBounds(b) { this.b = { ...b }; } destroy() {}
-  }
-  const bounds = { x: 0, y: 0, width: 1920, height: 1200 };
-  const display = { bounds, workArea: bounds };
-  const f = createOrbFloat({ BrowserWindow: Win, preload: 'p', desktop: true, zoom: () => 1.5, getSaved: () => null, save() {}, onMode() {},
-    screen: { getPrimaryDisplay: () => display, getDisplayMatching: () => display, getDisplayNearestPoint: () => display } });
-  f.set(true, { hidden: true });
-  f.report({ on: true, state: 'standby' });
-  assert.deepEqual(orb.getBounds(), { x: 555, y: 1062, width: 810, height: 138 });
-  f.stop();
+test("on Scorpion OS's desktop nothing of Scorpion AI floats over the other apps", () => {
+  assert.equal(floatWanted({ desktop: true, hidden: true }), false);
+  assert.equal(floatWanted({ desktop: true, covers: true, appsOpen: true }), false);
+  assert.match(read('src/renderer/app.js'), /if \(!on && hidden && desktop && V\.talk\) stopTalk\(\);/); // put away, it stops listening
 });

@@ -40,7 +40,7 @@ export function frameColors(css, theme, { contrast = false } = {}) {
 export function themerc(c, { contrast = false } = {}) {
   return `# Scorpion OS's window frames (src/renderer/frames-core.js).
 border.width: ${contrast ? 2 : 1}
-padding.height: 8
+padding.height: 3
 titlebar.height: 32
 window.active.border.color: ${c.accent}
 window.inactive.border.color: ${c.offLine}

@@ -56,12 +56,12 @@ Presentation {
     Feature {
         picture: "slide-start.png"
         heading: qsTr("One button for everything")
-        words: qsTr("Apps, recent things and settings. Or just type a question.")
+        words: qsTr("Apps, files and settings, all from one search.")
     }
     Feature {
         picture: "slide-assistant.png"
-        heading: qsTr("An assistant beside your work")
-        words: qsTr("Type or talk in the glowing bar without leaving what you are doing.")
+        heading: qsTr("Scorpion AI, an app of its own")
+        words: qsTr("Chat or talk, and let agents help. It opens when you want it and stays on this computer.")
     }
     Feature {
         picture: "slide-orb.jpg"

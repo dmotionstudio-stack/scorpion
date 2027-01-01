@@ -16,6 +16,18 @@ export function searchApps(apps, query) {
   return apps.map((a) => [rank(a), a]).filter(([r]) => r < 3).sort((a, b) => a[0] - b[0]).map(([, a]) => a);
 }
 
+// The computer's settings by the words people look for them with: each opens Settings at that page.
+export const SETTINGS = [
+  ['Network and Wi-Fi', 'network', 'internet wifi wireless cable vpn'], ['Sound', 'sound', 'audio volume speaker microphone mute'],
+  ['Display', 'display', 'screen monitor resolution brightness battery power mode'], ['Devices and Bluetooth', 'devices', 'bluetooth printer headphones mouse keyboard'],
+  ['Personalization', 'look', 'theme colour color font size look appearance'], ['Desktop, taskbar and background', 'desktop', 'wallpaper picture tail taskbar side menu'],
+  ['Date and time', 'clock', 'clock timezone time zone'], ['System and updates', 'system', 'update updates about version performance accessibility'],
+];
+export function searchSettings(query) {
+  const q = String(query || '').trim().toLocaleLowerCase();
+  return q.length < 2 ? [] : SETTINGS.filter(([name, , words]) => `${name} ${words}`.toLocaleLowerCase().split(/[\s,]+/).some((w) => w.startsWith(q)) || name.toLocaleLowerCase().includes(q)).map(([name, section]) => ({ name, section }));
+}
+
 // The ids last launched, newest first.
 export function addRecent(list, id, max = 8) {
   return [String(id), ...(Array.isArray(list) ? list : []).filter((x) => x !== String(id))].slice(0, max);

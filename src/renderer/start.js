@@ -1,13 +1,13 @@
 // Scorpion's start menu on Scorpion OS, opened by the tail's gold button (the
 // native shell host shows this page above it): search, the pinned apps, the
-// recent ones, all apps, lock and power. What isn't an app can be asked.
-import { PINNED_SHOWN, RECENT_SHOWN, searchApps } from './start-core.js';
+// recent ones, all apps, lock and power. The search finds settings and your files too.
+import { PINNED_SHOWN, RECENT_SHOWN, searchApps, searchSettings } from './start-core.js';
 
 const api = window.scorpion;
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-const M = { open: false, all: false, apps: [], icons: {}, pinned: [], recent: [], closedAt: 0, focused: false, inMenu: false };
+const M = { open: false, all: false, apps: [], icons: {}, pinned: [], recent: [], closedAt: 0, focused: false, inMenu: false, files: [], filesFor: '' };
 
 // The host makes the panel as tall as the page, and hides it when closed.
 function fit() {
@@ -31,10 +31,26 @@ function render() {
   const recent = M.recent.map(byId).filter(Boolean).slice(0, RECENT_SHOWN);
   $('#recent-box').hidden = Boolean(q) || whole || !recent.length;
   $('#recent').innerHTML = recent.map((a) => tile(a)).join('');
-  $('#ai-box').hidden = Boolean(q) || whole;
-  $('#ask').hidden = !q;
-  $('#ask').textContent = q ? `Ask Scorpion: ${q}` : '';
+  const found = q ? [...searchSettings(q).map((s) => `<button type="button" data-section="${esc(s.section)}">${esc(s.name)}<small>Settings</small></button>`),
+    ...(M.filesFor === q ? M.files : []).map((f) => `<button type="button" data-file="${esc(f.path)}">${esc(f.name)}<small>${esc(f.path.slice(0, -f.name.length - 1))}</small></button>`)] : [];
+  $('#found-box').hidden = !found.length;
+  $('#found').innerHTML = found.join('');
+  if (q && !list.length) { $('#found button')?.classList.add('first'); if (found.length) $('#grid').innerHTML = ''; }
   fit();
+}
+// Files are looked for once the typing pauses; an answer for older words is dropped.
+let looking = 0;
+function typed() {
+  render();
+  clearTimeout(looking);
+  const q = $('#search').value.trim();
+  if (q.length < 2) return;
+  looking = setTimeout(async () => {
+    const files = await api.filesFind(q).catch(() => []);
+    if (!M.open || $('#search').value.trim() !== q) return;
+    Object.assign(M, { files, filesFor: q });
+    render();
+  }, 250);
 }
 
 async function load() {
@@ -70,29 +86,26 @@ function launch(id) {
   close();
   api.shellLaunch({ id: a.id, name: a.name }).catch(() => {});
 }
-function ask() {
-  const q = $('#search').value.trim();
-  if (!q) return;
-  close();
-  api.shellPalette(q).catch(() => {});
-}
-
-$('#search').addEventListener('input', render);
+$('#search').addEventListener('input', typed);
 $('#search').addEventListener('keydown', (e) => {
   if (e.key !== 'Enter') return;
   const first = $('#grid .sm-app.first');
-  if (first && !e.ctrlKey) launch(first.dataset.id); else ask();
+  if (first) launch(first.dataset.id); else $('#found button')?.click();
 });
 $('.sm-body').addEventListener('click', (e) => { const b = e.target.closest('.sm-app'); if (b) launch(b.dataset.id); });
 $('#all').addEventListener('click', () => { M.all = !M.all; render(); });
-$('#ask').addEventListener('click', ask);
-// Scorpion AI's places, Files and Settings: opened in Scorpion's window.
+$('#found').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  close();
+  (b.dataset.file ? api.filesOpen(b.dataset.file) : api.shellShow({ view: 'settings', section: b.dataset.section })).catch(() => {});
+});
+// Scorpion AI, Files and Settings: each in its own window.
 $('#sm').addEventListener('click', (e) => {
   const b = e.target.closest('[data-view]');
   if (!b) return;
   close();
-  const view = b.dataset.view;
-  (view === 'talk' ? api.shellGlance('talk') : api.shellShow(view)).catch(() => {});
+  api.shellShow(b.dataset.view).catch(() => {});
 });
 $('#lock').addEventListener('click', () => { close(); api.shellPower('lock').catch(() => {}); });
 $('#power').addEventListener('click', () => { M.inMenu = true; api.shellMenu({ kind: 'power' }); });

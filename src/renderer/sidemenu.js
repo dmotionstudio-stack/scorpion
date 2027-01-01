@@ -10,6 +10,13 @@ let cfg = cleanSideMenu();
 let apps = [];
 let icons = {};
 
+// Inside the Side menu options window it is as tall as what it shows, so no blank space is left under it.
+const frame = window.frameElement;
+if (frame) {
+  document.documentElement.classList.add('framed');
+  new ResizeObserver(() => { frame.style.height = `${Math.ceil(document.body.getBoundingClientRect().height)}px`; }).observe(document.body);
+}
+
 const preview = document.createElement('div');
 preview.className = 'drawer preview';
 preview.innerHTML = '<main class="dash"></main>';

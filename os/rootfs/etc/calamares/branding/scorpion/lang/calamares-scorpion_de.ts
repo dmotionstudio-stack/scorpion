@@ -16,16 +16,16 @@
         <translation>Ein Knopf für alles</translation>
     </message>
     <message>
-        <source>Apps, recent things and settings. Or just type a question.</source>
-        <translation>Apps, Zuletzt Benutztes und Einstellungen. Oder stellen Sie einfach eine Frage.</translation>
+        <source>Apps, files and settings, all from one search.</source>
+        <translation>Apps, Dateien und Einstellungen, alles mit einer Suche.</translation>
     </message>
     <message>
-        <source>An assistant beside your work</source>
-        <translation>Ein Assistent neben Ihrer Arbeit</translation>
+        <source>Scorpion AI, an app of its own</source>
+        <translation>Scorpion AI, eine eigene App</translation>
     </message>
     <message>
-        <source>Type or talk in the glowing bar without leaving what you are doing.</source>
-        <translation>Schreiben oder sprechen Sie in der leuchtenden Leiste, ohne Ihre Arbeit zu verlassen.</translation>
+        <source>Chat or talk, and let agents help. It opens when you want it and stays on this computer.</source>
+        <translation>Chatten oder sprechen Sie, und lassen Sie Agenten helfen. Es öffnet sich, wenn Sie es möchten, und bleibt auf diesem Computer.</translation>
     </message>
     <message>
         <source>The Orb</source>

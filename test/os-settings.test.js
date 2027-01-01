@@ -9,7 +9,7 @@ const read = (p) => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8')
 
 test('every Settings tab has a place on the tail, with an icon', () => {
   const placed = SPINE.flatMap((s) => s.sections);
-  for (const [id] of [...OS_SECTIONS, ...GENERAL_SECTIONS]) assert.equal(placed.filter((x) => x === id).length, 1, id);
+  for (const [id] of sectionsFor(false, true, true)) assert.equal(placed.filter((x) => x === id).length, 1, id);
   for (const s of SPINE) assert.ok(SPINE_ICONS[s.id], s.id);
   assert.equal(spineOf('settings', 'desktop'), 'look');
   assert.equal(spineOf('models', null), 'scorpion');
@@ -82,14 +82,10 @@ test('a new install starts on the desktop, Start closes on an outside click, and
   assert.match(read('os/rootfs/usr/share/scorpion/labwc/rc.xml'), /<snapping>\s*<range>24<\/range>\s*<topMaximize>yes<\/topMaximize>/);
 });
 
-test('small screens: the bar clears the clock, Start fits above the tail, and the licence text wraps', async () => {
-  const { barBounds } = await import('../src/shared/orb-float.js');
-  for (const [width, height] of [[1024, 768], [1280, 720], [1366, 768], [1920, 1080], [3840, 2160]]) {
-    const b = barBounds({ x: 0, y: 0, width, height });
-    assert.ok(b.x + b.width <= width - 342, `${width}: the bar reaches the clock`);
-    assert.ok(b.width >= 320 && b.width <= 540);
-  }
+test('small screens: the search box clears the clock, Start fits above the tail, and the licence text wraps', () => {
   const read = (f) => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
+  const size = /SEARCH_WIDTH, SEARCH_HEIGHT = (\d+), (\d+)/.exec(read('os/rootfs/usr/lib/scorpion-os/scorpion-shell'));
+  assert.ok((1024 + Number(size[1])) / 2 <= 1024 - 342, 'the search box reaches the clock');
   assert.match(read('src/renderer/start.css'), /max-height: var\(--room, none\)/);
   assert.match(read('os/rootfs/usr/lib/scorpion-os/scorpion-shell'), /setProperty\('--room'/);
   // The installer shows this without wrapping: the lines are broken here.
@@ -103,24 +99,41 @@ test('a fresh account gets its own Downloads and Documents, and windows stop abo
   assert.match(read('os/rootfs/usr/share/scorpion/labwc/rc.xml'), /<margin bottom="96" \/>/);
 });
 
+test('an enlarged interface keeps maximized windows above its larger bottom bar', () => {
+  const read = (f) => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
+  const shell = read('os/rootfs/usr/lib/scorpion-os/scorpion-shell');
+  const margin = /<margin bottom="(\d+)" \/>/.exec(read('os/rootfs/usr/share/scorpion/labwc/rc.xml'))[1];
+  assert.match(shell, new RegExp(`^BAR_ROOM = ${margin}$`, 'm'));
+  assert.match(shell, /extra = px\(BAR_ROOM\) - BAR_ROOM\s+GtkLayerShell\.set_exclusive_zone\(self, extra\)/);
+  assert.match(shell, /host\.room\.rescale\(\)/);
+});
+
+test('the clock box opens under the mouse without taking the keyboard, and a click keeps it', () => {
+  const read = (f) => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
+  const shell = read('os/rootfs/usr/lib/scorpion-os/scorpion-shell');
+  assert.match(shell, /opened = bool\(msg\.get\("open"\) and msg\.get\("keyboard"\)\)/);
+  assert.match(shell, /scorpionPanel\.left\(\)/);
+  assert.match(read('src/renderer/tray.js'), /keyboard: open && pinned/);
+});
+
 test('window buttons are a normal size', () => {
   const read = (f) => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
   const dir = 'os/rootfs/usr/share/themes/Scorpion/openbox-3';
   assert.match(read(`${dir}/close-active.svg`), /scale\(1\.45\)/);
-  assert.match(read(`${dir}/themerc`), /padding\.height: 8/);
+  // labwc 0.7.1 draws them as high as the title bar less the padding above and below.
+  const px = (k) => Number(new RegExp(`^${k}: (\\d+)`, 'm').exec(read(`${dir}/themerc`))[1]);
+  assert.equal(px('titlebar\\.height') - 2 * px('padding\\.height'), 26);
 });
 
-test('the bottom margin for windows leaves the tail, the bar and the clock where they were', () => {
+test('the bottom margin for windows leaves the tail, the search box and the clock where they were', () => {
   const read = (f) => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
   assert.match(read('os/rootfs/usr/lib/scorpion-os/scorpion-shell'), /set_exclusive_zone\(self, exclusive or -1\)/);
-  assert.match(read('src/main/orb-float.js'), /barBounds\(scaled\(screen\.getPrimaryDisplay\(\)\.bounds, 1 \/ k\(\)\), lift\(\), collapsed\)/);
 });
 
 test('popouts close on a click elsewhere, every app has three window buttons, and windows snap to quarters', () => {
   const read = (f) => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
   assert.match(read('src/renderer/tray.js'), /window\.scorpionPanel = \{ close/);
   assert.match(read('os/rootfs/usr/lib/scorpion-os/scorpion-shell'), /\["tray"\]\.connect\("focus-out-event"/);
-  assert.match(read('src/main/orb-float.js'), /card\.on\('blur', away\)/);
   assert.match(read('os/rootfs/usr/share/glib-2.0/schemas/90_scorpion.gschema.override'), /button-layout='appmenu:minimize,maximize,close'/);
   const rc = read('os/rootfs/usr/share/scorpion/labwc/rc.xml');
   for (const r of ['top-left', 'top-right', 'bottom-left', 'bottom-right']) assert.match(rc, new RegExp(`SnapToRegion" region="${r}"`));
@@ -153,9 +166,9 @@ test('Windows 11 keys work on Scorpion OS, and none is bound twice', () => {
 
 test('Scorpion OS opens pages in windows of their own', async () => {
   const { pageOf } = await import('../src/renderer/pages-core.js');
-  assert.deepEqual(['settings', 'models', 'library', 'files', 'home', 'chat', 'orb', 'toString'].map(pageOf), ['settings', 'settings', 'library', 'files', null, null, null, null]);
-  assert.equal(pageOf('settings', 'orb'), 'orb'); // the Orb's menu is its own
-  assert.equal(pageOf('settings', 'voice'), 'settings');
+  assert.deepEqual(['settings', 'models', 'library', 'files', 'home', 'chat', 'orb', 'toString'].map(pageOf), ['settings', null, 'library', 'files', null, null, null, null]);
+  assert.deepEqual(['voice', 'chat', 'privacy', 'orb', 'engine'].map((s) => pageOf('settings', s)), [null, null, null, null, null]); // in Scorpion AI itself
+  assert.deepEqual(['network', 'look', 'system'].map((s) => pageOf('settings', s)), ['settings', 'settings', 'settings']);
   assert.deepEqual(['desktop', 'layout'].map((s) => pageOf('settings', s)), ['sidemenu', 'sidemenu']);
   const read = (f) => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
   assert.match(read('src/main/main.js'), /OS_DESKTOP && pageOf\(view, detail\?\.section\)/);
@@ -165,10 +178,53 @@ test('Scorpion OS opens pages in windows of their own', async () => {
 test('the side menu keeps only choices it knows, and its choice to be open is saved', async () => {
   const { DEFAULTS, cleanSideMenu, widthOf } = await import('../src/renderer/sidemenu-core.js');
   assert.deepEqual(cleanSideMenu(null), DEFAULTS);
-  const c = cleanSideMenu({ layout: 'list', size: 'huge', seeThrough: 500, color: 'red', items: ['chat', 'app:firefox', 'nope', 'chat'], names: { 'app:firefox': 'Firefox' } });
+  const c = cleanSideMenu({ layout: 'list', size: 'huge', seeThrough: 500, color: 'red', items: ['files', 'app:firefox', 'nope', 'files'], names: { 'app:firefox': 'Firefox' } });
   assert.deepEqual([c.layout, c.size, c.seeThrough, c.color, widthOf(c)], ['list', 'large', 70, DEFAULTS.color, 420]);
-  assert.deepEqual([c.items, c.names], [['chat', 'app:firefox'], { 'app:firefox': 'Firefox' }]);
+  assert.deepEqual([c.items, c.names], [['files', 'app:firefox'], { 'app:firefox': 'Firefox' }]);
+  assert.deepEqual(cleanSideMenu({ items: ['chat', 'talk', 'agents'] }).items, DEFAULTS.items); // from before Scorpion AI was an app apart
+  assert.deepEqual(cleanSideMenu({ items: [] }).items, []);
   const store = fs.readFileSync(new URL('../src/main/store.js', import.meta.url), 'utf8');
   assert.match(store, /dashboardOpen: true/);
   assert.match(store, /sidemenu: null/);
+});
+
+test('Scorpion AI is an app apart: its own menu, and nothing of it in the computer\'s menus but its entry', async () => {
+  const { AI_GROUPS, aiEntryOf } = await import('../src/renderer/pages-core.js');
+  const { TOOLS } = await import('../src/renderer/sidemenu-core.js');
+  const html = read('src/renderer/index.html');
+  const entries = [...html.matchAll(/data-ai="(\w+)"/g)].map((m) => m[1]);
+  assert.deepEqual(entries, ['chat', 'voice', 'orb', 'humanoid', 'agents', 'knowledge', 'models', 'settings', 'new']);
+  for (const id of Object.keys(AI_GROUPS)) assert.ok(entries.includes(id), id);
+  assert.deepEqual(['skills', 'docs', 'connections', 'chat', 'settings'].map(aiEntryOf), ['agents', 'knowledge', 'models', 'chat', 'settings']);
+  assert.deepEqual(TOOLS.filter(([, , , to]) => to.view && ['chat', 'orb', 'agents', 'memory', 'models', 'ai'].includes(to.view)).map(([id]) => id), ['ai']);
+  const start = read('src/renderer/start.html');
+  assert.doesNotMatch(start, /data-view="(chat|talk|agents|memory|models|orb)"|ask Scorpion/);
+  assert.match(start, /data-view="ai">Scorpion AI</);
+  const rc = read('os/rootfs/usr/share/scorpion/labwc/rc.xml');
+  assert.match(rc, /title="Scorpion AI"/);
+  assert.match(read('src/main/main.js'), /OS_DESKTOP \? 'Scorpion AI' : 'Scorpion'/);
+});
+
+test('every entry of the side menu opens something the app knows', async () => {
+  const { TOOLS } = await import('../src/renderer/sidemenu-core.js');
+  const { findIntent } = await import('../src/shared/intents.js');
+  const { PAGE_TITLES } = await import('../src/renderer/pages-core.js');
+  for (const [id, , , to] of TOOLS) assert.ok(to.app || (to.intent ? findIntent(to.intent) : to.view === 'ai' || PAGE_TITLES[to.view]), id);
+});
+
+test('the search finds settings by everyday words, and files by a part of their name', async () => {
+  const { searchSettings } = await import('../src/renderer/start-core.js');
+  assert.deepEqual(['wifi', 'wallpaper', 'blue', 'volume', 'zzz', 'a'].map((q) => searchSettings(q)[0]?.section), ['network', 'desktop', 'devices', 'sound', undefined, undefined]);
+  for (const s of ['wifi', 'volume', 'clock', 'update'].flatMap(searchSettings)) assert.ok(s.section === 'clock' || sectionsFor(false, false, true).some(([id]) => id === s.section), s.section); // 'clock': its card on the System tab (app.js)
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const { findNames } = await import('../src/main/find-names.js');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'find-'));
+  try {
+    for (const d of ['Documents/Taxes', '.cache', 'node_modules']) fs.mkdirSync(path.join(home, d), { recursive: true });
+    for (const f of ['Documents/Taxes/tax 2026.pdf', '.cache/tax', 'node_modules/tax.js', 'other.txt']) fs.writeFileSync(path.join(home, f), '');
+    assert.deepEqual((await findNames(home, 'TAX')).map((x) => [x.name, x.dir]), [['Taxes', true], ['tax 2026.pdf', false]]);
+    assert.deepEqual(await findNames(home, 't'), []);
+    assert.equal((await findNames(home, 'ta', { limit: 1 })).length, 1);
+  } finally { fs.rmSync(home, { recursive: true }); }
 });

@@ -67,7 +67,7 @@ contextBridge.exposeInMainWorld('scorpion', {
   shellPower: invoke('shell:power'),
   shellRecent: invoke('shell:recent'),
   shellDashboard: invoke('shell:dashboard'),
-  shellOpenChat: invoke('shell:openChat'),
+  filesFind: invoke('files:find'),
   shellMenu: invoke('shell:menu'),
   petReport: invoke('pet:report'), // the orb floating over open apps (orb-pet.js): what the orb is doing, from Scorpion's own window
   onPetState: on('pet:state'),
@@ -77,7 +77,6 @@ contextBridge.exposeInMainWorld('scorpion', {
   onFloatAction: on('float:action'),
   onFloatState: on('float:state'), // the small orb and its card: what to show, and what was clicked
   floatDo: invoke('float:do'),
-  floatNow: invoke('float:now'),
   folderRestore: invoke('folder:restore'),
   folderEmpty: invoke('folder:empty'),
   floatMove: invoke('float:move'),

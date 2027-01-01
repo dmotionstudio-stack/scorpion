@@ -1,6 +1,6 @@
 # Scorpion OS's window frames (src/renderer/frames-core.js).
 border.width: 1
-padding.height: 8
+padding.height: 3
 titlebar.height: 32
 window.active.border.color: #f5c518
 window.inactive.border.color: #3a3830

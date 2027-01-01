@@ -33,12 +33,9 @@ test('each folder gets a window of its own, and the same one is brought forward 
   assert.equal(folderOf(folderPage('/home/s/My files #1')), '/home/s/My files #1');
 });
 
-test('the Orb is one window, and closing all leaves none', () => {
-  const { windows, made } = fakes();
-  const orb = windows.openOrb();
-  assert.equal(windows.openOrb(), orb);
-  assert.equal(made.length, 1);
-  assert.match(orb.url, /orb-app\.html$/);
+test('closing all leaves none', () => {
+  const { windows } = fakes();
+  windows.openFolder('/home/s/Downloads');
   windows.close();
   assert.equal(windows.all().length, 0);
 });
@@ -63,11 +60,11 @@ test('a folder window: path, sorting, selecting and dropping', () => {
   assert.equal(canDrop(['/a/b'], '/d'), true);
 });
 
-test('the desktop, Start and the tail have the Orb and the folder windows', () => {
+test('the desktop, Start and the tail have Scorpion AI and the folder windows', () => {
   const read = (f) => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
   const main = read('src/main/main.js');
-  assert.match(main, /name: 'Orb', path: ORB_APP/);
-  assert.match(main, /id === ORB_APP\) \{ appWindows\.openOrb\(\)/);
+  assert.match(main, /name: 'Scorpion AI', path: AI_APP/);
+  assert.match(main, /id === AI_APP\) \{ showView\('ai'\)/);
   assert.match(main, /!apps\.includes\(w\)/);
-  for (const page of ['folder.html', 'orb-app.html']) for (const [, ref] of read(`src/renderer/${page}`).matchAll(/(?:src|href)="([\w.-]+)"/g)) assert.ok(fs.existsSync(new URL(`../src/renderer/${ref}`, import.meta.url)), ref);
+  for (const page of ['folder.html', 'search.html']) for (const [, ref] of read(`src/renderer/${page}`).matchAll(/(?:src|href)="([\w.-]+)"/g)) assert.ok(fs.existsSync(new URL(`../src/renderer/${ref}`, import.meta.url)), ref);
 });

@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' scorpion:; style-src 'self' scorpion: 'unsafe-inline'">
+  <title>Scorpion search</title>
+  <link rel="stylesheet" href="themes.css">
+  <link rel="stylesheet" href="tokens.css">
+  <style>
+    :root { --accent: #f5c518; }
+    html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; }
+    button { box-sizing: border-box; display: flex; align-items: center; gap: 10px; width: 100%; height: 100%; padding: 0 14px; border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); border-radius: 12px; background: var(--shell-panel, #15130d); color: var(--shell-ink, #f7f2df); font: 13px/1.2 var(--font-ui); cursor: text; }
+    button:hover { border-color: var(--accent); }
+    svg { flex: none; width: 17px; height: 17px; fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; }
+    span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; opacity: .75; }
+  </style>
+  <script src="shell-bridge.js"></script>
+  <script type="module" src="search.js"></script>
+</head>
+<body>
+  <button type="button" id="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg><span>Search apps, files and settings</span></button>
+</body>
+</html>

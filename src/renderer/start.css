@@ -28,10 +28,11 @@ body.start { color: var(--shell-ink, #f7f2df); font: 13px/1.35 var(--font-ui); u
 .sm-list .sm-app { flex-direction: row; gap: 8px; padding: 6px; border-radius: 8px; }
 .sm-list img, .sm-list .initial { width: 22px; height: 22px; }
 .sm-empty { grid-column: 1 / -1; opacity: .65; padding: 8px 2px; }
-#ask { box-sizing: border-box; width: 100%; padding: 9px 12px; border-radius: 8px; text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; background: color-mix(in srgb, var(--accent) 16%, transparent); }
-.sm-ai { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 6px; }
-.start .sm-ai button, .start .sm-foot button.wide { padding: 7px 10px; border-radius: 8px; background: color-mix(in srgb, var(--accent) 9%, transparent); }
-.start .sm-ai button:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.sm-found { display: grid; gap: 2px; margin-top: 4px; }
+.start .sm-found button { display: flex; gap: 10px; align-items: baseline; min-width: 0; padding: 7px 10px; border-radius: 8px; text-align: left; white-space: nowrap; }
+.start .sm-found button:hover, .start .sm-found button.first { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.sm-found small { overflow: hidden; text-overflow: ellipsis; opacity: .6; }
+.start .sm-foot button.wide { padding: 7px 10px; border-radius: 8px; background: color-mix(in srgb, var(--accent) 9%, transparent); }
 .sm-gap { flex: 1; }
 .sm-foot { display: flex; justify-content: flex-end; align-items: center; gap: 6px; padding-top: 8px; border-top: 1px solid rgba(127, 127, 127, .25); }
 .sm-foot button:not(.wide) { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 8px; }
