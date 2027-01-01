@@ -156,7 +156,7 @@ test('the pages draw, with every name made safe', () => {
   assert.match(drawn.accounts, /data-confirm="Remove /);
   assert.doesNotMatch(PAGES.accounts({ me: { full: 'Me' }, others: [], live: true }, {}), /data-show|"guest"/);
   assert.match(drawn.storage, /value="bin">/); // what can't be undone is never ticked at first
-  assert.deepEqual(Object.keys(drawn), SPINE.map((s) => s.id).filter((id) => PAGES[id]));
+  assert.deepEqual(Object.keys(drawn).sort(), SPINE.flatMap((s) => s.sections).filter((id) => PAGES[id]).sort());
   for (const id of Object.keys(drawn)) assert.match(read('src/renderer/index.html'), new RegExp(`data-os-panel="${id}"`));
   assert.deepEqual([waitText(0), waitText(60), waitText(3600), sizeText(0), sizeText(5), sizeText(2.5e9)], ['Never', '1 minute', '1 hour', '0 MB', 'less than 1 MB', '2.5 GB']);
 });

@@ -4,7 +4,6 @@
 export const SPINE = [
   { id: 'network', label: 'Network and Wi-Fi', sections: ['network'] },
   { id: 'sound', label: 'Sound', sections: ['sound'] },
-  { id: 'display', label: 'Display', sections: ['display'] },
   { id: 'devices', label: 'Devices and Bluetooth', sections: ['devices'] },
   { id: 'look', label: 'Personalization', sections: ['look', 'desktop'] },
   { id: 'accounts', label: 'Accounts', sections: ['accounts'] },
@@ -12,9 +11,8 @@ export const SPINE = [
   { id: 'defaults', label: 'Default apps', sections: ['defaults'] },
   { id: 'language', label: 'Language and keyboard', sections: ['language'] },
   { id: 'storage', label: 'Storage', sections: ['storage'] },
-  { id: 'backup', label: 'Backup', sections: ['backup'] },
   { id: 'scorpion', label: 'Scorpion AI', sections: ['voice', 'orb', 'chat', 'privacy', 'engine'] },
-  { id: 'system', label: 'System', sections: ['system', 'security'] },
+  { id: 'system', label: 'System', sections: ['display', 'system', 'backup', 'security'] },
 ];
 
 // The segment a page belongs to: General's tabs by name, every other settings page is Scorpion's.
