@@ -13,13 +13,14 @@
     state: 'app:state', shellPinned: 'shell:pinned', shellWindows: 'shell:windows', shellWindow: 'shell:window',
     shellTray: 'shell:tray', shellDrives: 'shell:drives', shellLaunch: 'shell:launch', shellVolume: 'shell:volume', shellMenu: 'shell:menu',
     shellGlance: 'shell:glance',
-    shellPalette: 'shell:palette', shellQuick: 'shell:quick', shellInstall: 'shell:install', notifications: 'shell:notifications', notificationAct: 'shell:notificationAct',
+    shellPalette: 'shell:palette', shellQuick: 'shell:quick', shellInstall: 'shell:install', notifications: 'shell:notifications', notificationAct: 'shell:notificationAct', listSchedules: 'schedules:list',
     shellShow: 'shell:show', desktopItems: 'desktop:items', filesOpen: 'files:open', filesRename: 'files:rename', desktopBackground: 'desktop:background', shellRailSize: 'shell:railSize',
+    shellApps: 'shell:apps', shellAppIcons: 'shell:appIcons', shellRecent: 'shell:recent', shellDashboard: 'shell:dashboard', filesFind: 'files:find', intentRun: 'intent:run', shellPin: 'shell:pin', shellPower: 'shell:power',
   };
   const EVENTS = {
     onSettingsChanged: 'settings:changed', onPerfChanged: 'perf:changed',
     onNotify: 'shell:notify', onNotificationsChanged: 'shell:notifications', onOsd: 'shell:osd',
-    onRail: 'shell:rail', onFilesChanged: 'files:changed', onDrivesChanged: 'shell:drives',
+    onRail: 'shell:rail', onFilesChanged: 'files:changed', onDrivesChanged: 'shell:drives', onVoiceState: 'shell:voice', onShellStart: 'shell:start', onShellBehind: 'shell:behind',
   };
   // Where the pointer was last pressed: native menus open there.
   let point = { x: 0, y: 0 };
@@ -54,6 +55,18 @@
     if (menu?.items) host({ type: 'menu', ...menu, ...point });
     return true;
   };
+  // Scorpion OS's chosen fonts (Settings), for every one of these pages.
+  const fonts = (s) => {
+    const root = document.documentElement;
+    root.toggleAttribute('data-contrast', s?.access?.contrast === true);
+    root.toggleAttribute('data-still', s?.access?.stillness === true);
+    for (const [key, prop] of [['body', '--font-ui'], ['body', '--font-display'], ['title', '--font-title']]) {
+      const name = s?.fonts?.[key];
+      if (/^[\w ]+$/.test(name || '')) root.style.setProperty(prop, `"${name}", Ubuntu, system-ui, sans-serif`);
+    }
+  };
+  api.onSettingsChanged(fonts);
+  api.state().then((st) => fonts(st?.settings)).catch(() => {});
   window.scorpion = api;
   window.scorpionHost = true;
 })();

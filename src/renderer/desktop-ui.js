@@ -1,5 +1,9 @@
 // Apps and Files: what the Windows Start menu and File Explorer do, inside
 // Scorpion, for when Scorpion is the Windows desktop (they work any time).
+import { BODY_FONTS, TITLE_FONTS, cleanFonts } from './fonts-core.js';
+import { LOOKS, cleanAccess, currentLook, lookPatch } from './looks-core.js';
+import { folderSvg } from './scorpion-icons.js';
+import { TAIL_CHOICES, TAIL_SWITCHES, tailOptions } from './tail-core.js';
 import { cleanGroups, groupOf, setGroup, freeGroupNames } from './taskbar-core.js';
 
 const svg = (paths) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${paths}</svg>`;
@@ -469,7 +473,7 @@ export function initDesktop({ api, $, esc, toast, errText, setView, S }) {
     for (const id of ['#files-copy', '#files-cut', '#files-recycle']) $(id).disabled = !sel.length || !F.dir;
     $('#files-rename').disabled = sel.length !== 1 || !F.dir;
     $('#files-list').innerHTML = items.length ? items.map((i) => {
-      const icon = !F.dir && (i.drive || /^[A-Z]:\\$/.test(i.path)) ? ICON.drive : i.dir ? ICON.folder : ICON.file;
+      const icon = !F.dir && (i.drive || /^[A-Z]:\\$/.test(i.path)) ? ICON.drive : i.dir ? (S.scorpionOs ? folderSvg().replace('<svg ', '<svg class="ico-folder" ') : ICON.folder) : ICON.file;
       const name = F.renaming === i.path
         ? `<form class="files-rename" data-rename="${esc(i.path)}"><input class="text-input" value="${esc(i.name)}" aria-label="New name"><button class="btn small" type="submit">Rename</button></form>`
         : `<span class="files-name">${esc(i.name)}</span>`;
@@ -649,10 +653,27 @@ export function initDesktop({ api, $, esc, toast, errText, setView, S }) {
     const pick = (attr, now, options) => options.map(([v, label]) => `<button class="btn small${v === now ? ' primary' : ''}" type="button" ${attr}="${v}" aria-pressed="${v === now}">${label}</button>`).join('');
     const style = t.layout === 'bar' ? 'bar' : 'orbit';
     const edge = t.edge || (style === 'bar' ? 'bottom' : 'right');
-    box.innerHTML = `
-      ${check('data-layout="appsFull"', s.appsFull !== false, 'Open apps full screen: an app\'s window fills the screen when it opens (its dialogs keep their size)')}
-      ${win ? check('data-layout="railAway"', s.railAway !== false, 'When Scorpion is minimized, keep its rail on the desktop: your open apps, clock and notifications along the taskbar\'s edge') : ''}
-      ${check('data-taskbar="autoHide"', t.autoHide === true, 'Hide the taskbar until the pointer touches its edge')}
+    const hosted = st?.scorpionOs === true;
+    const tail = hosted; // Scorpion OS's taskbar is the tail
+    const own = tailOptions(t.tail);
+    const tailFields = tail ? `<p class="muted small">Your apps curl out of a corner as a scorpion's tail. The gold button at its base opens Apps; the stinger is Scorpion's voice.</p>
+      ${Object.entries(TAIL_CHOICES).map(([key, c]) => `<p class="small">${c.label}</p>
+      <div class="row wrap" role="group" aria-label="${c.label}">${c.values.map(([v, label]) => `<button class="btn small${own[key] === v ? ' primary' : ''}" type="button" data-tail="${key}" data-value="${v}" aria-pressed="${own[key] === v}">${label}</button>`).join('')}</div>`).join('')}
+      <div class="row wrap">${Object.entries(TAIL_SWITCHES).map(([key, [label]]) => check(`data-tail-on="${key}"`, own[key], label)).join('')}</div>` : '';
+    const fonts = cleanFonts(s.fonts);
+    const fontPick = (key, label, list) => `<label class="small">${label} <select data-font="${key}">${list.map((f) => `<option${fonts[key] === f ? ' selected' : ''}>${f}</option>`).join('')}</select></label>`;
+    const fontFields = hosted ? `<p class="small">Fonts</p>
+      <div class="row wrap">${fontPick('title', 'Titles', TITLE_FONTS)}${fontPick('body', 'Reading', BODY_FONTS)}</div>
+      <p class="muted small">Window title bars and apps that are already open may change at the next sign-in.</p>` : '';
+    const access = cleanAccess(s.access);
+    const look = currentLook(s);
+    const customOpen = box.querySelector('details.customize')?.open ?? false;
+    const lookFields = hosted ? `<p class="small">Look</p>
+      <div class="row wrap" role="group" aria-label="Look">${pick('data-look-preset', look, Object.entries(LOOKS).map(([id, l]) => [id, l.label]))}</div>
+      <p class="muted small">${look ? LOOKS[look].hint : 'Your own mix.'}</p>
+      ${check('data-access="contrast"', access.contrast, 'High contrast')}${check('data-access="stillness"', access.stillness, 'Reduce motion')}
+      <details class="customize"${customOpen ? ' open' : ''}><summary>Customize</summary>${tailFields}${fontFields}</details>` : '';
+    const railFields = tail ? '' : `
       <p class="small">The taskbar</p>
       <div class="row wrap" role="group" aria-label="The taskbar">${pick('data-style', style, [['orbit', 'Edge rail'], ['bar', 'Classic bar']])}</div>
       <p class="muted small">${style === 'orbit' ? 'A glance rail with the clock, notifications and your apps.' : 'A bar with Scorpion, Apps and Files, your apps and the tray.'}</p>
@@ -664,7 +685,12 @@ export function initDesktop({ api, $, esc, toast, errText, setView, S }) {
       <div class="row wrap" role="group" aria-label="The taskbar's size">${pick('data-size', ['small', 'normal', 'large'].includes(t.size) ? t.size : 'normal', [['small', 'Small'], ['normal', 'Normal'], ['large', 'Large']])}</div>
       <div class="row wrap">${check('data-taskbar="labels"', t.labels !== false, 'Show app names')}${check('data-taskbar="center"', t.center === true, 'Center the apps')}</div>
       ${check('data-taskbar="groupTray"', t.groupTray === true, 'Group the status icons (network, battery, notifications, mail, chat, sound) in one dropdown on the taskbar')}
-      ${check('data-taskbar="combine"', t.combine !== false, 'Combine an app\'s open windows under one icon: click it for the list of its windows')}
+      ${check('data-taskbar="combine"', t.combine !== false, 'Combine an app\'s open windows under one icon: click it for the list of its windows')}`;
+    box.innerHTML = `
+      ${check('data-layout="appsFull"', s.appsFull !== false, 'Open apps full screen: an app\'s window fills the screen when it opens (its dialogs keep their size)')}
+      ${win ? check('data-layout="railAway"', s.railAway !== false, 'When Scorpion is minimized, keep its rail on the desktop: your open apps, clock and notifications along the taskbar\'s edge') : ''}
+      ${check('data-taskbar="autoHide"', t.autoHide === true, 'Hide the taskbar until the pointer touches its edge')}
+      ${lookFields}${railFields}
       <p class="small">Desktop background</p>
       <div class="bg-grid" id="bg-grid"><span class="muted small">Loading…</span></div>
       <div class="row"><button class="btn small" type="button" id="bg-add">Add pictures…</button><span class="muted small">Click a picture to make it your desktop's background. Also from the taskbar: right-click it → Desktop background.</span></div>
@@ -697,6 +723,12 @@ export function initDesktop({ api, $, esc, toast, errText, setView, S }) {
     for (const b of box.querySelectorAll('[data-pin-remove]')) b.onclick = () => saveTaskbar({ pinned: pinned.filter((_, i) => i !== Number(b.dataset.pinRemove)) });
     const add = $('#pin-add');
     if (add) add.onclick = () => showApps();
+    for (const b of box.querySelectorAll('[data-look-preset]')) b.onclick = () => save(lookPatch(b.dataset.lookPreset, S.settings));
+    for (const b of box.querySelectorAll('[data-access]')) b.onchange = () => save({ access: { ...cleanAccess(S.settings.access), [b.dataset.access]: b.checked } });
+    for (const b of box.querySelectorAll('[data-font]')) b.onchange = () => save({ fonts: { ...cleanFonts(S.settings.fonts), [b.dataset.font]: b.value } });
+    const saveTail = (patch) => saveTaskbar({ tail: { ...tailOptions(S.settings.taskbar?.tail), ...patch } });
+    for (const b of box.querySelectorAll('[data-tail]')) b.onclick = () => saveTail({ [b.dataset.tail]: b.dataset.value });
+    for (const b of box.querySelectorAll('[data-tail-on]')) b.onchange = () => saveTail({ [b.dataset.tailOn]: b.checked });
     for (const b of box.querySelectorAll('[data-edge]')) b.onclick = () => saveTaskbar({ edge: b.dataset.edge });
     for (const b of box.querySelectorAll('[data-style]')) b.onclick = () => saveTaskbar({ layout: b.dataset.style });
     for (const b of box.querySelectorAll('[data-look]')) b.onclick = () => saveTaskbar({ style: b.dataset.look });

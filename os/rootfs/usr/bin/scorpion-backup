@@ -1,0 +1,76 @@
+#!/bin/bash
+# Scorpion OS: back up your own files to an external disk, and restore them.
+#
+#   scorpion-backup run <dest>       copy your home folder to <dest> (rsync; skips caches)
+#   scorpion-backup list <dest>      past backups on <dest>, newest first, as JSON
+#   scorpion-backup restore <dest>   copy the files back from <dest> into your home
+#
+# Runs as you, no password: it copies the files in your home folder (Documents,
+# Pictures, Downloads and the rest) to "<dest>/Scorpion Backup/<you>/". System
+# files and other people's files are never touched; snapshots (Settings ->
+# System -> Undo a change) cover the system itself. Progress lines start with
+# "progress<TAB>percent<TAB>what"; a run ends with "done<TAB>files<TAB>bytes".
+#
+# SCORPION_BACKUP_HOME lets the tests use a home folder of their own.
+# Exit codes: 0 done, 1 error, 3 usage.
+set -euo pipefail
+export LC_ALL=C.UTF-8
+
+HOME_DIR="${SCORPION_BACKUP_HOME:-$HOME}"
+USER_NAME="$(id -un)"
+# Caches, the Recycle Bin and re-installable app data: not worth copying.
+EXCLUDES=(--exclude=.cache --exclude=.thumbnails --exclude='.local/share/Trash'
+  --exclude='.local/share/flatpak' --exclude='.var/app/*/cache' --exclude=.wine
+  --exclude='lost+found' --exclude=.gvfs)
+
+usage() { echo "usage: scorpion-backup run <dest> | list <dest> | restore <dest>" >&2; exit 3; }
+die() { echo "scorpion-backup: $*" >&2; exit 1; }
+
+[ -n "${SCORPION_BACKUP_DRY:-}" ] || command -v rsync >/dev/null 2>&1 || die "rsync is not installed"
+
+# The folder on the disk that holds this person's backup.
+dest_dir() {
+  local dest="${1:-}"
+  [ -n "$dest" ] || usage
+  [ -d "$dest" ] || die "the disk is not here"
+  printf '%s/Scorpion Backup/%s' "$dest" "$USER_NAME"
+}
+
+run_backup() {
+  local box; box="$(dest_dir "${1:-}")"
+  mkdir -p "$box" 2>/dev/null || die "cannot write to the disk"
+  echo -e "progress\t0\tStarting"
+  if [ -n "${SCORPION_BACKUP_DRY:-}" ]; then echo "rsync -a --stats ${EXCLUDES[*]} $HOME_DIR/ $box/"; echo -e "done\t0\t0"; return 0; fi
+  local stats files bytes
+  stats="$(rsync -a --stats "${EXCLUDES[@]}" "$HOME_DIR"/ "$box"/ 2>/dev/null)" || die "the copy did not finish (is there room on the disk?)"
+  files="$(printf '%s\n' "$stats" | sed -n 's/^Number of[^:]*files transferred: *//p' | tr -d ',' | head -n1)"
+  bytes="$(printf '%s\n' "$stats" | sed -n 's/^Total transferred file size: *\([0-9,]*\).*/\1/p' | tr -d ',' | head -n1)"
+  files="${files:-0}"; bytes="${bytes:-0}"
+  printf '{"date":"%s","files":%s,"bytes":%s}\n' "$(date -Iseconds)" "$files" "$bytes" >> "$box/.scorpion-backup.log"
+  echo -e "progress\t100\tDone"
+  printf 'done\t%s\t%s\n' "$files" "$bytes"
+}
+
+list_backups() {
+  local box; box="$(dest_dir "${1:-}")"
+  printf '['
+  [ -s "$box/.scorpion-backup.log" ] && awk '{a[NR]=$0} END{for(i=NR;i>=1;i--)printf "%s%s",(i<NR?",":""),a[i]}' "$box/.scorpion-backup.log"
+  printf ']\n'
+}
+
+restore_backup() {
+  local box; box="$(dest_dir "${1:-}")"
+  [ -d "$box" ] || die "there is no backup on this disk yet"
+  echo -e "progress\t0\tStarting"
+  if [ -n "${SCORPION_BACKUP_DRY:-}" ]; then echo "rsync -a --stats $box/ $HOME_DIR/"; echo -e "progress\t100\tDone"; return 0; fi
+  rsync -a --stats "$box"/ "$HOME_DIR"/ 2>/dev/null || die "the restore did not finish"
+  echo -e "progress\t100\tDone"
+}
+
+cmd="${1:-}"; shift || true
+case "$cmd" in
+  run) run_backup "${1:-}" ;;
+  list) list_backups "${1:-}" ;;
+  restore) restore_backup "${1:-}" ;;
+  *) usage ;;
+esac

@@ -12,8 +12,13 @@
 </head>
 <body class="notify">
   <div class="nt-list" id="nt-list" hidden>
+    <div class="nt-time" id="nt-time"></div>
+    <div class="nt-date" id="nt-date"></div>
+    <button class="nt-week" id="nt-week" aria-expanded="false" title="Show the month"></button>
+    <div class="nt-month" id="nt-month" hidden></div>
     <div class="nt-head"><span>Notifications</span><button class="nt-clear" id="nt-clear">Clear all</button></div>
     <div class="nt-items" id="nt-items"></div>
+    <button class="nt-clear nt-settings" id="nt-settings">Date and time…</button>
   </div>
   <div class="nt-pops" id="nt-pops" aria-live="polite"></div>
 </body>

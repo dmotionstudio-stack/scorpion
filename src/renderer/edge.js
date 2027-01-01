@@ -22,6 +22,8 @@ const EDGES = ['right', 'left', 'top', 'bottom'];
 async function applySettings(settings) {
   const s = settings || (await api.state().catch(() => null))?.settings;
   if (!s) return;
+  // Scorpion OS shows the tail (tail.html) instead, unless the rail was picked.
+  if (window.scorpionHost && s.taskbar?.dock !== 'rail') { api.host({ type: 'dock', dock: 'tail' }); return; }
   if (s.theme) document.documentElement.dataset.theme = s.theme;
   const edge = EDGES.includes(s.taskbar?.edge) ? s.taskbar.edge : 'right';
   for (const e of EDGES) document.body.classList.toggle(`at-${e}`, e === edge);

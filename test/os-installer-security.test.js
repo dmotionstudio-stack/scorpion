@@ -11,6 +11,10 @@ test('the installer shows a disclaimer that must be acknowledged, right after we
   assert.match(s, /- welcome\s*\n\s*- license/, 'license (the disclaimer) should come right after welcome in the shown sequence');
   const lic = read(`${cal}/modules/license.conf`);
   assert.match(lic, /disclaimer\.html/, 'the license page should point at the disclaimer text');
+  // Calamares ignores unknown keys, which leaves the page blank and Next unlocked.
+  assert.match(lic, /^entries:/m, 'Calamares reads the list from "entries"');
+  assert.match(lic, /^\s+required: true$/m, 'Next stays locked until it is ticked');
+  assert.match(lic, /^\s+expand: true$/m, 'the text is shown without a click');
   const html = read(`${cal}/branding/scorpion/disclaimer.html`);
   assert.match(html, /install/i);
   assert.match(html, /recovery key/i, 'the disclaimer should mention the recovery key');

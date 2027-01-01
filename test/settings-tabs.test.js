@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { GENERAL_SECTIONS, SETTINGS_GROUPS } from '../src/renderer/settings-nav.js';
+import { GENERAL_SECTIONS, OS_SECTIONS, SETTINGS_GROUPS } from '../src/renderer/settings-nav.js';
 
 const html = fs.readFileSync(new URL('../src/renderer/index.html', import.meta.url), 'utf8');
 // The General page: from its section to the next one.
@@ -10,7 +10,7 @@ const page = html.slice(start, html.indexOf('</section>', start));
 const fields = [...page.matchAll(/<div class="field[^"]*"([^>]*)>/g)].map((m) => ({ tag: m[0], sec: /data-sec="([^"]+)"/.exec(m[0])?.[1] }));
 
 test('every field of General is in one of its tabs, and every tab has fields', () => {
-  const ids = GENERAL_SECTIONS.map(([id]) => id);
+  const ids = [...OS_SECTIONS, ...GENERAL_SECTIONS].map(([id]) => id);
   const top = fields.filter((f) => /data-sec=/.test(f.tag) || /^<div class="field/.test(f.tag));
   assert.ok(top.length >= 20, `found ${top.length} fields`);
   for (const f of top) if (f.sec) assert.ok(ids.includes(f.sec), `${f.tag} is in an unknown tab`);

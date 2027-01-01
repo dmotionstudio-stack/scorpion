@@ -18,7 +18,7 @@ test('the boot art is the kunai, shared by splash, menu and installer', () => {
   assert.deepEqual(bytes(`${brand}/kunai.png`), bytes(`${theme}/kunai.png`), 'the installer and splash kunai should be identical — regenerate with make-os-boot-art.mjs');
 });
 
-test('the Plymouth splash shows the kunai, still (no spin)', () => {
+test('the Plymouth splash shows the kunai, still (no spin), with a turning ring and a glow', () => {
   const desc = read(`${theme}/scorpion.plymouth`);
   assert.match(desc, /ModuleName=script/, 'the splash should be a Plymouth script theme');
   assert.match(desc, /ImageDir=\/usr\/share\/plymouth\/themes\/scorpion/);
@@ -26,7 +26,11 @@ test('the Plymouth splash shows the kunai, still (no spin)', () => {
   const script = read(`${theme}/scorpion.script`);
   assert.match(script, /Image\("kunai\.png"\)/, 'the splash should draw the kunai');
   assert.doesNotMatch(script, /\.Rotate\(/, 'the logo must not spin');
-  assert.doesNotMatch(script, /SetRefreshFunction/, 'the splash is static — no per-frame animation');
+  // What moves is around the logo, never the logo.
+  assert.match(script, /SetRefreshFunction/);
+  assert.doesNotMatch(script, /kunai\.sprite\.Set(Image|Opacity)/);
+  for (let i = 0; i < 30; i++) assert.ok(isPng(bytes(`${theme}/ring-${i}.png`)), `ring-${i}.png`);
+  assert.ok(isPng(bytes(`${theme}/glow.png`)));
 });
 
 test('the GRUB boot menu has a graphical theme with the kunai and a countdown', () => {
@@ -40,7 +44,9 @@ test('the GRUB boot menu has a graphical theme with the kunai and a countdown', 
 test('the build ships and enables all three surfaces', () => {
   const sh = read('os/build-iso.sh');
   // Splash: the scorpion theme becomes the boot default.
-  assert.match(sh, /plymouth-set-default-theme scorpion/, 'build should set the scorpion splash as default');
+  assert.match(sh, /SPLASH=\/usr\/share\/plymouth\/themes\/scorpion\/scorpion\.plymouth/);
+  assert.match(sh, /update-alternatives --set default\.plymouth "\$SPLASH"/, 'build should set the scorpion splash as default');
+  assert.doesNotMatch(sh, /in_chroot plymouth-set-default-theme/, 'Ubuntu has no such command: the splash was never applied');
   // Menu: the theme and its art are copied onto the ISO, and GRUB is told to use it.
   assert.match(sh, /boot\/grub\/themes\/scorpion\/theme\.txt/, 'build should install the GRUB theme onto the ISO');
   assert.match(sh, /set theme=\/boot\/grub\/themes\/scorpion\/theme\.txt/, 'grub.cfg should select the theme');
@@ -56,4 +62,13 @@ test('the installer slideshow uses the same kunai, still (no spin)', () => {
   const qml = read(`${brand}/show.qml`);
   assert.match(qml, /source: "kunai\.png"/, 'the slideshow should show the kunai');
   assert.doesNotMatch(qml, /RotationAnimation/, 'the installer logo must not spin');
+});
+
+test('no boot menu at startup, except to choose Windows', () => {
+  const sh = read('os/build-iso.sh');
+  assert.match(sh, /^set timeout_style=hidden$/m, 'the live system starts without the menu (Esc shows it)');
+  assert.match(sh, /GRUB_TIMEOUT_STYLE=hidden/);
+  assert.match(sh, /GRUB_RECORDFAIL_TIMEOUT=0/, 'an unclean shutdown must not bring the menu up for 30 seconds');
+  assert.match(sh, /GRUB_THEME=\/boot\/grub\/themes\/scorpion\/theme\.txt/);
+  assert.match(sh, /os-prober[^\n]*; then\r?\n\s+GRUB_TIMEOUT_STYLE=menu/, 'another system on the disk keeps the menu');
 });

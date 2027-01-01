@@ -6,12 +6,11 @@ proper place for panels: the compositor places them, keeps them on top, and
 keeps the rail's strip free for other windows), each one of Scorpion's own
 pages in WebKitGTK:
 
-  edge.html    the rail down the right edge, or the left, or along the top
-               or bottom (reserves its room, or hides until the pointer
-               touches the edge)
+  tail.html    the taskbar: the tail curling out of a corner
   notify.html  notification cards and the list, top right, clear of the rail
   quick.html   quick settings (Wi-Fi, Bluetooth, sound, brightness, battery)
   osd.html     the on-screen volume and brightness
+  search.html  the search box at the bottom centre (it opens the start menu)
   wallpaper.html  the desktop's background, behind every window
 
 The pages talk to Scorpion over its local shell API (src/main/shell-api.js;
@@ -25,6 +24,7 @@ notifications go to Scorpion, which keeps them and shows them here.
 import base64
 import json
 import os
+import subprocess
 import sys
 import threading
 import time
@@ -51,6 +51,9 @@ except ImportError:
 
 RAIL = 76  # the rail down a side
 RAIL_ACROSS = 64  # the rail along the top or bottom
+START_WIDTH = 560  # the start menu, opened from the tail
+TRAY_WIDTH, TRAY_HEIGHT, TRAY_BOTTOM = 330, 72, 20  # the clock and the computer's state, bottom right, level with the Start button
+SEARCH_WIDTH, SEARCH_HEIGHT = 300, 44  # the search box, bottom centre, its middle level with the clock's
 EDGE = 3  # the strip at a screen edge that brings a hidden panel back
 DEBUG = bool(os.environ.get("SCORPION_SHELL_DEBUG"))  # every message from the pages, in the log
 NOTIFY_WIDTH = 380
@@ -62,7 +65,7 @@ E = GtkLayerShell.Edge
 EDGES = {"left": E.LEFT, "right": E.RIGHT, "top": E.TOP, "bottom": E.BOTTOM}
 # Which edge the rail is on, and a size of the user's own (dragged), as its
 # page says from Scorpion's settings.
-RAIL_AT = {"edge": "right", "size": None}
+RAIL_AT = {"edge": "right", "size": None, "tail": True}  # the tail, unless its page says the rail was picked
 
 
 def rail_thickness(edge=None):
@@ -71,10 +74,46 @@ def rail_thickness(edge=None):
     return RAIL_ACROSS if (edge or RAIL_AT["edge"]) in ("top", "bottom") else RAIL
 
 
+# The interface's size on this screen: Scorpion chooses it from the screen (ui-scale.js) and writes it as the
+# system's text size. The panels are sized in the pages' own pixels and multiplied by it, and the pages are zoomed by
+# the same amount, so what a page draws always fits its panel: laptop, monitor, TV or projector.
+SCALE = 1.0
+# The room labwc keeps below maximized windows (rc.xml's margin): right at SCALE 1. Room adds what a larger bar needs.
+BAR_ROOM = 96
+
+
+def px(v):
+    """A size in the pages' pixels, in the screen's (-1, "as wide as it is anchored", stays)."""
+    return v if v < 0 else int(round(v * SCALE))
+
+
+def unpx(v):
+    return int(v / SCALE)
+
+
+def margin(window, edge, value):
+    if not hasattr(window, "margins"):
+        window.margins = {}
+    window.margins[edge] = value
+    GtkLayerShell.set_margin(window, edge, px(value))
+
+
 def beside_rail():
-    """The top and right margins of a panel in the top-right corner, clear of the rail."""
+    """The margins of a panel beside the taskbar: above the tray with the tail, else top right, clear of the rail."""
+    if RAIL_AT["tail"]:
+        return {E.BOTTOM: TRAY_BOTTOM + TRAY_HEIGHT + 8, E.RIGHT: 12}
     edge = RAIL_AT["edge"]
     return {E.TOP: 8 + (rail_thickness() if edge == "top" else 0), E.RIGHT: 8 + (rail_thickness() if edge == "right" else 0)}
+
+
+def keep_beside(window, extra=0):
+    """Puts a panel in its corner (beside_rail), `extra` further from the top or bottom."""
+    margins = beside_rail()
+    for side in (E.TOP, E.BOTTOM):
+        GtkLayerShell.set_anchor(window, side, side in margins)
+        margin(window, side, margins[side] + extra if side in margins else 0)
+    GtkLayerShell.set_anchor(window, E.RIGHT, True)
+    margin(window, E.RIGHT, margins[E.RIGHT])
 
 
 def log(*args):
@@ -126,6 +165,35 @@ class Api:
 api = Api()
 
 
+class Room(Gtk.Window):
+    """An invisible line that keeps maximized windows above the bottom bar when the interface is enlarged.
+    labwc adds its exclusive zone to the margin in rc.xml, which cannot follow the scale itself."""
+
+    def __init__(self):
+        super().__init__(title="Scorpion room")
+        visual = self.get_screen().get_rgba_visual()
+        if visual:
+            self.set_visual(visual)
+        self.set_app_paintable(True)
+        GtkLayerShell.init_for_window(self)
+        GtkLayerShell.set_namespace(self, "scorpion-room")
+        GtkLayerShell.set_layer(self, GtkLayerShell.Layer.BOTTOM)
+        for edge in (E.LEFT, E.RIGHT, E.BOTTOM):
+            GtkLayerShell.set_anchor(self, edge, True)
+        self.set_size_request(-1, 1)
+        self.connect("map", self.no_clicks)
+        self.rescale()
+
+    def no_clicks(self, *_args):
+        if cairo is not None:
+            self.get_window().input_shape_combine_region(cairo.Region(), 0, 0)
+
+    def rescale(self):
+        extra = px(BAR_ROOM) - BAR_ROOM
+        GtkLayerShell.set_exclusive_zone(self, extra)
+        self.set_visible(extra > 0)
+
+
 class Panel(Gtk.Window):
     """One layer-shell panel showing one of Scorpion's pages."""
 
@@ -146,21 +214,56 @@ class Panel(Gtk.Window):
         manager.register_script_message_handler("scorpionShell")
         manager.connect("script-message-received::scorpionShell", self.on_message)
         self.view = WebKit2.WebView.new_with_user_content_manager(manager)
+        self.view.set_zoom_level(SCALE)
         self.view.set_background_color(Gdk.RGBA(0, 0, 0, 0))
         settings = self.view.get_settings()
         settings.set_enable_developer_extras(False)
         settings.set_enable_write_console_messages_to_stdout(True)
         self.view.connect("context-menu", lambda *a: True)  # the pages have their own
+        # The click a native menu comes from (menu()): GTK needs it, or letting go of the button closes the menu.
+        self.press, self.held, self.waiting = None, False, None
+        self.view.connect("button-press-event", self.on_press)
+        self.view.connect("button-release-event", self.on_release)
         self.add(self.view)
         self.load()
+
+    def set_size_request(self, width, height):
+        self.size_css = (width, height)
+        super().set_size_request(px(width), px(height))
+
+    def resize(self, width, height):
+        super().resize(max(1, px(width)), max(1, px(height)))
+
+    def rescale(self):
+        """The screen or the interface size changed: the same panel, at the new size."""
+        self.view.set_zoom_level(SCALE)
+        width, height = getattr(self, "size_css", (-1, -1))
+        self.set_size_request(width, height)
+        super().resize(max(1, px(width)), max(1, px(height)))
+        for edge, value in getattr(self, "margins", {}).items():
+            margin(self, edge, value)
+        if getattr(self, "rects", None) is not None:
+            self.clicks_in(self.rects)
+
+    def on_press(self, _view, event):
+        self.press, self.held = event.copy(), True
+        return False  # the page still gets it
+
+    def on_release(self, _view, _event):
+        self.held = False
+        if self.waiting:
+            GLib.idle_add(self.waiting)
+            self.waiting = None
+        return False
 
     def place(self, *, layer, anchors, width, height, exclusive=0, margins=None, keyboard="none"):
         GtkLayerShell.set_layer(self, layer)
         for edge in (E.LEFT, E.RIGHT, E.TOP, E.BOTTOM):
             GtkLayerShell.set_anchor(self, edge, edge in anchors)
         for edge in (E.LEFT, E.RIGHT, E.TOP, E.BOTTOM):
-            GtkLayerShell.set_margin(self, edge, (margins or {}).get(edge, 0))
-        GtkLayerShell.set_exclusive_zone(self, exclusive)
+            margin(self, edge, (margins or {}).get(edge, 0))
+        # -1: a panel that keeps no room of its own stays at the screen's edge, inside the margin windows keep clear.
+        GtkLayerShell.set_exclusive_zone(self, exclusive or -1)
         mode = {"none": GtkLayerShell.KeyboardMode.NONE, "exclusive": GtkLayerShell.KeyboardMode.EXCLUSIVE, "on-demand": GtkLayerShell.KeyboardMode.ON_DEMAND}[keyboard]
         GtkLayerShell.set_keyboard_mode(self, mode)
         self.set_size_request(width, height)
@@ -177,9 +280,19 @@ class Panel(Gtk.Window):
             return
         # (GDK takes no "none" here from Python: everywhere is a region as
         # big as any screen.)
-        x, y, w, h = rect if rect is not None else (0, 0, 1 << 15, 1 << 15)
+        self.rects = None
+        x, y, w, h = [px(v) for v in rect] if rect is not None else (0, 0, 1 << 15, 1 << 15)
         region = cairo.Region(cairo.RectangleInt(x, y, w, h)) if w > 0 and h > 0 else cairo.Region()
         win.input_shape_combine_region(region, 0, 0)
+
+    def clicks_in(self, rects):
+        """Takes clicks only inside these (x, y, width, height)."""
+        win = self.get_window()
+        if not win or cairo is None:
+            return
+        self.rects = rects
+        parts = [cairo.RectangleInt(*(px(v) for v in r)) for r in rects if len(r) == 4]
+        win.input_shape_combine_region(cairo.Region(parts), 0, 0)
 
     def js(self, code):
         self.view.evaluate_javascript(code, -1, None, None, None, None, None)
@@ -211,11 +324,7 @@ class Notice(Gtk.Window):
         GtkLayerShell.init_for_window(self)
         GtkLayerShell.set_namespace(self, "scorpion-notice")
         GtkLayerShell.set_layer(self, GtkLayerShell.Layer.OVERLAY)
-        GtkLayerShell.set_anchor(self, E.TOP, True)
-        GtkLayerShell.set_anchor(self, E.RIGHT, True)
-        margins = beside_rail()
-        GtkLayerShell.set_margin(self, E.TOP, margins[E.TOP] + 96 * len(Notice.shown))
-        GtkLayerShell.set_margin(self, E.RIGHT, margins[E.RIGHT])
+        keep_beside(self, 96 * len(Notice.shown))
         css = Gtk.CssProvider()
         css.load_from_data(self.CSS)
         Gtk.StyleContext.add_provider_for_screen(self.get_screen(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
@@ -360,22 +469,43 @@ class Host:
         # All on the overlay layer: Scorpion's full mode is a full-screen
         # window, which compositors draw above the top layer.
         overlay = GtkLayerShell.Layer.OVERLAY
-        self.panels["edge"] = Panel(self, "edge.html", layer=overlay, anchors={E.RIGHT, E.TOP, E.BOTTOM}, width=RAIL, height=-1, exclusive=RAIL)  # until its page says where (place_rail)
+        # The tail from the start: loading the side rail first, then swapping, made the old taskbar flash up.
+        self.panels["edge"] = Panel(self, "tail.html", layer=overlay, anchors={E.BOTTOM, E.LEFT}, width=320, height=320)  # until its page says where (place_tail)
         self.panels["notify"] = Panel(self, "notify.html", layer=overlay, anchors={E.TOP, E.RIGHT}, width=NOTIFY_WIDTH, height=1, margins=beside_rail())
         self.panels["quick"] = Panel(self, "quick.html", layer=overlay, anchors={E.TOP, E.RIGHT}, width=QUICK_WIDTH, height=1, margins=beside_rail())
         self.panels["osd"] = Panel(self, "osd.html", layer=overlay, anchors={E.BOTTOM}, width=340, height=90, margins={E.BOTTOM: 90})
         # The desktop's background, behind every window (right-click it for its menu).
         self.panels["wallpaper"] = Panel(self, "wallpaper.html", layer=GtkLayerShell.Layer.BACKGROUND, anchors={E.LEFT, E.RIGHT, E.TOP, E.BOTTOM}, width=-1, height=-1, exclusive=-1)
+        # The clock and the computer's state, bottom right (the tray's page hides it while the taskbar is the rail).
+        self.panels["tray"] = Panel(self, "tray.html", layer=overlay, anchors={E.BOTTOM, E.RIGHT}, width=TRAY_WIDTH, height=TRAY_HEIGHT, margins={E.BOTTOM: TRAY_BOTTOM, E.RIGHT: 12})
+        self.panels["search"] = Panel(self, "search.html", layer=overlay, anchors={E.BOTTOM}, width=SEARCH_WIDTH, height=SEARCH_HEIGHT, margins={E.BOTTOM: TRAY_BOTTOM + (TRAY_HEIGHT - SEARCH_HEIGHT) // 2})  # shown when its page says
+        self.room = Room()
+        self.panels["tray"].show_all()
         self.panels["wallpaper"].show_all()
         self.panels["edge"].show_all()
-        for name in ("notify", "quick", "osd"):
+        self.panels["edge"].clicks_in([])  # nothing of it takes the pointer until the tail is drawn
+        GLib.timeout_add(800, self.center_pointer)
+        self.panels["start"] = Panel(self, "start.html", layer=overlay, anchors={E.BOTTOM, E.LEFT}, width=START_WIDTH, height=1)
+        for name in ("notify", "quick", "osd", "start", "search"):
             self.panels[name].show_all()
             self.panels[name].hide()
+        # The panels beside the rail close once the keyboard moves to something
+        # else (a window, the installer), or the bare desktop is clicked.
+        for name in (*BESIDE_RAIL, "start"):
+            self.panels[name].connect("focus-out-event", self.on_panel_focus_out)
+        self.panels["tray"].view.connect("button-press-event", lambda *_: self.close_beside_rail())
+        self.panels["wallpaper"].view.connect("button-press-event", lambda *_: self.close_beside_rail())
+        self.panels["wallpaper"].view.connect("button-press-event", lambda *_: self.panels["tray"].js("window.scorpionPanel && window.scorpionPanel.close()"))
+        self.panels["tray"].connect("focus-out-event", self.on_panel_focus_out)
+        self.panels["tray"].view.add_events(Gdk.EventMask.LEAVE_NOTIFY_MASK)
+        self.panels["tray"].view.connect("leave-notify-event", self.on_tray_leave)
         # The pointer on the rail (it stays) or leaving it (a hiding rail goes).
         edge = self.panels["edge"]
         edge.add_events(Gdk.EventMask.ENTER_NOTIFY_MASK | Gdk.EventMask.LEAVE_NOTIFY_MASK)
         edge.connect("enter-notify-event", lambda *_: self.rail_show())
         edge.connect("leave-notify-event", self.on_rail_leave)
+        edge.view.add_events(Gdk.EventMask.LEAVE_NOTIFY_MASK)
+        edge.view.connect("leave-notify-event", self.on_rail_leave)
         self.say_ready()
         self.listen()
         self.ready = True
@@ -423,7 +553,22 @@ class Host:
 
         threading.Thread(target=run, daemon=True).start()
 
+    def shell_layer(self):
+        """Where the tail and the tray sit: over everything, but behind Scorpion's window while it is in use."""
+        return GtkLayerShell.Layer.BOTTOM if getattr(self, "behind", False) else GtkLayerShell.Layer.OVERLAY
+
+    def set_behind(self, behind):
+        self.behind = behind
+        for name in ("tray", "edge", "search"):
+            panel = self.panels.get(name)
+            if panel and (name != "edge" or RAIL_AT["tail"]):
+                if not (name == "tray" and getattr(panel, "raised", False)):
+                    GtkLayerShell.set_layer(panel, self.shell_layer())
+
     def dispatch(self, event, data):
+        if event == "shell:behind":
+            self.set_behind(data.strip() == "true")
+            return False
         code = f"window.scorpionEvent && window.scorpionEvent({json.dumps(event)}, {data})"
         for p in self.panels.values():
             p.js(code)
@@ -445,7 +590,7 @@ class Host:
         its size given (a panel placed again doesn't always stretch to the
         edges it's anchored to); the panels in the top-right corner keep
         clear of it."""
-        if edge not in EDGES:
+        if edge not in EDGES or RAIL_AT["tail"]:
             return
         changed = edge != RAIL_AT["edge"]
         RAIL_AT["edge"] = edge
@@ -455,8 +600,7 @@ class Host:
         along = {E.LEFT, E.RIGHT} if across else {E.TOP, E.BOTTOM}
         self.panels["edge"].place(layer=GtkLayerShell.Layer.OVERLAY, anchors={EDGES[edge], *along}, width=w if across else t, height=t if across else h, exclusive=0 if self.rail_hides else t)
         for name in BESIDE_RAIL:
-            for side, margin in beside_rail().items():
-                GtkLayerShell.set_margin(self.panels[name], side, margin)
+            keep_beside(self.panels[name])
         if changed:
             log("rail:", edge)
             if self.rail_hidden:
@@ -468,7 +612,7 @@ class Host:
         """Auto-hide on: the rail keeps no room and slides away until the
         pointer touches its edge (only its last few pixels take the pointer
         meanwhile). Off: it keeps its room, always there."""
-        if hides == self.rail_hides:
+        if RAIL_AT["tail"] or hides == self.rail_hides:
             return
         self.rail_hides = hides
         GtkLayerShell.set_exclusive_zone(self.panels["edge"], 0 if hides else rail_thickness())
@@ -506,11 +650,113 @@ class Host:
         edge.clicks({"right": (t - EDGE, 0, EDGE, h), "left": (0, 0, EDGE, h), "top": (0, 0, w, EDGE), "bottom": (0, t - EDGE, w, EDGE)}[RAIL_AT["edge"]])
         return False
 
+    def on_tray_leave(self, _w, event):
+        if event.detail != Gdk.NotifyType.INFERIOR:
+            self.panels["tray"].js("window.scorpionPanel && window.scorpionPanel.left()")
+        return False
+
     def on_rail_leave(self, _w, event):
-        if event.detail == Gdk.NotifyType.INFERIOR or not self.rail_hides or self.rail_hidden:
+        if event.detail == Gdk.NotifyType.INFERIOR:
+            return
+        if RAIL_AT["tail"]:  # the tail folds again (its page: scorpionTailLeft)
+            self.panels["edge"].js("window.scorpionTailLeft && window.scorpionTailLeft()")
+            return
+        if not self.rail_hides or self.rail_hidden:
             return
         if not self.rail_timer:
             self.rail_timer = GLib.timeout_add(600, self.rail_hide)
+
+    # ---------- the tail ----------
+    def place_tail(self, msg):
+        corner = str(msg.get("corner", "bottom-left"))
+        width, height = int(msg.get("width") or 0), int(msg.get("height") or 0)
+        if not RAIL_AT["tail"] or width < 1 or height < 1:
+            return
+        anchors = {E.TOP if corner.startswith("top") else E.BOTTOM, E.RIGHT if corner.endswith("right") else E.LEFT}
+        panel = self.panels["edge"]
+        panel.place(layer=self.shell_layer(), anchors=anchors, width=width, height=height, exclusive=0)
+        panel.clicks_in(msg.get("rects") or [])
+
+    def place_tray(self, msg):
+        tray = self.panels["tray"]
+        if not msg.get("visible"):
+            tray.hide()
+            return
+        width = max(60, min(600, int(msg.get("width") or TRAY_WIDTH)))
+        height = max(48, min(self.get_screen_height() - 24, int(msg.get("height") or TRAY_HEIGHT)))
+        side = E.LEFT if msg.get("side") == "left" else E.RIGHT
+        for edge in (E.LEFT, E.RIGHT):
+            GtkLayerShell.set_anchor(tray, edge, edge == side)
+            margin(tray, edge, 12 if edge == side else 0)
+        margin(tray, E.BOTTOM, max(0, int(msg.get("bottom") or TRAY_BOTTOM)))
+        # Extended (or still sliding shut) it is above every window, Scorpion's own too.
+        tray.raised = bool(msg.get("open")) or height > 120
+        GtkLayerShell.set_layer(tray, GtkLayerShell.Layer.OVERLAY if tray.raised else self.shell_layer())
+        tray.set_size_request(width, height)
+        if msg.get("open") and not getattr(tray, "extended", False):
+            self.close_beside_rail()
+        tray.extended = bool(msg.get("open"))
+        # Clicked open, it takes the keyboard, so a click elsewhere takes it away and the panel closes. Opened by the
+        # mouse passing over, it must not: someone may be typing.
+        opened = bool(msg.get("open") and msg.get("keyboard"))
+        if opened != getattr(tray, "opened", False):
+            tray.opened = opened
+            if opened:
+                self.take_keyboard(tray)
+            else:
+                GtkLayerShell.set_keyboard_mode(tray, GtkLayerShell.KeyboardMode.NONE)
+        tray.resize(width, height)
+        tray.show_all()
+
+    def toggle_start(self, msg):
+        """The start menu in the tail's corner, clear of its button."""
+        corner = str(msg.get("corner", "bottom-left"))
+        v = E.TOP if corner.startswith("top") else E.BOTTOM
+        h = None if corner.endswith("center") else E.RIGHT if corner.endswith("right") else E.LEFT  # None: in the middle, above the search box
+        offset = max(0, min(300, int(msg.get("offset") or 0)))
+        panel = self.panels["start"]
+        panel.place(layer=GtkLayerShell.Layer.OVERLAY, anchors={v, h} - {None}, width=START_WIDTH, height=max(1, unpx(panel.get_allocated_height())), margins={v: offset, **({h: 12} if h is not None else {})})
+        panel.start_offset = offset
+        # A small screen: the menu is no taller than the room above the tail, and its middle scrolls.
+        panel.js(f"document.documentElement.style.setProperty('--room', '{self.get_screen_height() - offset - 16}px')")
+        panel.js("window.scorpionPanel && window.scorpionPanel.toggle()")
+
+    def close_beside_rail(self):
+        for name in (*BESIDE_RAIL, "start"):
+            if self.panels[name].get_visible():
+                self.panels[name].js("window.scorpionPanel && window.scorpionPanel.close()")
+        return False  # the click still reaches the desktop
+
+    def on_panel_focus_out(self, panel, _event):
+        menu = getattr(panel, "menu", None)
+        if not (menu and menu.get_visible()):  # its own menu takes the focus too
+            panel.js("window.scorpionPanel && window.scorpionPanel.close()")
+        return False
+
+    def take_keyboard(self, panel):
+        """As the start menu does: take the keyboard on opening (Esc works),
+        then give it up to whatever is clicked next."""
+        GtkLayerShell.set_keyboard_mode(panel, GtkLayerShell.KeyboardMode.EXCLUSIVE)
+        panel.show_all()
+        panel.view.grab_focus()
+        GLib.timeout_add(250, lambda: GtkLayerShell.set_keyboard_mode(panel, GtkLayerShell.KeyboardMode.ON_DEMAND) or False)
+
+    def size_start(self, msg):
+        panel = self.panels["start"]
+        if not msg.get("visible"):
+            panel.hide()
+            return
+        room = self.get_screen_height() - getattr(panel, "start_offset", 0) - 16
+        height = max(1, min(int(msg.get("height") or 1), room))
+        panel.set_size_request(START_WIDTH, height)
+        panel.resize(START_WIDTH, height)
+        if not panel.get_visible():
+            # Takes the keyboard as it opens (to type at once), then gives it
+            # up to whatever is clicked next.
+            GtkLayerShell.set_keyboard_mode(panel, GtkLayerShell.KeyboardMode.EXCLUSIVE)
+            panel.show_all()
+            panel.view.grab_focus()
+            GLib.timeout_add(250, lambda: GtkLayerShell.set_keyboard_mode(panel, GtkLayerShell.KeyboardMode.ON_DEMAND) or False)
 
     def menu(self, panel, msg):
         """A native menu at the pointer, from Scorpion's description."""
@@ -541,40 +787,35 @@ class Host:
 
         m = build(msg.get("items") or [])
         panel.menu = m  # kept alive while open
-        # A hiding rail stays while its menu is up.
-        if panel.page == "edge.html":
-            self.rail_held = True
-
-            def released(*_):
-                self.rail_held = False
-                if self.rail_hides and not self.rail_timer:
-                    self.rail_timer = GLib.timeout_add(800, self.rail_hide)
-            m.connect("deactivate", released)
         x, y = int(msg.get("x", 0)), int(msg.get("y", 0))
         rect = Gdk.Rectangle()
-        rect.x, rect.y, rect.width, rect.height = x, y, 1, 1
-        # From the rail, menus open away from its edge (left of the pointer
-        # on the right edge, above it along the bottom).
+        rect.x, rect.y, rect.width, rect.height = px(x), px(y), 1, 1
         anchor = Gdk.Gravity.NORTH_WEST
-        if panel.page == "edge.html":
-            anchor = {"right": Gdk.Gravity.NORTH_EAST, "bottom": Gdk.Gravity.SOUTH_WEST}.get(RAIL_AT["edge"], Gdk.Gravity.NORTH_WEST)
-        m.popup_at_rect(panel.get_window(), rect, Gdk.Gravity.NORTH_WEST, anchor, None)
+        def pop():
+            m.popup_at_rect(panel.get_window(), rect, Gdk.Gravity.NORTH_WEST, anchor, panel.press)
+            return False
+
+        # With the button still down, the menu waits for it to come up: its release would close the menu.
+        if panel.held:
+            panel.waiting = pop
+        else:
+            pop()
 
     def handle(self, panel, msg):
         kind = msg.get("type")
-        if kind == "rail":
-            if "autoHide" in msg:
-                self.rail_mode(bool(msg.get("autoHide")))
-            if "size" in msg:
-                # Dragged to a size of its own (0: the usual one).
-                size = int(msg.get("size") or 0)
-                RAIL_AT["size"] = max(44, min(170, size)) if size else None
-                if not msg.get("edge"):
-                    self.place_rail(RAIL_AT["edge"])
-            if msg.get("edge"):
-                self.place_rail(str(msg["edge"]))
+        if kind == "tray":
+            self.place_tray(msg)
+        elif kind == "search":
+            if msg.get("visible"):
+                panel.show_all()
+            else:
+                panel.hide()
+        elif kind == "tail":
+            self.place_tail(msg)
         elif kind == "menu":
             self.menu(panel, msg)
+        elif kind == "panel" and msg.get("name") == "start":
+            self.toggle_start(msg)
         elif kind == "panel" and msg.get("name") in BESIDE_RAIL:
             # One panel beside the rail at a time: the other one closes.
             name = msg["name"]
@@ -586,16 +827,26 @@ class Host:
             p = self.panels.get(msg.get("panel"))
             if not p:
                 return
+            if msg.get("panel") == "start":
+                self.size_start(msg)
+                return
             width = BESIDE_RAIL.get(msg.get("panel"))
             if width:
                 h = max(1, min(int(msg.get("height") or 1), self.get_screen_height() - 16))
                 p.set_size_request(width, h)
                 p.resize(width, h)
-                GtkLayerShell.set_keyboard_mode(p, GtkLayerShell.KeyboardMode.ON_DEMAND if msg.get("visible") else GtkLayerShell.KeyboardMode.NONE)
-            if msg.get("visible"):
+            # A notification popping up must not take the keyboard; a panel the
+            # person opened does, once.
+            opened = bool(width and msg.get("visible") and msg.get("opened", True))
+            if opened and not getattr(p, "opened", False):
+                self.take_keyboard(p)
+            elif msg.get("visible"):
                 p.show_all()
             else:
+                if width:
+                    GtkLayerShell.set_keyboard_mode(p, GtkLayerShell.KeyboardMode.NONE)
                 p.hide()
+            p.opened = opened
         elif kind == "notifyAction":
             self.notifications.action(int(msg.get("id", 0)), str(msg.get("key", "default")))
         elif kind == "notifyClose":
@@ -604,16 +855,56 @@ class Host:
             for nid in list(self.notifications.open):
                 self.notifications.closed(nid, 2)
 
+    def center_pointer(self):
+        """The pointer starts in the middle of the screen; once a login, not when the shell restarts."""
+        mark = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "scorpion-pointer-centred")
+        if os.path.exists(mark):
+            return False
+        w, h = self.get_screen_size()
+        try:
+            open(mark, "w").close()
+            for x, y in ((-30000, -30000), (px(w) // 2, px(h) // 2)):  # it only moves by steps: to the corner, then in
+                subprocess.run(["wlrctl", "pointer", "move", str(x), str(y)], check=False, timeout=5)
+        except (OSError, subprocess.SubprocessError) as e:
+            log("could not centre the pointer:", e)
+        return False
+
     def get_screen_size(self):
         display = Gdk.Display.get_default()
         mon = display.get_primary_monitor() or display.get_monitor(0)
         g = mon.get_geometry() if mon else None
-        return (g.width, g.height) if g else (1920, 1080)
+        return (unpx(g.width), unpx(g.height)) if g else (1920, 1080)
 
     def get_screen_height(self):
         display = Gdk.Display.get_default()
         mon = display.get_primary_monitor() or display.get_monitor(0)
-        return mon.get_geometry().height if mon else 1080
+        return unpx(mon.get_geometry().height) if mon else 1080
+
+
+def follow_scale(host):
+    """Takes the interface size Scorpion set, now and whenever it or the screens change."""
+    global SCALE
+    # The pages are zoomed here (Panel): the system's text size must not enlarge them a second time.
+    gtk = Gtk.Settings.get_default()
+    gtk.set_property("gtk-xft-dpi", 96 * 1024)
+    interface = Gio.Settings.new("org.gnome.desktop.interface")
+    menus = Gtk.CssProvider()
+    Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), menus, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+
+    def apply(*_args):
+        global SCALE
+        SCALE = max(1.0, min(2.5, interface.get_double("text-scaling-factor")))
+        menus.load_from_data(f"menu, menuitem {{ font-size: {int(SCALE * 100)}%; }}".encode())
+        for panel in host.panels.values():
+            panel.rescale()
+        if getattr(host, "room", None):
+            host.room.rescale()
+        log("interface size:", SCALE)
+
+    apply()
+    interface.connect("changed::text-scaling-factor", apply)
+    Gdk.Screen.get_default().connect("monitors-changed", apply)
+    host.interface = interface  # kept, or its changes stop coming
 
 
 def main():
@@ -621,6 +912,7 @@ def main():
         log("this compositor has no layer-shell; Scorpion shows its own panels")
         return 1
     host = Host()
+    follow_scale(host)
     GLib.idle_add(host.start)
     Gtk.main()
     return 0

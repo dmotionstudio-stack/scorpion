@@ -705,6 +705,7 @@ button.home-act:hover { border-color: var(--accent); }
 .files-row:hover { background: var(--panel-2); }
 .files-row.selected { background: color-mix(in srgb, var(--accent) 22%, transparent); }
 .files-row.faded { opacity: .6; }
+.files-row .ico-folder { width: 20px; height: 17px; }
 .files-row .ico { width: 18px; height: 18px; fill: none; stroke: var(--muted); stroke-width: 1.8; stroke-linejoin: round; }
 .files-row.dir .ico { stroke: var(--accent-text, var(--accent)); }
 .files-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1310,3 +1311,94 @@ body.lite-compact .ix-stage { background: radial-gradient(circle closest-side at
 /* The floating voice is up and this window cannot be seen: nothing moves in it. */
 body.unseen *, body.unseen *::before, body.unseen *::after { animation-play-state: paused !important; }
 body.lite #orb-float-row { display: none; }
+
+/* Scorpion OS's accessibility choices (Settings, Look). */
+html[data-theme][data-contrast] { --muted: var(--text); --border: var(--text); }
+html[data-contrast] :focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
+html[data-still] *, html[data-still] *::before, html[data-still] *::after { animation: none !important; transition: none !important; }
+
+/* Scorpion OS's Settings: the tail spine down the side, and cut-cornered rows. */
+.main { position: relative; }
+.os-spine[hidden] { display: none; }
+.os-spine { position: absolute; left: 0; top: 0; bottom: 0; width: 220px; box-sizing: border-box; overflow: hidden auto; display: flex; flex-direction: column; gap: 3px; padding: 12px 10px; border-right: 1px solid var(--border); z-index: 2; }
+.os-spine .os-find { flex: none; width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; margin-bottom: 8px; }
+.os-node { display: flex; align-items: center; gap: 10px; flex: none; padding: 8px 12px; background: none; border: 0; border-radius: 8px; cursor: pointer; color: var(--text); text-align: left; font-family: var(--font-title, var(--font-ui)); }
+.os-node[hidden] { display: none; }
+.os-node svg { width: 18px; height: 18px; flex: none; fill: none; stroke: var(--accent); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.os-node:hover { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.os-node.active { background: var(--accent); color: var(--accent-ink, #141006); font-weight: 600; }
+.os-node.active svg { stroke: var(--accent-ink, #141006); }
+body.os-settings .main > .settings-header, body.os-settings .main > .view { margin-left: 220px; }
+body.os-settings #view-settings h1 { font-family: var(--font-title, var(--font-display)); }
+.os-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 2px; border-bottom: 1px solid var(--border); max-width: 640px; }
+.os-row > span:first-child { display: flex; flex-direction: column; min-width: 0; }
+.os-row input[type="range"] { width: 240px; accent-color: var(--accent); }
+.os-switch { width: 42px; height: 18px; border: 0; padding: 0; cursor: pointer; background: var(--border); position: relative; clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%); }
+.os-switch::after { content: ''; position: absolute; left: 6px; top: 4px; width: 12px; height: 10px; background: var(--muted); }
+.os-switch[aria-checked="true"] { background: var(--accent); }
+.os-switch[aria-checked="true"]::after { left: auto; right: 6px; background: var(--accent-ink, #141006); }
+.os-tools { margin-top: 14px; }
+.os-join { padding: 8px 0; max-width: 420px; }
+/* Scorpion OS: the main window is Scorpion AI, with its own menu down the side (app.js). */
+.ai-nav[hidden] { display: none; }
+.ai-nav { position: fixed; inset: 0 auto 0 0; z-index: 5; box-sizing: border-box; width: 190px; padding: 12px 10px; display: flex; flex-direction: column; gap: 2px; border-right: 1px solid var(--border); background: var(--bg); }
+.ai-nav button { flex: none; display: flex; align-items: center; gap: 10px; padding: 9px 12px; border: 0; border-radius: 9px; background: none; color: var(--text); font: inherit; font-family: var(--font-title, var(--font-ui)); text-align: left; cursor: pointer; }
+.ai-nav button:hover { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.ai-nav button[aria-current] { background: var(--accent); color: var(--accent-ink, #141006); }
+.ai-nav svg { flex: none; width: 18px; height: 18px; fill: none; stroke: var(--accent); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.ai-nav button[aria-current] svg { stroke: currentColor; }
+.ai-chats { flex: 1; min-height: 0; display: flex; flex-direction: column; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
+.ai-chats [data-ai="new"] { color: var(--accent); }
+.ai-chats .threads { flex: 1; min-height: 0; overflow-y: auto; }
+body.os-desktop .app { grid-template-columns: 1fr; }
+body.os-desktop .sidebar, body.os-desktop .sidebar-toggle { display: none; }
+/* On the OS desktop Scorpion is an ordinary window, so "start in full screen" has no meaning. */
+body.os-desktop #full-field { display: none; }
+body.ai-app { --ai-nav: 190px; }
+body.ai-app .main { margin-left: var(--ai-nav); }
+body.ai-app .interact { left: var(--ai-nav); }
+body.ai-app :is(#homebar, #topbar-home, #settings-home, #back-to-chat, #os-spine, #settings-groups) { display: none !important; }
+@media (max-width: 760px) {
+  body.ai-app { --ai-nav: 58px; }
+  .ai-nav { width: 58px; padding: 12px 8px; }
+  .ai-nav span, .ai-chats { display: none; }
+}
+/* Scorpion OS's Settings: a page of cards under the category's name, as desktop systems lay it out. */
+body.os-settings #view-settings h1 { font-size: 26px; margin-bottom: 14px; }
+body.os-settings #view-settings [data-sec], body.os-settings .os-row { box-sizing: border-box; max-width: 760px; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; margin: 0 0 8px; }
+body.os-settings #view-settings [data-sec] [data-sec], body.os-settings #view-settings [data-sec] .os-row { border: 0; background: none; padding: 8px 0; }
+body.os-settings #view-settings [data-sec].hidden { display: none; }
+/* Accounts, Power and sleep, Default apps, Language and keyboard, Storage (os-pages.js): several cards on a page. */
+body.os-settings #view-settings .os-page[data-sec] { background: none; border: 0; padding: 0; }
+body.os-settings #view-settings .os-page:is(.sec-off, .hidden) { display: none; }
+.os-page[aria-busy="true"] { opacity: .6; cursor: progress; }
+.os-card { box-sizing: border-box; max-width: 760px; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 4px 16px; margin: 0 0 10px; }
+body.os-settings #view-settings .os-card > .os-row { border-radius: 0; margin: 0; padding: 10px 0; max-width: none; }
+body.os-settings #view-settings .os-card > * + .os-row { border-top: 1px solid var(--border); }
+.os-row .os-select { width: auto; max-width: 260px; min-width: 130px; }
+.os-row .text-input[data-keep] { width: 220px; }
+.os-short { width: 90px; }
+.os-row > .os-me:first-child { display: flex; flex-direction: row; align-items: center; gap: 12px; }
+.os-me > span:last-child { display: flex; flex-direction: column; }
+.os-face { width: 46px; height: 46px; flex: none; display: grid; place-items: center; overflow: hidden; border-radius: 50%; background: var(--accent); color: var(--accent-ink, #141006); }
+.os-face img { width: 100%; height: 100%; object-fit: cover; }
+.os-face svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.os-form { display: flex; flex-direction: column; gap: 10px; max-width: 380px; padding: 6px 0 14px; }
+.os-form label:not(.check) { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.os-disk { padding: 12px 0; }
+.os-disk .between { justify-content: space-between; }
+.os-bar { display: flex; height: 14px; margin-top: 8px; border-radius: 7px; overflow: hidden; background: var(--border); }
+.os-bar i { height: 100%; min-width: 2px; }
+.os-dot { display: inline-block; width: 10px; height: 10px; margin-right: 8px; border-radius: 3px; }
+.part-apps { background: var(--accent); } .part-models { background: #d8761f; } .part-files { background: #8fb339; } .part-system { background: #a39d8b; } .part-bin { background: #c8443a; }
+.os-user { font-family: var(--font-title, var(--font-ui)); font-weight: 600; padding: 4px 12px 10px; }
+
+/* Scorpion OS: a page in its own window has the window's title bar, not the app's ways around. */
+body.page-window .app { grid-template-columns: 1fr; }
+body.page-sidemenu #settings-header, body.page-sidemenu #os-spine { display: none; }
+/* No list of categories in these windows, so no room kept for it. */
+body.os-settings:is(.page-sidemenu, .ai-app) .main > :is(.settings-header, .view) { margin-left: 0; }
+#sidemenu-frame { display: block; width: 100%; height: 420px; border: 0; } /* sidemenu.js makes it as tall as its content */
+body.page-sidemenu.os-settings #view-settings [data-sec] { max-width: none; }
+body.page-settings #settings-header:not(:has(.stabs:not(.hidden))) { border-color: transparent; padding-block: 0; }
+body.page-window .sidebar, body.page-window .sidebar-toggle, body.page-window #homebar, body.page-window #settings-home, body.page-window #back-to-chat { display: none; }

@@ -6,7 +6,7 @@
 crashes=0
 first=$(date +%s)
 while :; do
-  /usr/bin/scorpion --shell --ozone-platform=x11 "$@"
+  /usr/bin/scorpion --shell --ozone-platform=x11 --force-device-scale-factor=1 "$@"
   code=$?
   [ "$code" -eq 0 ] && exec labwc --exit
   now=$(date +%s)

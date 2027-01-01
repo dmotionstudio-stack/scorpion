@@ -74,7 +74,8 @@ export const railThickness = (e = railEdge()) => {
 // keeps no room.
 export const taskbarInsets = () => {
   const none = { top: 0, right: 0, bottom: 0, left: 0 };
-  if (deps?.autoHide?.() || (!hostMode && !mode && !railFloats)) return none;
+  // Scorpion OS's tail sits in a corner and takes no room.
+  if (deps?.autoHide?.() || (hostMode && deps?.tail?.()) || (!hostMode && !mode && !railFloats)) return none;
   return { ...none, [railEdge()]: railThickness() };
 };
 const file = (name) => path.join(deps.dataDir, name);
@@ -88,6 +89,9 @@ export function recordShellStart(now = Date.now()) {
   return starts.length >= 3;
 }
 export function clearShellStarts() { fs.rmSync(file('shell-starts.json'), { force: true }); }
+
+// Drawn by Scorpion OS's native shell host.
+export const hosted = () => hostMode;
 
 // The bar only as Scorpion's desktop; floating, it's the rail.
 const barLayout = () => Boolean(mode) && layout === 'bar';
@@ -126,7 +130,7 @@ const windowOptions = (title) => ({
 });
 function createWindows() {
   layout = deps.getLayout?.() === 'bar' ? 'bar' : 'orbit';
-  if (hostMode) return;
+  if (hostMode || deps.hostExpected?.()) return; // Scorpion OS: the shell's tail is the taskbar, never our rail
   taskbar?.destroy(); // a floating rail makes way for the desktop's own
   railFloats = false;
   makeTaskbar();
@@ -340,11 +344,13 @@ export async function startShell(kind) {
   if (kind === 'shell') {
     // The desktop: Scorpion's home screen, filling the screen above the taskbar.
     const main = deps.getMainWindow();
-    main?.maximize();
+    const plain = Boolean(deps.plainDesktop?.());
+    if (!plain) main?.maximize();
     // The desktop keeps listening for gestures and the wake word while apps
     // are in front of it.
     main?.webContents.setBackgroundThrottling(false);
-    deps.showView('desktop', { signin: true });
+    // Scorpion OS is a desktop of its own: Scorpion's window waits until it is asked for.
+    if (!plain) deps.showView('desktop', { signin: true });
     win.runStartupApps().catch(() => {});
     // Running steadily for two minutes: not a crash loop.
     setTimeout(clearShellStarts, 2 * 60_000);

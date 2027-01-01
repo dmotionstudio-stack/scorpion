@@ -1,0 +1,4 @@
+#!/bin/sh
+# Opens a folder (your home folder if none is given) in Scorpion's own Files.
+# Scorpion is already running as the desktop: this hands the folder to it.
+exec scorpion --files="$(realpath -m -- "${1:-$HOME}")"

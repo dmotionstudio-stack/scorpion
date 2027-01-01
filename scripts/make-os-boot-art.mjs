@@ -1,7 +1,8 @@
 // Scorpion OS boot art: the same gold kunai as the app icon (scripts/make-icon.mjs),
 // at its own 45-degree angle, on a transparent background, for the boot splash
 // (Plymouth), the themed boot menu (GRUB) and the installer slideshow — one logo
-// across all three, matching the app icon's shape and angle. It does not move.
+// across all three, matching the app icon's shape and angle. It does not move;
+// on the boot splash a ring turns around it and a glow behind it breathes.
 //   node scripts/make-os-boot-art.mjs           (writes the PNG)
 //   node scripts/make-os-boot-art.mjs --check    (exit 1 if the file is missing/invalid)
 import fs from 'node:fs';
@@ -21,11 +22,11 @@ const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 
 // A minimal RGBA PNG encoder (same approach as make-icon.mjs), so there are no
 // image dependencies. `shade(x, y) -> [r, g, b, a]` with x, y and a in 0..1.
-function png(N, shade) {
-  const px = Buffer.alloc(N * N * 4);
-  for (let j = 0; j < N; j++) {
+function png(N, shade, H = N) { // N wide, H high
+  const px = Buffer.alloc(N * H * 4);
+  for (let j = 0; j < H; j++) {
     for (let i = 0; i < N; i++) {
-      const [r, g, b, a] = shade((i + 0.5) / N, (j + 0.5) / N);
+      const [r, g, b, a] = shade((i + 0.5) / N, (j + 0.5) / H);
       const o = (j * N + i) * 4;
       px[o] = Math.round(r); px[o + 1] = Math.round(g); px[o + 2] = Math.round(b); px[o + 3] = Math.round(clamp(a) * 255);
     }
@@ -39,9 +40,9 @@ function png(N, shade) {
     return Buffer.concat([len, td, c]);
   };
   const ihdr = Buffer.alloc(13);
-  ihdr.writeUInt32BE(N, 0); ihdr.writeUInt32BE(N, 4); ihdr[8] = 8; ihdr[9] = 6;
-  const raw = Buffer.alloc(N * (N * 4 + 1));
-  for (let j = 0; j < N; j++) px.copy(raw, j * (N * 4 + 1) + 1, j * N * 4, (j + 1) * N * 4);
+  ihdr.writeUInt32BE(N, 0); ihdr.writeUInt32BE(H, 4); ihdr[8] = 8; ihdr[9] = 6;
+  const raw = Buffer.alloc(H * (N * 4 + 1));
+  for (let j = 0; j < H; j++) px.copy(raw, j * (N * 4 + 1) + 1, j * N * 4, (j + 1) * N * 4);
   return Buffer.concat([
     Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
     chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw, { level: 9 })), chunk('IEND', Buffer.alloc(0)),
@@ -83,12 +84,49 @@ function kunai(N) {
   };
 }
 
+// The splash's ring: a dim circle with a gold comet on it, one picture for each
+// step of a turn. And the soft glow that breathes behind the kunai.
+const RING_FRAMES = 30;
+const ringFrame = (turn) => (x, y) => {
+  const dx = x - 0.5, dy = y - 0.5, N = 280;
+  const a = clamp(1.5 - Math.abs(Math.hypot(dx, dy) - 0.45) * N); // a line about 3 pixels wide
+  const behind = ((turn - Math.atan2(dy, dx) / (2 * Math.PI)) % 1 + 1) % 1; // how far behind the comet's head
+  const tail = clamp(1 - behind / 0.33);
+  return [...mix([74, 58, 8], YELLOW, tail), a];
+};
+const glow = (x, y) => [...YELLOW, 0.42 * clamp(1 - Math.hypot(x - 0.5, y - 0.5) * 2) ** 2];
 const kunaiPng = png(256, kunai(256));
+
+// The same kunai on the sign-in screen, the lock screen and as the system's picture.
+const over = (top, under) => { // [r, g, b, a] laid on another
+  const a = top[3] + under[3] * (1 - top[3]);
+  return a ? [...[0, 1, 2].map((i) => (top[i] * top[3] + under[i] * under[3] * (1 - top[3])) / a), a] : [0, 0, 0, 0];
+};
+const halo = (strength) => (x, y) => [...YELLOW, strength * clamp(1 - Math.hypot(x - 0.5, y - 0.5) * 2) ** 2];
+const mark = (size, strength = 0.3) => { const k = kunai(size), h = halo(strength); return (x, y) => over(k(x, y), h(x, y)); };
+// A full screen: the dark backdrop, the kunai `size` pixels square with its middle at `cy` down the screen.
+function screenArt(W, H, size, cy) {
+  const m = mark(size, 0.2);
+  return png(W, (x, y) => {
+    const d = clamp(Math.hypot((x - 0.5) * 1.2, y - cy));
+    const back = [...mix([22, 21, 26], [10, 10, 11], d), 1];
+    const u = (x - 0.5) * W / size + 0.5, v = (y - cy) * H / size + 0.5;
+    return u < 0 || u > 1 || v < 0 || v > 1 ? back : over(m(u, v), back);
+  }, H);
+}
 // One logo for all three surfaces: the boot splash (Plymouth), the boot menu
 // (GRUB, which reads this at build time) and the installer slideshow.
 const outputs = [
   [path.join(themeDir, 'kunai.png'), kunaiPng],
   [path.join(brandDir, 'kunai.png'), kunaiPng],
+  // Sign-in: above the login box, which sits in the middle. Lock: above swaylock's ring.
+  [path.join(root, 'os/rootfs/usr/share/scorpion/greeter.png'), screenArt(1920, 1080, 280, 0.22)],
+  [path.join(root, 'os/rootfs/usr/share/scorpion/lock.png'), screenArt(1200, 720, 240, 0.235)],
+  [path.join(root, 'os/rootfs/usr/share/scorpion/boot/logo.png'), png(200, mark(200))],
+  [path.join(brandDir, 'logo.png'), png(1024, mark(1024))],
+  [path.join(brandDir, 'logo-small.png'), png(128, mark(128))],
+  [path.join(themeDir, 'glow.png'), png(300, glow)],
+  ...Array.from({ length: RING_FRAMES }, (_, i) => [path.join(themeDir, `ring-${i}.png`), png(280, ringFrame(i / RING_FRAMES))]),
 ];
 
 if (check) {

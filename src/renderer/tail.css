@@ -1,0 +1,51 @@
+/* Scorpion's tail (tail.html): armored segments curling out of a corner. The
+   window is transparent; only the tail and its little card are painted. */
+:root { --accent: #f5c518; }
+html, body.tail { margin: 0; height: 100%; overflow: hidden; background: transparent; }
+html { background-image: linear-gradient(transparent, transparent); }
+body.tail { color: var(--shell-ink, #f7f2df); font: 12px/1.25 var(--font-ui); user-select: none; }
+.tail button { position: absolute; box-sizing: border-box; margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.tail button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tail [hidden] { display: none !important; }
+#spine { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+#spine-line { stroke: var(--accent); stroke-width: 4; stroke-opacity: .4; }
+
+.seg { left: 0; top: 0; width: 64px; height: 64px; border-radius: 50%; }
+.seg .plate { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.plate path, .plate circle { fill: var(--shell-panel, #15130d); stroke: var(--accent); stroke-width: 1.6; }
+.plate .ridge { fill: none; stroke: currentColor; stroke-opacity: .4; }
+.seg .face { position: absolute; inset: 24%; display: grid; place-items: center; }
+.seg img { width: 100%; height: 100%; object-fit: contain; }
+.seg .initial { font-size: 17px; font-weight: 600; }
+.seg.active .plate path, .seg.active .plate circle { fill: color-mix(in srgb, var(--accent) 45%, #15130d); }
+.seg:hover .plate { filter: brightness(1.35); }
+.seg.running::after { content: ""; position: absolute; left: 50%; bottom: -2px; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: var(--accent); }
+.seg .name { position: absolute; left: 50%; top: 100%; transform: translateX(-50%); max-width: 90px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 10px; text-shadow: 0 1px 3px #000; }
+body:not(.names) .seg .name { display: none; }
+
+.base { z-index: 2; clip-path: polygon(50% 0, 93% 25%, 93% 75%, 50% 100%, 7% 75%, 7% 25%); }
+.tail .base { background: var(--accent); }
+.base svg { width: 62%; height: 62%; fill: #141006; }
+.base .ring { fill: none; stroke: #141006; stroke-width: 2.4; }
+.sting { z-index: 1; width: 96px; height: 70px; pointer-events: none; }
+.sting svg { width: 100%; height: 100%; overflow: visible; }
+.sting .needle, .sting .eye { fill: var(--accent); }
+.sting .bulb { fill: var(--shell-panel, #15130d); stroke: var(--accent); stroke-width: 1.8; }
+.sting svg * { pointer-events: auto; }
+body.glow .sting svg { filter: drop-shadow(0 0 8px color-mix(in srgb, var(--accent) 80%, transparent)); }
+
+/* The voice, on the stinger: rings while listening, a turning dashed ring
+   while thinking, waves while speaking. */
+.sting::after { content: ""; position: absolute; left: 4px; top: 16px; width: 48px; height: 48px; box-sizing: border-box; border-radius: 50%; border: 2px solid var(--accent); opacity: 0; pointer-events: none; }
+.sting[data-voice="listening"]::after { animation: ring 1.2s ease-out infinite; }
+.sting[data-voice="thinking"]::after { opacity: .9; border-style: dashed; animation: turn 2.4s linear infinite; }
+.sting[data-voice="speaking"]::after { border-style: dashed; animation: ring .7s ease-out infinite; }
+@keyframes ring { from { transform: scale(.6); opacity: 1; } to { transform: scale(1.5); opacity: 0; } }
+@keyframes turn { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .sting::after { animation: none !important; } .sting:not([data-voice="idle"])[data-voice]::after { opacity: 1; } }
+
+/* A minimized window waits on the tail; it drops in when it is put there. */
+.seg.min .face { opacity: .65; }
+.seg.arrive .face { animation: arrive .55s cubic-bezier(.2, 1.5, .4, 1); }
+@keyframes arrive { from { transform: translateY(-46px) scale(1.8); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .seg.arrive .face { animation: none; } }

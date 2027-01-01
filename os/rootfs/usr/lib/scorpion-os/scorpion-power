@@ -1,0 +1,152 @@
+#!/usr/bin/python3
+"""The lid, the power button and a low battery, as chosen in Settings → Power and sleep.
+
+  (nothing)          runs with the session (scorpion-power.service)
+  key                the power button was pressed (labwc's XF86PowerOff)
+  sleep battery|ac   sleeps, if the computer runs on that kind of power now (scorpion-idle)
+
+systemd-logind handles the lid and the button itself (sleep, shut down). Where something else was chosen, this holds
+logind back for as long as the session runs, so the sign-in screen keeps its usual ones.
+"""
+import glob
+import importlib.machinery
+import importlib.util
+import json
+import os
+import signal
+import subprocess
+import sys
+
+LOW = 20  # percent
+LOCK = "/usr/lib/scorpion-os/scorpion-lock"
+CONFIG = os.path.join(os.path.dirname(os.path.realpath(__file__)), "scorpion-session-config")
+PROFILES = ("net.hadess.PowerProfiles", "/net/hadess/PowerProfiles", "net.hadess.PowerProfiles")
+
+
+def prefs():
+    sys.dont_write_bytecode = True
+    loader = importlib.machinery.SourceFileLoader("session_config", CONFIG)
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader("session_config", loader))
+    loader.exec_module(module)
+    return module.load()
+
+
+def read(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+def supplies(root="/sys/class/power_supply"):
+    """(plugged in, battery percent or None)."""
+    online, seen, level = False, False, None
+    for d in sorted(glob.glob(root + "/*")):
+        kind = read(d + "/type")
+        if kind in ("Mains", "USB"):
+            seen, online = True, online or read(d + "/online") == "1"
+        elif kind == "Battery" and read(d + "/scope") != "Device" and level is None and read(d + "/capacity").isdigit():
+            level = int(read(d + "/capacity"))
+    return (online if seen else level is None), level
+
+
+def held_back(chosen):
+    """What logind must leave alone."""
+    return [w for w, off in (("handle-lid-switch", chosen["lid"] != "sleep"), ("handle-power-key", chosen["powerKey"] != "shutdown")) if off]
+
+
+def act(what):
+    if what == "sleep":
+        subprocess.run(["systemctl", "suspend"], check=False)
+    elif what == "shutdown":
+        subprocess.run(["systemctl", "poweroff"], check=False)
+    elif what == "lock":
+        subprocess.run([LOCK], check=False)
+    elif what == "ask":
+        subprocess.run(["scorpion", "--panel=power"], check=False)
+
+
+def screens():
+    return sum(read(p) == "connected" for p in glob.glob("/sys/class/drm/*/status"))
+
+
+class Saver:
+    """Below the limit on battery: the saver power mode; plugged in again, the one from before."""
+
+    def __init__(self, get, put):
+        self.get, self.put, self.before = get, put, None
+
+    def look(self, plugged, level):
+        if not plugged and level is not None and level < LOW and self.before is None:
+            now = self.get()
+            if now and now != "power-saver":
+                self.before = now
+                self.put("power-saver")
+        elif plugged and self.before is not None:
+            if self.get() == "power-saver":
+                self.put(self.before)
+            self.before = None
+
+
+def run():
+    from gi.repository import Gio, GLib
+
+    chosen = prefs()
+    bus = Gio.bus_get_sync(Gio.BusType.SYSTEM)
+    held = []
+    what = held_back(chosen)
+    if what:
+        args = GLib.Variant("(ssss)", (":".join(what), "Scorpion OS", "Chosen in Settings, Power and sleep", "block"))
+        _, fds = bus.call_with_unix_fd_list_sync("org.freedesktop.login1", "/org/freedesktop/login1", "org.freedesktop.login1.Manager",
+                                                 "Inhibit", args, GLib.VariantType("(h)"), 0, -1, None, None)
+        held.append(fds.get(0))  # held until this program ends
+
+    def profile(value=None):
+        name = GLib.Variant("s", "ActiveProfile")
+        target = PROFILES[:2] + ("org.freedesktop.DBus.Properties",)
+        try:
+            if value is None:
+                return bus.call_sync(*target, "Get", GLib.Variant.new_tuple(GLib.Variant("s", PROFILES[2]), name), None, 0, 3000, None).unpack()[0]
+            bus.call_sync(*target, "Set", GLib.Variant("(ssv)", (PROFILES[2], "ActiveProfile", GLib.Variant("s", value))), None, 0, 3000, None)
+        except GLib.Error as err:
+            print("scorpion-power:", err.message, file=sys.stderr)
+        return None
+
+    saver = Saver(profile, profile)
+
+    def changed(_bus, _sender, _path, _iface, _signal, params):
+        now = params.unpack()[1]
+        # With another screen connected the computer is in use with its lid closed.
+        if now.get("LidIsClosed") and chosen["lid"] in ("lock", "shutdown") and screens() < 2:
+            act(chosen["lid"])
+        look()
+
+    def look():
+        if chosen["saverLow"] is True:
+            saver.look(*supplies())
+        return True
+
+    bus.signal_subscribe("org.freedesktop.UPower", "org.freedesktop.DBus.Properties", "PropertiesChanged", None, None, 0, changed)
+    look()
+    GLib.timeout_add_seconds(60, look)
+    loop = GLib.MainLoop()
+    GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, loop.quit)
+    print("scorpion-power:", json.dumps({"holding": what}), flush=True)
+    loop.run()
+
+
+def main(args):
+    if not args:
+        run()
+    elif args[0] == "key":
+        act(prefs()["powerKey"])
+    elif args[0] == "sleep" and len(args) == 2:
+        if supplies()[0] == (args[1] == "ac"):
+            act("sleep")
+    else:
+        sys.exit(__doc__)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

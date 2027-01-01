@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' scorpion:; img-src 'self' scorpion: data:; style-src 'self' scorpion: 'unsafe-inline'">
+  <title>Scorpion tail</title>
+  <link rel="stylesheet" href="themes.css">
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="tail.css">
+  <script src="shell-bridge.js"></script>
+  <script type="module" src="tail.js"></script>
+</head>
+<body class="tail">
+  <svg id="spine" aria-hidden="true"><polyline id="spine-line" fill="none"/></svg>
+  <nav id="segments" aria-label="Pinned apps and open windows"></nav>
+  <button id="base" class="base" title="Start"><svg viewBox="-24 -28 48 56" aria-hidden="true"><g transform="rotate(45)"><path d="M0-22 8-6 0 4-8-6Z"/><rect x="-2" y="4" width="4" height="9"/><circle class="ring" cy="17" r="4"/></g></svg></button>
+  <button id="sting" class="sting" title="Talk to Scorpion"><svg viewBox="-28 -40 96 70" aria-hidden="true"><g id="sting-art"><path class="needle" d="M14 9C40 20 62 2 54-36C50-14 38-6 16-10Z"/><ellipse class="bulb" rx="23" ry="18"/><circle class="eye" r="6"/></g></svg></button>
+</body>
+</html>

@@ -33,4 +33,6 @@ test("only an app's only window fills the screen", () => {
   const dialog = w('3', 'notepad.exe');
   assert.equal(shouldFill(dialog, [w('1', 'notepad.exe'), dialog]), false);
   assert.equal(shouldFill(w('9', 'scorpion.exe', { self: true }), []), false);
+  const question = w('10', 'Scorpion');
+  assert.equal(shouldFill(question, [question]), false, "a question of Scorpion's own keeps its size");
 });
