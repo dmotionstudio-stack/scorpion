@@ -8,10 +8,13 @@ export function folderOf(url) {
   try { return m ? decodeURIComponent(m[1]) : ''; } catch { return ''; }
 }
 
+export const contactsPage = () => `${base}contacts.html`;
+
 export function createAppWindows({ BrowserWindow, screen, preload, background = () => '#0e0d0b', icon, onChange = () => {}, savedBounds = () => null, rememberBounds = () => {} }) {
   const folders = new Set();
+  const contacts = new Set();
   const alive = (w) => Boolean(w && !w.isDestroyed());
-  const all = () => [...folders].filter(alive);
+  const all = () => [...folders, ...contacts].filter(alive);
   const front = (w) => { if (w.isMinimized()) w.restore(); w.show(); w.focus(); return w; };
 
   function make(url, { title, width, height, minWidth, minHeight, key }) {
@@ -46,6 +49,17 @@ export function createAppWindows({ BrowserWindow, screen, preload, background = 
       w.on('closed', () => folders.delete(w));
       return w;
     },
+    // Contacts (contacts.html): one window, brought forward again if already open.
+    openContacts() {
+      const open = [...contacts].find(alive);
+      if (open) return front(open);
+      const w = make(contactsPage(), { title: 'Contacts', width: 760, height: 560, minWidth: 420, minHeight: 320, key: 'contacts' });
+      contacts.add(w);
+      w.on('closed', () => contacts.delete(w));
+      return w;
+    },
+    // Which app a window by this title belongs to, for the taskbar's window list.
+    kindOf: (title) => ([...contacts].some((w) => alive(w) && w.getTitle() === title) ? 'contacts' : 'folder'),
     send(channel, payload) { for (const w of all()) w.webContents.send(channel, payload); },
     close() { for (const w of all()) w.destroy(); },
   };

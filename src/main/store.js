@@ -196,6 +196,7 @@ export const paths = {
   get models() { return path.join(dataDir, 'models'); },
   get rag() { return path.join(dataDir, 'rag'); },
   get settings() { return path.join(dataDir, 'settings.json'); },
+  get contacts() { return path.join(dataDir, 'contacts.json'); }, // the Contacts app's address book
   thread(id) { return path.join(dataDir, 'threads', `${safeId(id)}.json`); },
 };
 

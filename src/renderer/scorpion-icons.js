@@ -32,6 +32,16 @@ export function folderSvg(kind = 'plain') {
     + '</svg>';
 }
 
+// The Contacts app's icon (its own window, the start menu and the tail).
+export function contactsSvg() {
+  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 84 68" aria-hidden="true">'
+    + '<rect x="6" y="6" width="72" height="56" rx="9" fill="#141006" stroke="#f5c518" stroke-width="4"/>'
+    + '<circle cx="34" cy="28" r="10" fill="#f5c518"/>'
+    + '<path d="M18 52q2-14 16-14t16 14z" fill="#f5c518"/>'
+    + '<path d="M58 24h12M58 34h12M58 44h8" fill="none" stroke="#f5c518" stroke-width="4" stroke-linecap="round"/>'
+    + '</svg>';
+}
+
 // Window buttons as small plates of the tail, in a 26 × 26 cell.
 const PLATE = 'M5 2Q18-2 30 2Q36 14 30 25Q18 34 5 25Q11 14 5 2Z';
 const SIGNS = {

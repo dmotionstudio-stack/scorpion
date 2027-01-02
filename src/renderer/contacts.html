@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en" data-theme="classic">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'">
+  <title>Contacts</title>
+  <link rel="stylesheet" href="themes.css">
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="contacts.css">
+  <script type="module" src="contacts.js"></script>
+</head>
+<body>
+  <header class="bar">
+    <span class="app-title">Contacts</span>
+    <span class="spacer"></span>
+    <input id="search" type="search" placeholder="Search name, phone, email" aria-label="Search contacts" autocomplete="off">
+    <button type="button" id="new" class="btn primary">New contact</button>
+  </header>
+  <main>
+    <nav id="list" aria-label="Contacts"></nav>
+    <section id="detail" aria-live="polite"></section>
+  </main>
+  <footer id="status" aria-live="polite"></footer>
+</body>
+</html>
