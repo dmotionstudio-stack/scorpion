@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseDisplays, screenChoice, screenKey, screenSteps, screenPlace, DISPLAY_SCALES, DISPLAY_TRANSFORMS } from '../src/main/os-pages.js';
+import { parseDisplays, screenChoice, screenKey, screenSteps, screenPlace, mainScreen, layoutScreens, DISPLAY_SCALES, DISPLAY_TRANSFORMS } from '../src/main/os-pages.js';
 import { cleanPrefs, isPref } from '../src/main/os-prefs.js';
 import { PAGES } from '../src/renderer/os-pages.js';
 
@@ -102,12 +102,33 @@ test('a screen keeps its place, and can be put next to the main one', () => {
   const outs = parseDisplays(TWO);
   const [main, side] = outs;
   assert.deepEqual([main.x, main.y, side.x, side.y], [0, 0, 1920, 0], 'positions are read');
-  assert.deepEqual([screenChoice(main).x, screenChoice(main).y], [0, 0], 'the place is part of the choice');
   assert.equal(screenPlace(side, main), 'right');
   assert.equal(screenPlace(parseDisplays(['X "X"', '  Enabled: yes', '  Modes:', '    800x600 px, 60.000000 Hz (current)', '  Position: 0,-600', '  Scale: 1.000000'].join('\n'))[0], main), 'above');
   // Moving the side screen below the main one is a single --pos step.
   const want = { [side.name]: { ...screenChoice(side), x: 0, y: 1080 } };
   assert.deepEqual(screenSteps(outs, (o) => want[o.name] || null), [['--output', 'HDMI-A-1', '--pos', '0,1080']]);
+});
+
+test('screens are placed side by side: turned, resized, three of them, and never at a negative place', () => {
+  const screen = (name, more = {}) => ({ name, label: name, on: true, w: 1920, h: 1080, refresh: 60, scale: 1, transform: 'normal', x: 0, y: 0, ...more });
+  const main = screen('A');
+  const place = (outs, sides, m = main) => layoutScreens(outs, m, (o) => sides[o.name]);
+  assert.deepEqual(place([main, screen('B')], { B: 'left' }), { A: { x: 1920, y: 0 }, B: { x: 0, y: 0 } }, 'the main one moves over instead');
+  const up = screen('B', { transform: '90' });
+  assert.deepEqual(place([main, up], { B: 'left' }), { A: { x: 1080, y: 0 }, B: { x: 0, y: 0 } }, 'upright: 1080 wide');
+  assert.deepEqual(place([main, up], { B: 'above' }), { A: { x: 0, y: 1920 }, B: { x: 0, y: 0 } });
+  assert.deepEqual(place([main, screen('B'), screen('C')], { B: 'right', C: 'right' }), { A: { x: 0, y: 0 }, B: { x: 1920, y: 0 }, C: { x: 3840, y: 0 } });
+  const big = screen('A', { scale: 2 });
+  assert.deepEqual(place([big, screen('B')], { B: 'right' }, big).B, { x: 960, y: 0 }, 'no gap beside a screen at 200%');
+  assert.deepEqual(place([screen('O', { on: false, w: 0, h: 0 }), main, screen('B')], { B: 'right' }), { A: { x: 0, y: 0 }, B: { x: 1920, y: 0 } }, 'an off screen takes no room');
+  assert.equal(mainScreen([screen('O', { on: false }), screen('L', { x: 0 }), screen('M', { x: 1920 })], { [screenKey(screen('M'))]: { side: 'main' } }).name, 'M', 'the kept main screen, not the one in the corner');
+  assert.equal(mainScreen([screen('O', { on: false }), main]).name, 'A');
+  // The side is kept, and the page names the main screen.
+  const kept = { [screenKey(main)]: { ...screenChoice(main), side: 'main' }, 'B B': { ...screenChoice(up), side: 'left' } };
+  assert.ok(isPref('screens', kept));
+  assert.equal(isPref('screens', { x: { ...screenChoice(main), side: 'under' } }), false);
+  const html = PAGES.display({ brightness: null, canScreens: true, main: 'A', outputs: [{ ...main, x: 1080, modes: [] }, { ...up, modes: [] }] });
+  assert.match(html, /Position of B[\s\S]*selected>Left of A/);
 });
 
 test('the Display page shows night light and, with two screens, the arrangement', () => {
