@@ -1,6 +1,6 @@
 // Scorpion OS's Settings: how Accounts, Power and sleep, Default apps, Language and keyboard, and Storage look. What they do is in
 // src/main/os-pages.js. Each page draws its whole state; a control says its action and value in data-do and data-value (JSON).
-import { batteryLine } from './quick-core.js';
+import { batteryLine, bars } from './quick-core.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 export const sizeText = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(n >= 1e10 ? 0 : 1)} GB` : n >= 1e6 ? `${Math.round(n / 1e6)} MB` : n > 0 ? 'less than 1 MB' : '0 MB');
@@ -22,6 +22,91 @@ const PERSON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="
 const WAITS = [60, 300, 600, 900, 1800, 3600, 7200, 0].map((s) => [s, waitText(s)]);
 
 export const PAGES = {
+  // The native Network page: Wi-Fi (join/scan kept, plus hidden networks), the active
+  // connection, manual IPv4/IPv6 with the try/keep/undo safety, saved networks, VPNs,
+  // a hotspot and a system proxy. Everything a control does goes to NETWORK_ACTIONS.
+  network({ wifi, active, ip, saved, vpn, hotspot, proxy, trying }, ui) {
+    const bar = (sig) => `<span style="display:inline-flex;gap:2px;align-items:flex-end;height:12px;vertical-align:middle;margin-right:8px">${[1, 2, 3, 4].map((i) => `<i style="width:3px;height:${i * 3}px;background:var(${i <= bars(sig) ? '--accent' : '--border'})"></i>`).join('')}</span>`;
+    const ask = typeof trying === 'number'
+      ? card(row('Keep these network settings?', `They go back by themselves in <span data-left>${Math.ceil(trying / 1000)}</span> seconds`, group(button('Keep', 'keep', {}, 'primary'), button('Go back', 'undo'))))
+      : '';
+
+    const nets = wifi.networks || [];
+    const netRow = (n) => {
+      const sub = `${n.secure ? 'secured' : 'open'}${n.connected ? ' \u00b7 connected' : ''}`;
+      const ctrl = n.connected ? button('Disconnect', 'wifiDisconnect')
+        : (!n.secure || wifi.known.includes(n.ssid)) ? button('Join', 'wifiConnect', { ssid: n.ssid })
+          : `<button type="button" class="btn small" data-show="join:${esc(n.ssid)}">Join</button>`;
+      return row(`${bar(n.signal)}${esc(n.ssid)}`, sub, ctrl)
+        + (ui.form === `join:${n.ssid}` ? form('wifiConnect', `<input type="hidden" name="ssid" value="${esc(n.ssid)}">${field('Password', 'password', 'password', 'autocomplete="off" required')}`, 'Join') : '');
+    };
+    const wifiCard = wifi.adapter ? card(
+      `<div class="os-row"><span><b>Wi-Fi</b><span class="muted small">${wifi.on ? (wifi.connected ? `Connected to ${esc(wifi.connected)}` : 'On') : 'Off'}</span></span>${toggle('Wi-Fi', wifi.on, 'wifi', {})}</div>`,
+      wifi.on && (wifi.networks === null ? row('Looking for networks\u2026', '') : nets.length ? nets.map(netRow).join('') : row('No networks in range', '')),
+      wifi.on && row('Join a hidden network', "For a network that doesn't show its name", '<button type="button" class="btn small" data-show="hidden">Join\u2026</button>'),
+      wifi.on && ui.form === 'hidden' && form('hiddenJoin', `${field('Network name', 'ssid', 'text', 'required')}${field('Password', 'password', 'password', 'autocomplete="off"')}`, 'Join'),
+      wifi.on && row('Search for networks again', '', button('Search again', 'rescan')),
+    ) : '<p class="muted small">This computer has no Wi-Fi.</p>';
+
+    const activeCard = active ? card(
+      row('This connection', '', `<span class="muted small">${esc(active.name)} \u00b7 ${active.kind === 'wired' ? 'Cable' : 'Wi-Fi'}</span>`),
+      active.ip && row('IP address', '', `<span class="muted small">${esc(active.ip)}</span>`),
+      active.gateway && row('Gateway', '', `<span class="muted small">${esc(active.gateway)}</span>`),
+      active.dns && row('DNS', '', `<span class="muted small">${esc(active.dns)}</span>`),
+    ) : '';
+
+    const ipFamily = (label, fam, m, address, prefix, gateway, dns) => {
+      const act = fam === 6 ? 'ip6' : 'ip4';
+      const manual = m === 'manual';
+      const disabled = m === 'disabled';
+      const text = disabled ? 'Off' : manual ? esc(`${address}/${prefix}`) : 'Automatic';
+      const controls = group(
+        manual || disabled ? button('Use automatic', act, { uuid: active.uuid, method: 'auto' }) : '',
+        disabled ? '' : `<button type="button" class="btn small" data-show="${act}">${manual ? 'Edit' : 'Set a fixed address'}</button>`,
+        fam === 6 && !disabled ? button('Turn off', act, { uuid: active.uuid, method: 'disabled' }) : '',
+        fam === 6 && disabled ? button('Turn on', act, { uuid: active.uuid, method: 'auto' }) : '');
+      const fields = `<input type="hidden" name="uuid" value="${esc(active.uuid)}"><input type="hidden" name="method" value="manual">`
+        + field('IP address', 'address', 'text', `value="${esc(address)}" placeholder="192.168.1.34" required`)
+        + field('Prefix length', 'prefix', 'text', `value="${esc(prefix)}" placeholder="24" inputmode="numeric" required`)
+        + field('Gateway (optional)', 'gateway', 'text', `value="${esc(gateway)}" placeholder="192.168.1.1"`)
+        + field('DNS servers (optional)', 'dns', 'text', `value="${esc(dns)}" placeholder="1.1.1.1, 8.8.8.8"`);
+      return row(label, text, controls) + (ui.form === act ? form(act, fields, 'Save') : '');
+    };
+    const ipCard = active && ip ? card(
+      ipFamily('IPv4', 4, ip.method4, ip.address4, ip.prefix4, ip.gateway4, ip.dns4),
+      ipFamily('IPv6', 6, ip.method6, ip.address6, ip.prefix6, ip.gateway6, ip.dns6),
+    ) : '';
+
+    const savedCard = saved.length ? card(
+      '<div class="os-row"><span><b>Saved networks</b><span class="muted small">Connect automatically when in range</span></span></div>',
+      ...saved.map((c) => row(esc(c.name), c.kind === 'wired' ? 'Cable' : 'Wi-Fi',
+        group(toggle(`Connect to ${esc(c.name)} automatically`, c.autoconnect, 'autoconnect', { uuid: c.uuid }), button('Forget', 'forget', { uuid: c.uuid })))),
+    ) : '';
+
+    const vpnCard = card(
+      `<div class="os-row"><span><b>VPN</b><span class="muted small">Connect through a private network</span></span>${button('Import a VPN\u2026', 'vpnImport')}</div>`,
+      ...vpn.map((v) => row(esc(v.name), `${esc(v.vtype)}${v.active ? ' \u00b7 connected' : ''}`, v.active ? button('Disconnect', 'vpnDisconnect', { uuid: v.uuid }) : button('Connect', 'vpnConnect', { uuid: v.uuid }))),
+      vpn.length ? '' : '<p class="muted small" style="padding:8px 0;margin:0">No VPN yet. Import an OpenVPN (.ovpn) or WireGuard (.conf) file.</p>',
+    );
+
+    const hotspotCard = wifi.adapter ? card(
+      `<div class="os-row"><span><b>Hotspot</b><span class="muted small">${hotspot.on ? `On \u00b7 ${esc(hotspot.ssid)}` : "Share this computer's connection over Wi-Fi"}</span></span>${hotspot.on ? toggle('Hotspot', true, 'hotspot', { on: false }) : '<button type="button" class="btn small" data-show="hotspot">Set up\u2026</button>'}</div>`,
+      !hotspot.on && ui.form === 'hotspot' && form('hotspot', `${field('Network name', 'ssid', 'text', `value="${esc(hotspot.ssid)}" required`)}${field('Password (at least 8 characters)', 'password', 'password', 'minlength="8" autocomplete="off" required')}`, 'Turn on'),
+    ) : '';
+
+    const manualProxy = proxy.mode === 'manual';
+    const proxyCard = card(
+      row('Proxy', manualProxy ? esc(`${proxy.host}:${proxy.port}`) : 'For all apps on this computer',
+        group(manualProxy ? button('Turn off', 'proxy', { mode: 'none' }) : '', `<button type="button" class="btn small" data-show="proxy">${manualProxy ? 'Edit' : 'Set a proxy'}</button>`)),
+      ui.form === 'proxy' && form('proxy', '<input type="hidden" name="mode" value="manual">'
+        + field('Proxy address', 'host', 'text', `value="${esc(proxy.host)}" placeholder="proxy.example.com" required`)
+        + field('Port', 'port', 'text', `value="${esc(proxy.port || '')}" placeholder="8080" inputmode="numeric"`)
+        + field('Ignore these hosts (optional)', 'ignore', 'text', `value="${esc(proxy.ignore)}" placeholder="localhost, 127.0.0.1"`), 'Save'),
+    );
+
+    return ask + wifiCard + activeCard + ipCard + savedCard + vpnCard + hotspotCard + proxyCard;
+  },
+
   accounts({ me, others, guest, autologin, lockAfterSleep, encrypted, live }, ui) {
     const fixed = live ? '' : null; // running from the stick: nothing here would be kept
     return (live ? '<p class="muted">Scorpion OS is running from the USB stick. Install it to have accounts of your own.</p>' : '')

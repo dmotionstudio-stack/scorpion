@@ -5,7 +5,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { run, quickState, isLiveSession, parseDesktopEntry, desktopFiles, listApps, openSettings, levelOf, systemControl, parseVolume, parseBtDevices } from './linux-control.js';
+import { run, quickState, isLiveSession, parseDesktopEntry, desktopFiles, listApps, openSettings, levelOf, systemControl, parseVolume, parseBtDevices,
+  networkInfo, wifiConnect, wifiDisconnect, wifiRadio, wifiRescan, connForget, connAutoconnect, vpnUp, vpnDown, vpnImport,
+  hotspotOn, hotspotOff, setProxy, ipArgs, ipArgsFrom, readIpConfig, applyIp } from './linux-control.js';
 import { cleanPrefs, isPref, LOCALE, DISPLAY_SCALES, DISPLAY_TRANSFORMS, MAX_SCREENS, NIGHT_SCHEDULES, SCREEN_SIDES, SCAN_RESOLUTIONS, SCAN_FORMATS } from './os-prefs.js';
 import { createDrives } from './drives.js';
 import { parseDisks, canModify, diskOf, mountArgs, unmountArgs, powerOffArgs, formatAdminArgs, partitionCreateAdminArgs, partitionDeleteAdminArgs, isDev, FILESYSTEMS } from './os-disks.js';
@@ -1106,8 +1108,59 @@ const PRINTER_ACTIONS = {
   },
 };
 
+// ---------- network (NetworkManager, the native Network page) ----------
+// A change to the IP settings can drop the connection, so it is tried first and
+// goes back by itself if it is not kept — the Display page's safety pattern.
+const NET_TRY_MS = 15_000;
+let netTrial = null; // { uuid, before: the IP args as they were, until, timer }
+async function revertIp() {
+  if (!netTrial) return;
+  const { uuid, before, timer } = netTrial;
+  clearTimeout(timer);
+  try { await applyIp(uuid, before); } catch (err) { console.error('network:', err.message); } finally { netTrial = null; }
+}
+async function tryIp(uuid, family, opts) {
+  if (!uuid) throw new Error('There is no connection to change.');
+  const args = ipArgs(family, opts); // throws on bad input before anything is touched
+  const cfg = await readIpConfig(uuid);
+  const before = netTrial ? netTrial.before : [...ipArgsFrom(cfg, 4), ...ipArgsFrom(cfg, 6)];
+  if (netTrial) clearTimeout(netTrial.timer);
+  await applyIp(uuid, args);
+  netTrial = { uuid, before, until: Date.now() + NET_TRY_MS };
+  netTrial.timer = setTimeout(() => { revertIp().catch((err) => console.error('network:', err.message)); }, NET_TRY_MS);
+  return null;
+}
+function keepNet() {
+  if (!netTrial) throw new Error('The network settings already went back to how they were.');
+  clearTimeout(netTrial.timer);
+  netTrial = null;
+}
+async function network() {
+  return { ...(await networkInfo()), trying: netTrial ? Math.max(0, netTrial.until - Date.now()) : null };
+}
+const on = (v) => v === true || v === 'true';
+const NETWORK_ACTIONS = {
+  wifi: ({ on: x }) => wifiRadio(on(x)),
+  wifiConnect: ({ ssid, password }) => wifiConnect(String(ssid || ''), password),
+  hiddenJoin: ({ ssid, password }) => wifiConnect(String(ssid || ''), password, { hidden: true }),
+  wifiDisconnect: () => wifiDisconnect(),
+  rescan: () => wifiRescan(),
+  forget: ({ uuid }) => connForget(String(uuid || '')),
+  autoconnect: ({ uuid, on: x }) => connAutoconnect(String(uuid || ''), on(x)),
+  vpnConnect: ({ uuid }) => vpnUp(String(uuid || '')),
+  vpnDisconnect: ({ uuid }) => vpnDown(String(uuid || '')),
+  async vpnImport(_, { pickVpn }) { const file = pickVpn && (await pickVpn()); return file ? vpnImport(file) : null; },
+  hotspot: ({ on: x, ssid, password }) => (x === false || x === 'false' ? hotspotOff() : hotspotOn(ssid, password)),
+  proxy: ({ mode, host, port, ignore }) => setProxy({ mode, host, port: Number(port) || 0, ignore }),
+  ip4: ({ uuid, method, address, prefix, gateway, dns }) => tryIp(String(uuid || ''), 4, { method, address, prefix: Number(prefix), gateway, dns }),
+  ip6: ({ uuid, method, address, prefix, gateway, dns }) => tryIp(String(uuid || ''), 6, { method, address, prefix: Number(prefix), gateway, dns }),
+  keep: () => { keepNet(); return 'Kept.'; },
+  undo: async () => { await revertIp(); return null; },
+};
+
 // ---------- the pages ----------
 const PAGES = {
+  network: [network, NETWORK_ACTIONS],
   accounts: [accounts, ACCOUNT_ACTIONS], power: [power, { pref: ({ key, value }) => setPrefs({ [key]: value }) }], defaults: [defaults, DEFAULT_ACTIONS],
   display: [display, DISPLAY_ACTIONS], language: [language, LANGUAGE_ACTIONS], storage: [storage, STORAGE_ACTIONS], backup: [backup, BACKUP_ACTIONS],
   sound: [sound, SOUND_ACTIONS],
