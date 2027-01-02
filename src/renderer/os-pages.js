@@ -105,6 +105,40 @@ export const PAGES = {
     return ask + bright + night + (canScreens ? screens : '<p class="muted small">Screen settings work on Scorpion OS itself.</p>') + arrange;
   },
 
+  devices({ adapter, on, discoverable, devices, nearby, scanning, pairing, receive }) {
+    if (!adapter) return '<p class="muted">No Bluetooth was found on this computer.</p>';
+    const key = (v) => `<p style="font-family:var(--font-mono);font-size:26px;letter-spacing:3px;margin:6px 0;color:var(--accent)">${esc(v)}</p>`;
+    const top = card(`<div class="os-row"><span><b>Bluetooth</b><span class="muted small">${esc(adapter)}</span></span>${toggle('Bluetooth', on, 'power', {})}</div>`,
+      on && row('Let other devices find this computer', 'Needed to pair a phone or receive files', toggle('Let other devices find this computer', discoverable, 'discoverable', {})));
+    if (!on) return top;
+    let pairCard = '';
+    if (pairing) {
+      const title = `Pairing with ${esc(pairing.name || pairing.mac)}`;
+      const p = pairing.prompt;
+      if (p && p.kind === 'confirm') {
+        pairCard = card(`<div class="os-row"><span><b>${title}</b><span class="muted small">${p.value ? 'Check this code matches the one on the other device' : 'Allow this device to pair?'}</span></span></div>${p.value ? key(p.value) : ''}${group(button(p.value ? 'Codes match' : 'Allow', 'pairRespond', { ok: true }, 'primary'), button('Cancel', 'pairRespond', { ok: false }))}`);
+      } else if (p && (p.kind === 'pin' || p.kind === 'passkey')) {
+        pairCard = card(`<div class="os-row"><span><b>${title}</b><span class="muted small">Enter the ${p.kind === 'pin' ? 'PIN' : 'passkey'} shown on the device</span></span></div><form class="os-form row" data-form="pairRespond"><input class="text-input" name="code" inputmode="numeric" autocomplete="off" placeholder="${p.kind === 'pin' ? 'PIN' : 'Passkey'}" aria-label="Code" required><button class="btn small primary">Confirm</button><button type="button" class="btn small" ${data('pairRespond', { ok: false })}>Cancel</button></form>`);
+      } else if (p && p.kind === 'display') {
+        pairCard = card(`<div class="os-row"><span><b>${title}</b><span class="muted small">Type this code on the other device</span></span></div>${key(p.value)}${group(button('Cancel', 'pairRespond', { ok: false }))}`);
+      } else {
+        pairCard = card(`<div class="os-row"><span><b>${title}</b><span class="muted small">Working…</span></span>${group(button('Cancel', 'pairCancel'))}</div>`);
+      }
+    }
+    const dev = (d) => {
+      const sub = d.connected ? `Connected${d.battery != null ? ` \u00b7 ${d.battery}%` : ''}` : (d.type || 'Paired');
+      return row(esc(d.name || d.mac), esc(sub), group(
+        d.connected ? button('Send a file', 'send', { mac: d.mac, name: d.name || d.mac }) : '',
+        d.connected ? button('Disconnect', 'disconnect', { mac: d.mac }) : button('Connect', 'connect', { mac: d.mac }),
+        `<button type="button" class="btn small" ${data('remove', { mac: d.mac })} data-confirm="${esc(`Forget ${d.name || d.mac}? You'll have to pair it again to use it.`)}">Remove</button>`));
+    };
+    const mine = card(row('My devices', (devices || []).length ? '' : 'No paired devices yet', ''), ...(devices || []).map(dev));
+    const near = card(`<div class="os-row"><span><b>Nearby devices</b><span class="muted small">${scanning ? 'Searching…' : 'Turn on searching to find devices to pair'}</span></span>${toggle('Search for devices', scanning, 'scan', {})}</div>`,
+      ...(nearby || []).map((d) => row(esc(d.name || d.mac), esc(d.type || 'Device'), button('Pair', 'pair', { mac: d.mac, name: d.name || d.mac }, 'primary'))));
+    const recv = card(row('Receive files over Bluetooth', 'Files others send are saved to your Downloads folder while this is on', toggle('Receive files over Bluetooth', receive, 'receive', {})));
+    return top + pairCard + mine + near + recv;
+  },
+
   backup({ has, drives, live }) {
     if (live) return '<p class="muted">Scorpion OS is running from the USB stick. Install it first, then you can back up your files.</p>';
     if (!has) return '<p class="muted">Backing up your files works on Scorpion OS itself.</p>';

@@ -14,7 +14,7 @@ import { createMods } from './mods.js';
 import { createPreview } from './preview.js';
 import { SCAN_SCRIPT, describe as describePage } from './agent-browser.js';
 import { createDrives, driveLabel } from './drives.js';
-import { osPage, emptyOldBin, restoreScreens, restoreNightlight } from './os-pages.js';
+import { osPage, emptyOldBin, restoreScreens, restoreNightlight, restoreBtReceive } from './os-pages.js';
 import { downloadFile, fetchJson, humanSize } from './fetcher.js';
 import { recommend, replyTokens } from './speed.js';
 import { idleDue } from './idle-unload.js';
@@ -651,6 +651,12 @@ async function pickFace() {
   const { width, height } = img.getSize();
   const side = Math.min(width, height);
   return img.crop({ x: Math.floor((width - side) / 2), y: Math.floor((height - side) / 2), width: side, height: side }).resize({ width: 256, height: 256, quality: 'best' }).toPNG();
+}
+// A file to send over Bluetooth (Settings → Devices): its path, or null if the person closed the picker.
+async function pickFile() {
+  const on = BrowserWindow.getFocusedWindow();
+  const r = await dialog.showOpenDialog(...(on ? [on] : []), { title: 'Choose a file to send', properties: ['openFile'] });
+  return r.canceled ? null : (r.filePaths[0] || null);
 }
 function showFolder(dir, { select, fresh } = {}) {
   if (!appWindows || lock.isLocked()) { showView('files', { dir, select }); return dir; }
@@ -3087,7 +3093,7 @@ function registerIpc() {
     return { ...(await winctl.quickState({ wifiScan: Boolean(wifiScan), btScan: Boolean(btScan) })), result, error };
   });
   // Settings → Accounts, Power and sleep, Default apps, Language and keyboard, Storage.
-  h('os:page', (arg) => osPage(arg || {}, { modelsDir: store.paths.models, pickPicture: pickFace }));
+  h('os:page', (arg) => osPage(arg || {}, { modelsDir: store.paths.models, pickPicture: pickFace, pickFile }));
   if (OS_DESKTOP) { // the Recycle Bin empties itself, where that was chosen
     const emptyBin = () => { try { emptyOldBin(); } catch (err) { console.error('recycle bin:', err.message); } };
     setTimeout(emptyBin, 60_000);
@@ -3098,6 +3104,7 @@ function registerIpc() {
     for (const e of ['display-added', 'display-removed']) screen.on(e, () => { clearTimeout(soon); soon = setTimeout(screens, 1500); });
     screens();
     restoreNightlight().catch((err) => console.error('nightlight:', err.message));
+    restoreBtReceive().catch((err) => console.error('bluetooth:', err.message));
   }
   h('shell:show', (to) => { if (to?.view) showView(to.view, to); else showView(to || 'home'); return true; });
   // The keyboard's volume keys (each step is 2%).

@@ -1,6 +1,6 @@
 // Scorpion OS: what one person chose about their session (Settings → Power and sleep, Language and keyboard, Storage), kept in
 // ~/.config/scorpion-os/session.json, which the session's own programs read (os/rootfs/usr/lib/scorpion-os/scorpion-session-config).
-export const DEFAULTS = { lock: 600, screen: 900, sleepBattery: 0, sleepAc: 0, lockAfterSleep: true, saverLow: false, lid: 'sleep', powerKey: 'ask', language: null, region: null, keyboards: [], repeat: null, numlock: null, binDays: 0, screens: {}, nightlight: { on: false, warmth: 50, schedule: 'always', from: '20:00', to: '06:00' } };
+export const DEFAULTS = { lock: 600, screen: 900, sleepBattery: 0, sleepAc: 0, lockAfterSleep: true, saverLow: false, lid: 'sleep', powerKey: 'ask', language: null, region: null, keyboards: [], repeat: null, numlock: null, binDays: 0, screens: {}, nightlight: { on: false, warmth: 50, schedule: 'always', from: '20:00', to: '06:00' }, btReceive: false };
 export const DISPLAY_SCALES = [1, 1.25, 1.5, 1.75, 2, 2.5];
 export const DISPLAY_TRANSFORMS = ['normal', '90', '180', '270'];
 export const NIGHT_SCHEDULES = ['always', 'custom']; // warm all the time, or only between two times
@@ -26,6 +26,7 @@ const RULES = {
   binDays: (v) => v === 0 || v === 30,
   screens: (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length <= MAX_SCREENS && Object.entries(v).every(([k, s]) => k.length <= 200 && isScreen(s)),
   nightlight: isNight,
+  btReceive: (v) => typeof v === 'boolean',
 };
 export const isPref = (key, value) => Object.hasOwn(RULES, key) && Boolean(RULES[key](value));
 export const cleanPrefs = (raw) => Object.fromEntries(Object.entries(DEFAULTS).map(([k, v]) => [k, raw && typeof raw === 'object' && Object.hasOwn(raw, k) && isPref(k, raw[k]) ? raw[k] : v]));

@@ -4,7 +4,7 @@
 import { SPINE, SPINE_ICONS } from './os-settings-core.js';
 import { PAGES, formValue } from './os-pages.js';
 import { searchSettings } from './start-core.js';
-import { bars, btSub, needsPassword, wifiSub } from './quick-core.js';
+import { bars, needsPassword, wifiSub } from './quick-core.js';
 
 export function initOsSettings({ api, $, esc, toast, errText, open }) {
   const nav = $('#os-spine');
@@ -56,11 +56,6 @@ export function initOsSettings({ api, $, esc, toast, errText, open }) {
         : row('Volume', `${sound.level}%`, slider('volume', sound.level, 'Volume')) + row('Sound', sound.muted ? 'Muted' : 'On', toggle('mute', !sound.muted, 'Sound')))
         + (sound.outputs || []).map((o) => row(esc(o.name), o.active ? 'In use' : '', o.active ? '' : `<button type="button" class="btn small" data-output="${Number(o.id)}">Use this</button>`)).join('')
         + `<div class="row wrap os-tools">${tool('sound', 'Advanced sound settings')}</div>`;
-    },
-    devices({ bluetooth: bt }) {
-      return row('Bluetooth', esc(btSub(bt)), bt.adapter ? toggle('bluetooth', bt.on, 'Bluetooth') : '')
-        + (bt.on ? (bt.devices || []).map((d) => row(esc(d.name), d.connected ? 'Connected' : '', `<button type="button" class="btn small" data-mac="${esc(d.mac)}" data-connected="${d.connected ? 1 : ''}">${d.connected ? 'Disconnect' : 'Connect'}</button>`)).join('') : '')
-        + `<div class="row wrap os-tools">${tool('bluetooth', 'Add a Bluetooth device')}${tool('printers', 'Printers')}</div>`;
     },
   };
 

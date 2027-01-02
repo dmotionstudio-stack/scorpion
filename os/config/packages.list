@@ -74,6 +74,8 @@ alsa-ucm-conf
 pavucontrol
 playerctl
 bluez
+bluez-obexd
+bluez-tools
 blueman
 
 # --- printing ---
