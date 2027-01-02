@@ -4,12 +4,11 @@
 import { SPINE, SPINE_ICONS } from './os-settings-core.js';
 import { PAGES, formValue } from './os-pages.js';
 import { searchSettings } from './start-core.js';
-import { bars, btSub, needsPassword, wifiSub } from './quick-core.js';
+import { btSub } from './quick-core.js';
 
 export function initOsSettings({ api, $, esc, toast, errText, open }) {
   const nav = $('#os-spine');
   let state = null;
-  let joining = null;
   let shown = null;
   let page = null; // what one of the five pages (os-pages.js) shows
   const ui = { form: '' };
@@ -42,15 +41,6 @@ export function initOsSettings({ api, $, esc, toast, errText, open }) {
   const tool = (page, label) => `<button type="button" class="btn small" data-tool="${page}">${label}</button>`;
 
   const PANELS = {
-    network({ wifi }) {
-      const nets = wifi.networks || [];
-      return row('Wi-Fi', esc(wifiSub(wifi)), wifi.adapter ? toggle('wifi', wifi.on, 'Wi-Fi') : '')
-        + (wifi.wired ? row('Cable', esc(wifi.wired), '') : '')
-        + nets.map((n) => row(esc(n.ssid), `${'▮'.repeat(bars(n.signal))}${n.secure ? ' · secured' : ''}${n.connected ? ' · connected' : ''}`,
-          `<button type="button" class="btn small" data-net="${esc(n.ssid)}">${n.connected ? 'Disconnect' : 'Join'}</button>`)
-          + (joining === n.ssid ? `<form class="os-join row" data-join="${esc(n.ssid)}"><input class="text-input" type="password" placeholder="Password" autocomplete="off" aria-label="Password for ${esc(n.ssid)}" required><button class="btn small primary">Join</button></form>` : '')).join('')
-        + `<div class="row wrap os-tools">${tool('network', 'Advanced network settings')}</div>`;
-    },
     sound({ sound }) {
       return (sound.level === null ? '<p class="muted">No sound device was found.</p>'
         : row('Volume', `${sound.level}%`, slider('volume', sound.level, 'Volume')) + row('Sound', sound.muted ? 'Muted' : 'On', toggle('mute', !sound.muted, 'Sound')))
@@ -73,7 +63,6 @@ export function initOsSettings({ api, $, esc, toast, errText, open }) {
       return;
     }
     box.innerHTML = state?.supported ? PANELS[shown](state) : '<p class="muted">These controls work on Scorpion OS itself.</p>';
-    if (joining) box.querySelector('.os-join input')?.focus();
   }
   async function call(arg = {}) {
     try {
@@ -89,15 +78,16 @@ export function initOsSettings({ api, $, esc, toast, errText, open }) {
   let ticking = 0;
   function countDown() {
     clearInterval(ticking);
-    if (shown !== 'display' || typeof page?.trying !== 'number') return;
+    if (typeof page?.trying !== 'number') return;
+    const at = shown;
     const end = performance.now() + page.trying;
     ticking = setInterval(() => {
       const left = end - performance.now();
-      const el = $('[data-os-panel="display"] [data-left]');
+      const el = $(`[data-os-panel="${at}"] [data-left]`);
       if (el) el.textContent = Math.max(0, Math.ceil(left / 1000));
-      if (left > -1500) return; // a moment for the screens to change
+      if (left > -1500) return; // a moment for the change to take effect
       clearInterval(ticking);
-      if (shown === 'display') change();
+      if (shown === at) change();
     }, 250);
   }
 
@@ -152,19 +142,10 @@ export function initOsSettings({ api, $, esc, toast, errText, open }) {
       else if (t.dataset.output) act('output', { id: Number(t.dataset.output) });
       else if (t.dataset.profile) act('profile', { profile: t.dataset.profile });
       else if (t.dataset.mac) act(t.dataset.connected ? 'btDisconnect' : 'btConnect', { mac: t.dataset.mac });
-      else if (t.dataset.net !== undefined && !t.closest('form')) {
-        const net = state.wifi.networks.find((n) => n.ssid === t.dataset.net);
-        if (net.connected) act('wifiDisconnect');
-        else if (needsPassword(net, state.wifi.known)) { joining = net.ssid; draw(); } else act('wifiConnect', { ssid: net.ssid });
-      }
     });
     box.addEventListener('submit', (e) => {
       e.preventDefault();
-      if (PAGES[shown]) { if (!box.hasAttribute('aria-busy')) pageSubmit(e.target); return; }
-      const form = e.target.closest('[data-join]');
-      const password = form.querySelector('input').value;
-      joining = null;
-      act('wifiConnect', { ssid: form.dataset.join, password });
+      if (PAGES[shown] && !box.hasAttribute('aria-busy')) pageSubmit(e.target);
     });
     box.addEventListener('change', (e) => { if (PAGES[shown]) pageChange(e.target); else if (e.target.dataset.level) act(e.target.dataset.level, { level: Number(e.target.value) }); });
   }
@@ -176,7 +157,6 @@ export function initOsSettings({ api, $, esc, toast, errText, open }) {
       if (next === shown) return;
       shown = next;
       clearInterval(ticking);
-      joining = null;
       page = null;
       ui.form = '';
       if (shown) { draw(); if (PAGES[shown]) change(); else call(); }

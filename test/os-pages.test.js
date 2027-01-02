@@ -147,6 +147,14 @@ test('the pages draw, with every name made safe', () => {
   const bad = '<img src=x onerror=alert(1)>';
   const p = cleanPrefs({});
   const drawn = {
+    network: PAGES.network({
+      wifi: { adapter: true, on: true, networks: [{ ssid: bad, signal: 72, secure: true, connected: false }], connected: null, known: [] },
+      active: { uuid: 'u1', name: bad, kind: 'wifi', ip: '192.168.1.5', gateway: '192.168.1.1', dns: '1.1.1.1' },
+      ip: { method4: 'manual', address4: '192.168.1.5', prefix4: '24', gateway4: '192.168.1.1', dns4: '1.1.1.1', method6: 'auto', address6: '', prefix6: '', gateway6: '', dns6: '' },
+      saved: [{ uuid: 'u1', name: bad, kind: 'wifi', autoconnect: true, active: true }],
+      vpn: [{ uuid: 'v1', name: bad, vtype: 'OpenVPN', active: false }],
+      hotspot: { on: false, ssid: bad }, proxy: { mode: 'manual', host: bad, port: 8080, ignore: '' }, trying: null,
+    }, { form: '' }),
     display: PAGES.display({ brightness: { level: 70 }, canScreens: true, outputs: [
       { name: 'eDP-1', label: bad, on: true, scale: 1, transform: 'normal', w: 1920, h: 1080, refresh: 60, modes: [{ w: 1920, h: 1080, refresh: 60 }, { w: 1280, h: 720, refresh: 60 }] },
       { name: 'HDMI-1', label: 'Dell', on: false, scale: 1.5, transform: '90', w: 0, h: 0, refresh: 0, modes: [{ w: 2560, h: 1440, refresh: 59.951 }] }] }),

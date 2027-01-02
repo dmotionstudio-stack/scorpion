@@ -652,6 +652,12 @@ async function pickFace() {
   const side = Math.min(width, height);
   return img.crop({ x: Math.floor((width - side) / 2), y: Math.floor((height - side) / 2), width: side, height: side }).resize({ width: 256, height: 256, quality: 'best' }).toPNG();
 }
+// A VPN file to import on the Network page (OpenVPN .ovpn or WireGuard .conf).
+async function pickVpn() {
+  const on = BrowserWindow.getFocusedWindow();
+  const r = await dialog.showOpenDialog(...(on ? [on] : []), { title: 'Import a VPN', properties: ['openFile'], filters: [{ name: 'VPN files', extensions: ['ovpn', 'conf', 'config', 'wg'] }] });
+  return r.canceled ? null : r.filePaths[0] || null;
+}
 function showFolder(dir, { select, fresh } = {}) {
   if (!appWindows || lock.isLocked()) { showView('files', { dir, select }); return dir; }
   appWindows.openFolder(dir, { fresh });
@@ -3087,7 +3093,7 @@ function registerIpc() {
     return { ...(await winctl.quickState({ wifiScan: Boolean(wifiScan), btScan: Boolean(btScan) })), result, error };
   });
   // Settings → Accounts, Power and sleep, Default apps, Language and keyboard, Storage.
-  h('os:page', (arg) => osPage(arg || {}, { modelsDir: store.paths.models, pickPicture: pickFace }));
+  h('os:page', (arg) => osPage(arg || {}, { modelsDir: store.paths.models, pickPicture: pickFace, pickVpn }));
   if (OS_DESKTOP) { // the Recycle Bin empties itself, where that was chosen
     const emptyBin = () => { try { emptyOldBin(); } catch (err) { console.error('recycle bin:', err.message); } };
     setTimeout(emptyBin, 60_000);
