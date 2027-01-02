@@ -3,21 +3,53 @@
 <head>
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self' scorpion:; style-src 'self' scorpion: 'unsafe-inline'">
-  <title>Scorpion search</title>
+  <title>Scorpion AI bar</title>
   <link rel="stylesheet" href="themes.css">
   <link rel="stylesheet" href="tokens.css">
   <style>
     :root { --accent: #f5c518; }
     html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; }
-    button { box-sizing: border-box; display: flex; align-items: center; gap: 10px; width: 100%; height: 100%; padding: 0 14px; border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); border-radius: 12px; background: var(--shell-panel, #15130d); color: var(--shell-ink, #f7f2df); font: 13px/1.2 var(--font-ui); cursor: text; }
-    button:hover { border-color: var(--accent); }
-    svg { flex: none; width: 17px; height: 17px; fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; }
-    span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; opacity: .75; }
+    body { color: var(--shell-ink, #f7f2df); font: 13px/1.35 var(--font-ui); }
+    button, input { font: inherit; color: inherit; }
+    #wrap { display: flex; flex-direction: column; justify-content: flex-end; height: 100%; gap: 8px; }
+    #answer { flex: none; max-height: 360px; overflow-y: auto; box-sizing: border-box; padding: 12px 14px;
+      border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); border-radius: 12px; background: var(--shell-panel, #15130d); }
+    #answer[hidden] { display: none; }
+    #ans-text { white-space: pre-wrap; }
+    #ans-text.wait { opacity: .7; }
+    #ans-actions { display: flex; gap: 8px; margin-top: 10px; }
+    #ans-actions[hidden] { display: none; }
+    #ans-actions button { padding: 5px 10px; border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); border-radius: 8px; background: none; cursor: pointer; }
+    #ans-actions button:hover { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+    #ans-actions #open-ai { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+    #bar { flex: none; box-sizing: border-box; display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 8px 0 14px;
+      border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); border-radius: 12px; background: var(--shell-panel, #15130d); }
+    #bar:focus-within { border-color: var(--accent); }
+    #bar .spark { flex: none; width: 18px; height: 18px; fill: var(--accent); }
+    #q { flex: 1 1 auto; min-width: 0; border: 0; outline: none; background: none; }
+    #q::placeholder { opacity: .7; }
+    #mic { flex: none; width: 30px; height: 30px; display: grid; place-items: center; border: 0; border-radius: 8px; background: none; cursor: pointer; }
+    #mic:hover { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+    #mic svg { width: 17px; height: 17px; fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    button:focus-visible, #q:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   </style>
   <script src="shell-bridge.js"></script>
   <script type="module" src="search.js"></script>
 </head>
 <body>
-  <button type="button" id="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg><span>Search apps, files and settings</span></button>
+  <div id="wrap">
+    <div id="answer" hidden>
+      <div id="ans-text"></div>
+      <div id="ans-actions" hidden>
+        <button id="open-ai" type="button">Open in Scorpion AI</button>
+        <button id="copy" type="button">Copy</button>
+      </div>
+    </div>
+    <form id="bar" autocomplete="off">
+      <svg class="spark" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l1.8 5.6a4 4 0 0 0 2.6 2.6L22 12l-5.6 1.8a4 4 0 0 0-2.6 2.6L12 22l-1.8-5.6a4 4 0 0 0-2.6-2.6L2 12l5.6-1.8a4 4 0 0 0 2.6-2.6z"/></svg>
+      <input id="q" type="text" placeholder="Ask Scorpion…" aria-label="Ask Scorpion" spellcheck="false">
+      <button id="mic" type="button" title="Ask by voice" aria-label="Ask by voice"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M6 11a6 6 0 0 0 12 0"/><path d="M12 17v4"/></svg></button>
+    </form>
+  </div>
 </body>
 </html>

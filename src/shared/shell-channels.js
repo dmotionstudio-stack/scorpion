@@ -36,6 +36,8 @@ export const SHELL_CALLS = {
   intentRun: 'intent:run',
   shellPin: 'shell:pin',
   shellPower: 'shell:power',
+  shellAsk: 'shell:ask', // the Scorpion AI bar (search.html): a quick question answered by the local model
+  shellSetRecent: 'shell:setRecent', // the start menu: show or hide the Recent apps section
 };
 export const SHELL_EVENTS = {
   onSettingsChanged: 'settings:changed',

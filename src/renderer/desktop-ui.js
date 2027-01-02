@@ -687,7 +687,10 @@ export function initDesktop({ api, $, esc, toast, errText, setView, S }) {
       ${check('data-taskbar="groupTray"', t.groupTray === true, 'Group the status icons (network, battery, notifications, mail, chat, sound) in one dropdown on the taskbar')}
       ${check('data-taskbar="combine"', t.combine !== false, 'Combine an app\'s open windows under one icon: click it for the list of its windows')}`;
     box.innerHTML = `
-      ${check('data-layout="appsFull"', s.appsFull !== false, 'Open apps full screen: an app\'s window fills the screen when it opens (its dialogs keep their size)')}
+      ${check('data-layout="appsFull"', s.appsFull !== false, 'Open apps full screen: an app\'s window fills the screen when it opens (off: apps open windowed and Scorpion\'s own windows reopen at the size you last left them)')}
+      <p class="small">Notifications disappear after</p>
+      <div class="row wrap" role="group" aria-label="Notifications disappear after">${pick('data-notify', String(Number.isFinite(s.notifyTimeout) ? Math.round(s.notifyTimeout / 1000) : 5), [['3', '3 seconds'], ['5', '5 seconds'], ['10', '10 seconds'], ['0', 'Until I dismiss them']])}</div>
+      <p class="muted small">How long a notification card stays on screen. Cards with buttons, and urgent alerts, always stay until you act on them.</p>
       ${win ? check('data-layout="railAway"', s.railAway !== false, 'When Scorpion is minimized, keep its rail on the desktop: your open apps, clock and notifications along the taskbar\'s edge') : ''}
       ${check('data-taskbar="autoHide"', t.autoHide === true, 'Hide the taskbar until the pointer touches its edge')}
       ${lookFields}${railFields}
@@ -708,6 +711,7 @@ export function initDesktop({ api, $, esc, toast, errText, setView, S }) {
     for (const b of box.querySelectorAll('[data-layout]')) {
       b.onchange = () => save({ [b.dataset.layout]: b.checked });
     }
+    for (const b of box.querySelectorAll('[data-notify]')) b.onclick = () => save({ notifyTimeout: Number(b.dataset.notify) * 1000 });
     for (const b of box.querySelectorAll('[data-taskbar]')) b.onchange = () => saveTaskbar({ [b.dataset.taskbar]: b.checked });
     for (const b of box.querySelectorAll('[data-show]')) b.onchange = () => saveTaskbar({ show: { ...(S.settings.taskbar?.show || {}), [b.dataset.show]: b.checked } });
     for (const b of box.querySelectorAll('[data-pin-move]')) {

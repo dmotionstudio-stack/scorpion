@@ -14,8 +14,9 @@
   <section class="sm" id="sm" aria-label="Start" hidden>
     <input id="search" type="text" placeholder="Search apps, files and settings" aria-label="Search apps, files and settings" autocomplete="off" spellcheck="false">
     <div class="sm-body">
-      <header class="sm-head"><span id="grid-title">Pinned</span><button id="all" type="button">All apps ›</button></header>
+      <header class="sm-head"><span id="grid-title">Pinned</span><span class="sm-gap"></span><button id="edit" type="button">Edit</button><button id="all" type="button">All apps ›</button></header>
       <div id="grid" class="sm-grid"></div>
+      <div id="edit-bar" class="sm-edit" hidden><label class="sm-switch"><input id="recent-toggle" type="checkbox"> Show recent apps</label></div>
       <div id="recent-box"><header class="sm-head"><span>Recent</span></header><div id="recent" class="sm-list"></div></div>
       <div id="found-box" hidden><header class="sm-head"><span>Settings and files</span></header><div id="found" class="sm-found"></div></div>
     </div>

@@ -334,14 +334,45 @@ function sayBehind() {
   send('shell:behind', ours.some((w) => w && !w.isDestroyed() && w.isVisible() && !w.isMinimized() && w.isFocused()));
 }
 
+// Scorpion OS: Scorpion's own windows reopen at the size and place you last left
+// them (store winBounds), unless "Open apps full screen" is on. Bounds are clamped
+// to a visible work area so a window never opens off-screen or larger than the screen.
+function clampBounds(b) {
+  if (!b || typeof b !== 'object') return null;
+  const { x, y, width, height } = b;
+  if (![x, y, width, height].every(Number.isFinite) || width < 200 || height < 150) return null;
+  const area = screen.getDisplayMatching({ x, y, width, height }).workArea;
+  const w = Math.min(width, area.width);
+  const h = Math.min(height, area.height);
+  return {
+    x: Math.round(Math.min(Math.max(x, area.x), area.x + area.width - w)),
+    y: Math.round(Math.min(Math.max(y, area.y), area.y + area.height - h)),
+    width: Math.round(w), height: Math.round(h),
+  };
+}
+const savedWinBounds = (key) => (store.getSettings().appsFull === false ? clampBounds(store.getSettings().winBounds?.[key]) : null);
+function rememberWinBounds(w, key) {
+  let t = 0;
+  const save = () => {
+    if (!w || w.isDestroyed() || w.isMinimized() || w.isMaximized() || w.isFullScreen()) return;
+    store.updateSettings({ winBounds: { ...(store.getSettings().winBounds || {}), [key]: w.getBounds() } });
+  };
+  const queue = () => { clearTimeout(t); t = setTimeout(save, 600); };
+  w.on('resize', queue);
+  w.on('move', queue);
+  w.on('close', () => { clearTimeout(t); save(); });
+}
+
 function createWindow() {
   const native = glassMode() === 'native';
+  const saved = (OS_DESKTOP && !LITE) ? savedWinBounds('ai') : null;
   navReady = false;
-  // On Scorpion OS it opens maximized (labwc rc.xml); this is the size Restore gives back, which has to be smaller than the screen.
+  // On Scorpion OS it opens windowed at this size the first time, then reopens at the size you last left it (savedWinBounds('ai')); "Open apps full screen" (Settings) brings back filling the screen.
   const room = OS_DESKTOP ? screen.getPrimaryDisplay().workAreaSize : null;
   win = new BrowserWindow({
-    width: room ? Math.round(room.width * 0.72) : 1280,
-    height: room ? Math.round(room.height * 0.78) : 840,
+    width: saved?.width ?? (room ? Math.round(room.width * 0.72) : 1280),
+    height: saved?.height ?? (room ? Math.round(room.height * 0.78) : 840),
+    ...(saved ? { x: saved.x, y: saved.y } : {}),
     // Small enough to sit beside other windows (the sidebar tucks away when narrow: app.js).
     minWidth: 480,
     minHeight: 360,
@@ -415,6 +446,7 @@ function createWindow() {
   win.on('blur', () => floatSync());
   win.on('closed', () => orbFloat?.stop()); // a small orb left behind would keep Scorpion running
   if (OS_DESKTOP) for (const e of ['show', 'hide', 'minimize', 'restore', 'focus', 'blur', 'closed']) win.on(e, sayBehind);
+  if (OS_DESKTOP && !LITE) rememberWinBounds(win, 'ai'); // reopen at the size you last left it
   win.on('closed', () => orbPet?.stop());
   if (OS_DESKTOP) win.on('page-title-updated', (e) => e.preventDefault()); // Scorpion AI, whatever page it shows
   win.loadURL('scorpion://app/index.html');
@@ -2855,7 +2887,7 @@ function registerIpc() {
       desktop.refreshRail();
       sendTaskbarInset();
     }
-    if (['taskbar', 'railAway', 'appsFull', 'orbBubbles', 'orbTiles', 'orbCaptions', 'orbTitle', 'fonts', 'access', 'sidemenu'].some((k) => k in patch) || pageWins.size) send('settings:changed', next);
+    if (['taskbar', 'railAway', 'appsFull', 'notifyTimeout', 'startRecent', 'orbBubbles', 'orbTiles', 'orbCaptions', 'orbTitle', 'fonts', 'access', 'sidemenu'].some((k) => k in patch) || pageWins.size) send('settings:changed', next);
     if (desktop.hosted() && ('fonts' in patch || 'access' in patch)) { try { applyOsFonts(next.fonts, { stillness: next.access?.stillness === true }); } catch (err) { console.error('fonts:', err.message); } }
     if (desktop.hosted() && ('theme' in patch || 'access' in patch)) { try { applyOsFrames(next); } catch (err) { console.error('window frames:', err.message); } }
     if ('appsFull' in patch) watchWindows();
@@ -3636,6 +3668,30 @@ function registerIpc() {
   });
   h('orb:shortcut', (accel) => registerSummon(accel));
   h('shell:pin', ({ id, name, on }) => setPinned({ id, name, on }));
+  // The start menu's Recent apps section: show it or hide it (a user preference).
+  h('shell:setRecent', (on) => { store.updateSettings({ startRecent: on !== false }); return store.getSettings().startRecent; });
+  // The Scorpion AI bar (search.html): a quick question answered right there by
+  // the local model, with no tools and no chat history. A small answer; the bar
+  // offers "Open in Scorpion AI" for anything longer.
+  h('shell:ask', async (q) => {
+    const text = String(q || '').trim().slice(0, 2000);
+    if (!text) return { ok: false, error: 'empty' };
+    if (activeSource().remote) return { ok: false, error: 'remote' }; // a remote model answers in the app, not inline
+    if (!engine.isChatReady()) { try { await loadChat(); } catch { /* no model yet */ } }
+    if (!engine.isChatReady()) return { ok: false, error: 'no-model' };
+    try {
+      const answer = await engine.complete({
+        systemPrompt: 'You are Scorpion, a concise offline assistant on this computer. Answer the question directly and briefly — a few short sentences at most. If the question needs tools, files, or more room than that, say so in one line and suggest opening Scorpion AI.',
+        text,
+        maxTokens: 320,
+        temperature: 0.3,
+      });
+      lastModelUse = Date.now();
+      return { ok: true, answer: String(answer || '').trim() };
+    } catch (err) {
+      return { ok: false, error: err?.message || 'failed' };
+    }
+  });
   // The pinned apps with their icons, for the taskbar.
   h('shell:pinned', async () => {
     const known = await iconsFor(false).catch(() => ({}));
@@ -3890,7 +3946,7 @@ app.whenReady().then(async () => {
   setUpMouse(); // Scorpion's own mouse tool too, not only Voice's
   if (LITE) watchRest();
   winctl.setFolderOpener((dir, select) => showFolder(dir, { select }));
-  if (OS_DESKTOP) appWindows = createAppWindows({ BrowserWindow, screen, preload: path.join(__dirname, '..', 'preload.cjs'), background: themeBg, icon: path.join(APP_ROOT, 'resources', 'icon.png'), onChange: sayBehind });
+  if (OS_DESKTOP) appWindows = createAppWindows({ BrowserWindow, screen, preload: path.join(__dirname, '..', 'preload.cjs'), background: themeBg, icon: path.join(APP_ROOT, 'resources', 'icon.png'), onChange: sayBehind, savedBounds: savedWinBounds, rememberBounds: rememberWinBounds });
   // Apps inside the orb (orb-frame.js): the panel is given in CSS pixels of
   // Scorpion's window; Windows wants physical screen pixels.
   appIcons.initAppIcons({ app, nativeImage, dataDir: app.getPath('userData') });

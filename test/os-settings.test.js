@@ -76,9 +76,11 @@ test('a new install starts on the desktop, Start closes on an outside click, and
   const read = (f) => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
   const main = read('src/main/main.js');
   assert.match(main, /const startsOnDesktop = \(\) => OS_DESKTOP && !lock\.lockEnabled\(\);/);
-  assert.match(main, /width: room \? Math\.round\(room\.width \* 0\.72\)/);
+  // The AI window opens at 72% of the room the first time, then at the size it was last left (saved?.width).
+  assert.match(main, /width: saved\?\.width \?\? \(room \? Math\.round\(room\.width \* 0\.72\)/);
   const host = read('os/rootfs/usr/lib/scorpion-os/scorpion-shell');
-  assert.equal(host.match(/for name in \(\*BESIDE_RAIL, "start"\):/g).length, 2);
+  assert.match(host, /for name in \(\*BESIDE_RAIL, "start", "search"\):/); // the AI bar closes on an outside click too
+  assert.match(host, /for name in \(\*BESIDE_RAIL, "start"\):/); // close_beside_rail still closes the start menu
   assert.match(read('os/rootfs/usr/share/scorpion/labwc/rc.xml'), /<snapping>\s*<range>24<\/range>\s*<topMaximize>yes<\/topMaximize>/);
 });
 
@@ -201,7 +203,9 @@ test('Scorpion AI is an app apart: its own menu, and nothing of it in the comput
   assert.doesNotMatch(start, /data-view="(chat|talk|agents|memory|models|orb)"|ask Scorpion/);
   assert.match(start, /data-view="ai">Scorpion AI</);
   const rc = read('os/rootfs/usr/share/scorpion/labwc/rc.xml');
-  assert.match(rc, /title="Scorpion AI"/);
+  // Scorpion AI opens as an ordinary window now (no forced-maximize rule); it reopens at the size you last left it.
+  assert.match(rc, /Scorpion AI's window: an ordinary window/);
+  assert.doesNotMatch(rc, /title="Scorpion AI"/);
   assert.match(read('src/main/main.js'), /OS_DESKTOP \? 'Scorpion AI' : 'Scorpion'/);
 });
 

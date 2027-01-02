@@ -107,7 +107,10 @@ const DEFAULT_SETTINGS = {
   welcomeDone: false, // the spoken first start was shown (welcome.js)
   access: { bigText: false, screenReader: false, keyboard: false, contrast: false, stillness: false }, // accessibility (main.js applyAccess; the last two: Scorpion OS, looks-core.js)
   railAway: true, // Windows: Scorpion's rail (open windows, clock, notifications) floats on the desktop while its window is away
-  appsFull: true, // an app's window fills the screen when it opens (Windows; Scorpion OS)
+  appsFull: false, // an app's window fills the screen when it opens (Windows; Scorpion OS); off: apps open windowed and Scorpion's own windows reopen at the size you last left them (winBounds)
+  winBounds: {}, // Scorpion OS: last size and place of Scorpion's own windows, by key ('ai', 'folder'): { x, y, width, height }
+  notifyTimeout: 5000, // how long a notification card stays on screen before it fades, in ms (0: until you dismiss it); cards with buttons and urgent ones always stay
+  startRecent: true, // Scorpion OS start menu: show the Recent apps section (off: pinned apps only)
   updatesAnnounced: '', // Scorpion OS: the set of updates last announced (updates.js), so each is said once
   appUpdates: true, // Windows and macOS: look for new versions of Scorpion on GitHub by itself (app-updates.js)
   appUpdateEvery: 1, // ...every this many days, weeks or months (appUpdateUnit)

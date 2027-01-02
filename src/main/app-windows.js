@@ -8,19 +8,23 @@ export function folderOf(url) {
   try { return m ? decodeURIComponent(m[1]) : ''; } catch { return ''; }
 }
 
-export function createAppWindows({ BrowserWindow, screen, preload, background = () => '#0e0d0b', icon, onChange = () => {} }) {
+export function createAppWindows({ BrowserWindow, screen, preload, background = () => '#0e0d0b', icon, onChange = () => {}, savedBounds = () => null, rememberBounds = () => {} }) {
   const folders = new Set();
   const alive = (w) => Boolean(w && !w.isDestroyed());
   const all = () => [...folders].filter(alive);
   const front = (w) => { if (w.isMinimized()) w.restore(); w.show(); w.focus(); return w; };
 
-  function make(url, { title, width, height, minWidth, minHeight }) {
+  function make(url, { title, width, height, minWidth, minHeight, key }) {
     const room = screen.getPrimaryDisplay().workAreaSize;
+    // Reopen where the last folder window was left (store winBounds[key]).
+    const saved = key ? savedBounds(key) : null;
     const w = new BrowserWindow({
-      width: Math.min(width, room.width), height: Math.min(height, room.height), minWidth, minHeight, title, icon,
+      width: Math.min(saved?.width ?? width, room.width), height: Math.min(saved?.height ?? height, room.height),
+      ...(saved ? { x: saved.x, y: saved.y } : {}), minWidth, minHeight, title, icon,
       show: false, autoHideMenuBar: true, backgroundColor: background(),
       webPreferences: { preload, contextIsolation: true, nodeIntegration: false, sandbox: true },
     });
+    if (key) rememberBounds(w, key);
     w.removeMenu?.();
     w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     w.webContents.on('will-navigate', (e, to) => { if (!to.startsWith(base)) e.preventDefault(); });
@@ -37,7 +41,7 @@ export function createAppWindows({ BrowserWindow, screen, preload, background = 
     openFolder(dir, { fresh = false } = {}) {
       const open = fresh ? null : [...folders].find((w) => alive(w) && folderOf(w.webContents.getURL()) === dir);
       if (open) return front(open);
-      const w = make(folderPage(dir), { title: 'Files', width: 860, height: 560, minWidth: 420, minHeight: 300 });
+      const w = make(folderPage(dir), { title: 'Files', width: 860, height: 560, minWidth: 420, minHeight: 300, key: 'folder' });
       folders.add(w);
       w.on('closed', () => folders.delete(w));
       return w;

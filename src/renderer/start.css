@@ -24,6 +24,17 @@ body.start { color: var(--shell-ink, #f7f2df); font: 13px/1.35 var(--font-ui); u
 .sm-app img, .sm-app .initial { width: 34px; height: 34px; object-fit: contain; }
 .sm-app .initial { display: grid; place-items: center; border-radius: 8px; background: color-mix(in srgb, var(--accent) 25%, transparent); font-weight: 600; }
 .sm-app .name { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 11.5px; }
+/* Editing the pinned apps: a ✕ to unpin, a + to pin, and the Recent toggle. */
+.sm-app { position: relative; }
+.sm-x { position: absolute; top: 2px; right: 2px; width: 18px; height: 18px; display: grid; place-items: center; border-radius: 50%;
+  background: color-mix(in srgb, var(--accent) 34%, #000 30%); color: var(--shell-ink, #f7f2df); font-size: 14px; line-height: 1; }
+.sm-list .sm-x { top: 50%; transform: translateY(-50%); }
+.sm-x:hover { background: var(--accent); color: var(--accent-ink, #141006); }
+#sm.editing .sm-app { cursor: default; }
+.sm-edit { display: flex; align-items: center; padding: 2px; }
+.sm-edit[hidden] { display: none; }
+.sm-switch { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.sm-switch input { accent-color: var(--accent); width: 15px; height: 15px; }
 .sm-list { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
 .sm-list .sm-app { flex-direction: row; gap: 8px; padding: 6px; border-radius: 8px; }
 .sm-list img, .sm-list .initial { width: 22px; height: 22px; }

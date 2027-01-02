@@ -138,6 +138,8 @@ contextBridge.exposeInMainWorld('scorpion', {
   pathForFile: (f) => webUtils.getPathForFile(f),
   shellPin: invoke('shell:pin'),
   shellPinned: invoke('shell:pinned'),
+  shellAsk: invoke('shell:ask'), // the Scorpion AI bar: a quick question answered by the local model
+  shellSetRecent: invoke('shell:setRecent'), // the start menu: show or hide the Recent apps section
   shellLinks: invoke('shell:links'),
   shellLinkOpen: invoke('shell:linkOpen'),
   shellAddLinks: invoke('shell:addLinks'),

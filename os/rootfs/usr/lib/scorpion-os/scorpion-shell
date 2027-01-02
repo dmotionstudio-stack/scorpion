@@ -53,7 +53,7 @@ RAIL = 76  # the rail down a side
 RAIL_ACROSS = 64  # the rail along the top or bottom
 START_WIDTH = 560  # the start menu, opened from the tail
 TRAY_WIDTH, TRAY_HEIGHT, TRAY_BOTTOM = 330, 72, 20  # the clock and the computer's state, bottom right, level with the Start button
-SEARCH_WIDTH, SEARCH_HEIGHT = 300, 44  # the search box, bottom centre, its middle level with the clock's
+SEARCH_WIDTH, SEARCH_HEIGHT = 340, 44  # the Scorpion AI bar, bottom centre, its resting height level with the clock's (it grows upward for an answer)
 EDGE = 3  # the strip at a screen edge that brings a hidden panel back
 DEBUG = bool(os.environ.get("SCORPION_SHELL_DEBUG"))  # every message from the pages, in the log
 NOTIFY_WIDTH = 380
@@ -491,7 +491,7 @@ class Host:
             self.panels[name].hide()
         # The panels beside the rail close once the keyboard moves to something
         # else (a window, the installer), or the bare desktop is clicked.
-        for name in (*BESIDE_RAIL, "start"):
+        for name in (*BESIDE_RAIL, "start", "search"):
             self.panels[name].connect("focus-out-event", self.on_panel_focus_out)
         self.panels["tray"].view.connect("button-press-event", lambda *_: self.close_beside_rail())
         self.panels["wallpaper"].view.connect("button-press-event", lambda *_: self.close_beside_rail())
@@ -758,6 +758,34 @@ class Host:
             panel.view.grab_focus()
             GLib.timeout_add(250, lambda: GtkLayerShell.set_keyboard_mode(panel, GtkLayerShell.KeyboardMode.ON_DEMAND) or False)
 
+    def size_search(self, msg):
+        """The Scorpion AI bar: its resting pill, or grown upward to show an
+        answer. It takes the keyboard while it's open to type in (like the
+        start menu), and gives it up once it closes."""
+        panel = self.panels["search"]
+        if not msg.get("visible", True):
+            panel.kbd = False
+            GtkLayerShell.set_keyboard_mode(panel, GtkLayerShell.KeyboardMode.NONE)
+            panel.hide()
+            return
+        height = max(SEARCH_HEIGHT, min(int(msg.get("height") or SEARCH_HEIGHT), self.get_screen_height() - 16))
+        panel.set_size_request(SEARCH_WIDTH, height)
+        panel.resize(SEARCH_WIDTH, height)
+        if msg.get("opened"):
+            if not getattr(panel, "kbd", False):
+                panel.kbd = True
+                GtkLayerShell.set_keyboard_mode(panel, GtkLayerShell.KeyboardMode.EXCLUSIVE)
+                panel.show_all()
+                panel.view.grab_focus()
+                GLib.timeout_add(250, lambda: GtkLayerShell.set_keyboard_mode(panel, GtkLayerShell.KeyboardMode.ON_DEMAND) or False)
+            else:
+                panel.show_all()
+        else:
+            if getattr(panel, "kbd", False):
+                panel.kbd = False
+                GtkLayerShell.set_keyboard_mode(panel, GtkLayerShell.KeyboardMode.NONE)
+            panel.show_all()
+
     def menu(self, panel, msg):
         """A native menu at the pointer, from Scorpion's description."""
         token = msg.get("token")
@@ -829,6 +857,9 @@ class Host:
                 return
             if msg.get("panel") == "start":
                 self.size_start(msg)
+                return
+            if msg.get("panel") == "search":
+                self.size_search(msg)
                 return
             width = BESIDE_RAIL.get(msg.get("panel"))
             if width:

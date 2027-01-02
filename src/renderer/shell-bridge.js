@@ -16,6 +16,7 @@
     shellPalette: 'shell:palette', shellQuick: 'shell:quick', shellInstall: 'shell:install', notifications: 'shell:notifications', notificationAct: 'shell:notificationAct', listSchedules: 'schedules:list',
     shellShow: 'shell:show', desktopItems: 'desktop:items', filesOpen: 'files:open', filesRename: 'files:rename', desktopBackground: 'desktop:background', shellRailSize: 'shell:railSize',
     shellApps: 'shell:apps', shellAppIcons: 'shell:appIcons', shellRecent: 'shell:recent', shellDashboard: 'shell:dashboard', filesFind: 'files:find', intentRun: 'intent:run', shellPin: 'shell:pin', shellPower: 'shell:power',
+    shellAsk: 'shell:ask', shellSetRecent: 'shell:setRecent',
   };
   const EVENTS = {
     onSettingsChanged: 'settings:changed', onPerfChanged: 'perf:changed',

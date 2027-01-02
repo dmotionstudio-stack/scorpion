@@ -58,6 +58,7 @@ desktop. Status tags: **[done]**, **[partial]**, **[missing]**. Grounded in the 
   - [ ] Blue "Wi‑Fi networks available" popup isn't Scorpion‑styled
   - [ ] Winetricks pop‑up buttons
   - [ ] (unconfirmed) "Personalization" heading on the side‑menu options — not reproduced in current code
+  - [ ] (unconfirmed) Random freeze seen twice in the test VM — most likely WHPX/KVM emulation, not the OS (the VM logs `host doesn't support requested feature: …svm` and `WHPX: Failed to set register`). Treat as an OS bug only if it also freezes on real hardware; watch for it in the real‑hardware test matrix (§G).
 
 ## F. Installer & lifecycle
 - [ ] Custom/manual partitioning; dual‑boot alongside an existing OS, tested

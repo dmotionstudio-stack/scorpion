@@ -7,7 +7,7 @@ const api = window.scorpion;
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-const M = { open: false, all: false, apps: [], icons: {}, pinned: [], recent: [], closedAt: 0, focused: false, inMenu: false, files: [], filesFor: '' };
+const M = { open: false, all: false, editing: false, startRecent: true, apps: [], icons: {}, pinned: [], recent: [], closedAt: 0, focused: false, inMenu: false, files: [], filesFor: '' };
 
 // The host makes the panel as tall as the page, and hides it when closed.
 function fit() {
@@ -16,7 +16,9 @@ function fit() {
 
 const tile = (a, first = false) => {
   const icon = a.icon || M.icons[a.id];
-  return `<button type="button" class="sm-app${first ? ' first' : ''}" data-id="${esc(a.id)}" title="${esc(a.name)}">${icon ? `<img src="${esc(icon)}" alt="">` : `<span class="initial">${esc(String(a.name).slice(0, 1).toUpperCase())}</span>`}<span class="name">${esc(a.name)}</span></button>`;
+  const pinned = M.pinned.some((p) => p.id === a.id);
+  const badge = M.editing ? `<span class="sm-x" data-x title="${pinned ? 'Unpin' : 'Pin'}" aria-label="${pinned ? 'Unpin' : 'Pin'}">${pinned ? '\u00d7' : '+'}</span>` : '';
+  return `<button type="button" class="sm-app${first ? ' first' : ''}" data-id="${esc(a.id)}" title="${esc(a.name)}">${badge}${icon ? `<img src="${esc(icon)}" alt="">` : `<span class="initial">${esc(String(a.name).slice(0, 1).toUpperCase())}</span>`}<span class="name">${esc(a.name)}</span></button>`;
 };
 const byId = (id) => M.apps.find((a) => a.id === id) || M.pinned.find((a) => a.id === id);
 
@@ -28,9 +30,14 @@ function render() {
   $('#grid-title').textContent = q ? 'Apps' : whole ? 'All apps' : 'Pinned';
   $('#all').hidden = Boolean(q) || !M.pinned.length;
   $('#all').textContent = M.all ? '‹ Pinned' : 'All apps ›';
+  $('#sm').classList.toggle('editing', M.editing);
+  $('#edit').hidden = Boolean(q) || !M.apps.length;
+  $('#edit').textContent = M.editing ? 'Done' : 'Edit';
+  $('#edit-bar').hidden = !M.editing;
+  const rt = $('#recent-toggle'); if (rt) rt.checked = M.startRecent;
   $('#grid').innerHTML = list.map((a, i) => tile(a, Boolean(q) && i === 0)).join('') || `<span class="sm-empty">${q ? 'No app by that name.' : 'Loading…'}</span>`;
   const recent = M.recent.map(byId).filter(Boolean).slice(0, RECENT_SHOWN);
-  $('#recent-box').hidden = Boolean(q) || whole || !recent.length;
+  $('#recent-box').hidden = Boolean(q) || whole || !recent.length || !M.startRecent;
   $('#recent').innerHTML = recent.map((a) => tile(a)).join('');
   const found = q ? [...searchSettings(q).map((s) => `<button type="button" data-section="${esc(s.section)}">${esc(s.name)}<small>Settings</small></button>`),
     ...(M.filesFor === q ? M.files : []).map((f) => `<button type="button" data-file="${esc(f.path)}">${esc(f.name)}<small>${esc(f.path.slice(0, -f.name.length - 1))}</small></button>`)] : [];
@@ -67,7 +74,7 @@ async function load() {
 
 function open() {
   if (Date.now() - M.closedAt < 300) return; // the click that just closed it
-  Object.assign(M, { open: true, all: false, focused: false });
+  Object.assign(M, { open: true, all: false, editing: false, focused: false });
   $('#search').value = '';
   $('#sm').hidden = false;
   $('#power-row').hidden = !M.asked;
@@ -88,14 +95,31 @@ function launch(id) {
   close();
   api.shellLaunch({ id: a.id, name: a.name }).catch(() => {});
 }
+// Pin or unpin an app while editing (the ✕ / + badge on a tile).
+async function togglePin(id) {
+  const a = byId(id);
+  if (!a) return;
+  const on = !M.pinned.some((p) => p.id === a.id);
+  await api.shellPin({ id: a.id, name: a.name, on }).catch(() => {});
+  M.pinned = await api.shellPinned().catch(() => M.pinned);
+  render();
+}
 $('#search').addEventListener('input', typed);
 $('#search').addEventListener('keydown', (e) => {
   if (e.key !== 'Enter') return;
   const first = $('#grid .sm-app.first');
   if (first) launch(first.dataset.id); else $('#found button')?.click();
 });
-$('.sm-body').addEventListener('click', (e) => { const b = e.target.closest('.sm-app'); if (b) launch(b.dataset.id); });
+$('.sm-body').addEventListener('click', (e) => {
+  const b = e.target.closest('.sm-app');
+  if (!b) return;
+  if (e.target.closest('[data-x]')) { e.stopPropagation(); togglePin(b.dataset.id); return; }
+  if (M.editing) return; // while editing, tiles are for pinning, not launching
+  launch(b.dataset.id);
+});
 $('#all').addEventListener('click', () => { M.all = !M.all; render(); });
+$('#edit').addEventListener('click', () => { M.editing = !M.editing; if (M.editing) M.all = false; render(); });
+$('#recent-toggle').addEventListener('change', (e) => { M.startRecent = e.target.checked; render(); api.shellSetRecent?.(M.startRecent).catch(() => {}); });
 $('#found').addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (!b) return;
@@ -136,8 +160,13 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); }
 addEventListener('focus', () => { if (M.open) { M.focused = true; M.inMenu = false; } });
 addEventListener('blur', () => { if (M.focused && !M.inMenu) close(); });
 
-const theme = (s) => { if (s?.theme) document.documentElement.dataset.theme = s.theme; };
-api.state?.().then((st) => theme(st?.settings)).catch(() => {});
-api.onSettingsChanged?.(theme);
+function applySettings(s) {
+  if (!s) return;
+  if (s.theme) document.documentElement.dataset.theme = s.theme;
+  if (typeof s.startRecent === 'boolean') M.startRecent = s.startRecent;
+  if (M.open) render();
+}
+api.state?.().then((st) => applySettings(st?.settings)).catch(() => {});
+api.onSettingsChanged?.(applySettings);
 load(); // so the first opening is quick
 fit();

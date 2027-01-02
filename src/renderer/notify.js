@@ -12,6 +12,7 @@ const ago = (at) => { const m = Math.round((Date.now() - at) / 60000); return m 
 
 let listOpen = false;
 const pops = new Map(); // id → timer
+let dismissMs = 5000; // how long a card stays before it fades (Settings → Desktop; 0: until dismissed)
 
 // The host makes the panel as tall as what's shown, and hides it when empty.
 function fit() {
@@ -37,8 +38,11 @@ function showPop(n) {
   if (listOpen) { renderList(); return; }
   $('#nt-pops').insertAdjacentHTML('afterbegin', card(n));
   clearTimeout(pops.get(n.id));
-  // A card that asks something (buttons) stays longer; urgent ones until closed.
-  pops.set(n.id, n.urgency >= 2 ? null : setTimeout(() => dropPop(n.id), n.actions.some((a, i) => i % 2 === 0 && a !== 'default') ? 20000 : 6000));
+  // A card that asks something (buttons) stays longer; urgent ones, and any card
+  // when the timer is set to "until I dismiss them" (0), stay until closed.
+  const hasAct = n.actions.some((a, i) => i % 2 === 0 && a !== 'default');
+  const ms = dismissMs === 0 ? 0 : hasAct ? Math.max(dismissMs, 20000) : dismissMs;
+  pops.set(n.id, (n.urgency >= 2 || ms === 0) ? null : setTimeout(() => dropPop(n.id), ms));
   while ($('#nt-pops').children.length > 3) dropPop(Number($('#nt-pops').lastElementChild.dataset.id));
   fit();
 }
@@ -118,8 +122,13 @@ api.onNotify((n) => showPop(n));
 api.onNotificationsChanged(() => { if (listOpen) renderList(); });
 // The host relays the bell (edge.js) as a toggle.
 window.scorpionPanel = { toggle: () => toggleList(), close: () => toggleList(false) };
-api.state().then((st) => { if (st?.settings?.theme) document.documentElement.dataset.theme = st.settings.theme; }).catch(() => {});
-api.onSettingsChanged((s) => { if (s?.theme) document.documentElement.dataset.theme = s.theme; });
+function applySettings(s) {
+  if (!s) return;
+  if (s.theme) document.documentElement.dataset.theme = s.theme;
+  if (Number.isFinite(s.notifyTimeout)) dismissMs = Math.max(0, s.notifyTimeout);
+}
+api.state().then((st) => applySettings(st?.settings)).catch(() => {});
+api.onSettingsChanged(applySettings);
 // The panel is only as tall as its content, so "vh" would mean that height:
 // the list's limit comes from the screen instead.
 document.documentElement.style.setProperty('--screen-h', `${screen.availHeight || 900}px`);
