@@ -79,6 +79,9 @@ contextBridge.exposeInMainWorld('scorpion', {
   floatDo: invoke('float:do'),
   folderRestore: invoke('folder:restore'),
   folderEmpty: invoke('folder:empty'),
+  // The built-in Contacts app (contacts.html): its address book, kept on this computer.
+  contactsList: invoke('contacts:list'),
+  contactsSave: invoke('contacts:save'),
   floatMove: invoke('float:move'),
   floatResize: invoke('float:resize'),
   floatCard: invoke('float:card'),

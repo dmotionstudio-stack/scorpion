@@ -21,7 +21,8 @@ import { idleDue } from './idle-unload.js';
 import { NEW_KINDS, createItem } from './new-items.js';
 import { emptyTrash, restoreFromTrash } from './trash.js';
 import { createAppWindows } from './app-windows.js';
-import { ORB_ICON, folderSvg } from '../renderer/scorpion-icons.js';
+import { cleanContacts } from '../renderer/contacts-core.js';
+import { ORB_ICON, folderSvg, contactsSvg } from '../renderer/scorpion-icons.js';
 import { findNames } from './find-names.js';
 import path from 'node:path';
 import os from 'node:os';
@@ -325,7 +326,8 @@ const themeBg = () => THEME_BG[store.getSettings().theme] || THEME_BG.classic;
 let liteShow = () => {};
 let appWindows = null; // Scorpion OS: folder windows (app-windows.js)
 const AI_APP = 'scorpion-orb'; // Scorpion AI's entry on the desktop, in Start and on the tail (the id older pins have)
-const ownIcon = (kind) => `data:image/svg+xml;base64,${Buffer.from(kind === 'orb' ? ORB_ICON : folderSvg()).toString('base64')}`;
+const CONTACTS_APP = 'scorpion-contacts'; // the built-in Contacts app's entry in Start and on the tail
+const ownIcon = (kind) => `data:image/svg+xml;base64,${Buffer.from(kind === 'orb' ? ORB_ICON : kind === 'contacts' ? contactsSvg() : folderSvg()).toString('base64')}`;
 // Scorpion OS always starts on the desktop, just installed too (the welcome waits until Scorpion is first opened); only a set lock shows Scorpion's window.
 const startsOnDesktop = () => OS_DESKTOP && !lock.lockEnabled();
 // Scorpion OS: while Scorpion's window (the orb) is in use, the shell's tail and tray sit behind it rather than over it.
@@ -701,6 +703,13 @@ function showFolder(dir, { select, fresh } = {}) {
   if (!appWindows || lock.isLocked()) { showView('files', { dir, select }); return dir; }
   appWindows.openFolder(dir, { fresh });
   return dir;
+}
+
+// The built-in Contacts app (contacts.html): its own window, like a folder's.
+function showContacts() {
+  if (!appWindows || lock.isLocked()) return false;
+  appWindows.openContacts();
+  return true;
 }
 
 // Scorpion OS: Settings, Library, Apps, Files and Security tools each have a
@@ -3048,7 +3057,9 @@ function registerIpc() {
       const titles = appWindows.titles();
       for (const w of list) {
         if (w.self || !isOurs(w) || !titles.has(w.title)) continue;
-        Object.assign(w, { process: 'Files', exe: 'scorpion-folders', appId: w.appId, own: 'folder' });
+        const kind = appWindows.kindOf(w.title);
+        if (kind === 'contacts') Object.assign(w, { process: 'Contacts', exe: CONTACTS_APP, appId: w.appId, own: 'contacts' });
+        else Object.assign(w, { process: 'Files', exe: 'scorpion-folders', appId: w.appId, own: 'folder' });
       }
     }
     return list;
@@ -3664,7 +3675,7 @@ function registerIpc() {
   const iconsFor = (fresh) => (process.platform === 'linux' ? winctl.appIcons() : process.platform === 'darwin' ? macAppIcons(fresh) : appIcons.appIcons({ fresh: Boolean(fresh) }));
   h('shell:appIcons', async (fresh) => {
     const icons = await iconsFor(Boolean(fresh));
-    return OS_DESKTOP ? { ...icons, [AI_APP]: ownIcon('orb') } : icons;
+    return OS_DESKTOP ? { ...icons, [AI_APP]: ownIcon('orb'), [CONTACTS_APP]: ownIcon('contacts') } : icons;
   });
   h('orb:shortcut', (accel) => registerSummon(accel));
   h('shell:pin', ({ id, name, on }) => setPinned({ id, name, on }));
@@ -3718,10 +3729,11 @@ function registerIpc() {
   });
   h('shell:apps', async (fresh) => {
     const list = (await winctl.listApps({ fresh: Boolean(fresh) })).map((a) => ({ id: a.id, name: a.name, removable: a.removable || null }));
-    return OS_DESKTOP ? [...list, { id: AI_APP, name: 'Scorpion AI', removable: null }].sort((a, b) => a.name.localeCompare(b.name)) : list;
+    return OS_DESKTOP ? [...list, { id: AI_APP, name: 'Scorpion AI', removable: null }, { id: CONTACTS_APP, name: 'Contacts', removable: null }].sort((a, b) => a.name.localeCompare(b.name)) : list;
   });
   h('shell:launch', async ({ id, name }) => {
     if (OS_DESKTOP && id === AI_APP) { showView('ai'); return true; }
+    if (OS_DESKTOP && id === CONTACTS_APP) { return showContacts(); }
     const done = await winctl.launchApp({ id, name }, { viaExplorer: desktop.shellMode() !== 'shell' });
     // For the start menu's "Recent" (kept quietly: nothing on screen changes).
     const t = store.getSettings().taskbar || {};
@@ -3751,6 +3763,9 @@ function registerIpc() {
   h('folder:empty', () => emptyTrash(trashDir()));
   h('folder:changed', (dir) => { send('files:changed', {}); appWindows?.send('files:changed', { dir: String(dir || '') }); return true; });
   h('folder:open', (dir) => showFolder(String(dir), { fresh: true }));
+  // The Contacts app's address book, kept on this computer (contacts.json).
+  h('contacts:list', () => cleanContacts(store.readJson(store.paths.contacts, [])));
+  h('contacts:save', (list) => { const clean = cleanContacts(Array.isArray(list) ? list : []); store.writeJson(store.paths.contacts, clean); return clean.length; });
   // What's on the desktop (the Desktop folder), for the desktop's icons.
   h('desktop:items', async () => {
     // A fresh account has none of these yet: without them their icons on the desktop open nothing.
