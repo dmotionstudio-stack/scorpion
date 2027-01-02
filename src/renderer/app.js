@@ -18,6 +18,7 @@ import { initHandControl } from './hand-control.js';
 import { HandTracker, cameraError } from './gestures.js';
 import { initWelcome } from './welcome.js';
 import { initLookSettings } from './settings-look.js';
+import { cleanFonts } from './fonts-core.js';
 import { initInteractTaskbar } from './interact-taskbar.js';
 import { initPanelResize } from './panel-resize.js';
 import { initPalette } from './palette.js';
@@ -30,9 +31,12 @@ import { initVoiceCopy } from './voice-copy-ui.js';
 import { createOrbSounds, soundFor } from './orb-sounds.js';
 import { SoundWake } from './clap-detector.js';
 import { initBuildDock } from './build-dock.js';
+import { AI_GROUPS, aiEntryOf, pageOf } from './pages-core.js';
 import { initModelScan } from './model-scan-ui.js';
 import { commandOf, parseAgentCommand, suggestAgents } from './agent-commands.js';
-import { groupsFor, sectionsFor, groupOf } from './settings-nav.js';
+import { ENGINE_FIELDS, groupsFor, sectionsFor, groupOf } from './settings-nav.js';
+import { SPINE, spineOf } from './os-settings-core.js';
+import { initOsSettings } from './os-settings.js';
 import { voiceTalkModelId } from '/shared/voice-model.js';
 import { autoStopDue, autoStopMinutes, isUse } from '/shared/auto-stop.js';
 
@@ -148,8 +152,18 @@ function renderThreads() {
 
 // Everything except the chat lives under Settings, as tabs.
 // Home, chat and Library are the main places; everything else is a Settings tab.
+// Set in a page's own window (Scorpion OS): which one it is.
+const PAGE = new URLSearchParams(location.search).get('page');
 const MAIN_VIEWS = ['home', 'chat', 'library', 'apps', 'files', 'security'];
 function setView(view) {
+  if (S.pageWindows && !PAGE && view === 'home') view = 'chat'; // Scorpion AI has no Home: that was the desktop's
+  // Scorpion OS: a page that belongs in another window opens there.
+  const page = S.pageWindows ? pageOf(view, S.generalSection || (PAGE ? generalSection() : '')) : null;
+  if (S.pageWindows && (PAGE ? page !== PAGE : page)) {
+    api.shellShow(view === 'settings' ? { view, section: S.generalSection } : view);
+    if (PAGE || page !== 'settings') S.generalSection = ''; // the next "Settings" is the computer's
+    return;
+  }
   S.view = view;
   const inSettings = !MAIN_VIEWS.includes(view);
   if (inSettings) S.lastSettingsView = view; else S.lastMainView = view;
@@ -165,9 +179,11 @@ function setView(view) {
   $('#homebar').classList.toggle('hidden', !bar);
   if (bar) $('#homebar-title').textContent = { library: 'Library', apps: 'Apps', files: 'Files' }[view];
   $('#threads').classList.toggle('off-chat', view !== 'chat'); // the open chat is highlighted only in the chat view
+  if (S.scorpionOs && !PAGE) markAi();
   if (view === 'home') home?.show();
   if (view === 'security') showSecurityLab();
   if (view === 'settings') { desktopUi?.renderSettings(); voiceCopyUi?.refresh(); } else voiceCopyUi?.leave();
+  if (S.scorpionOs && !inSettings) leaveOsSettings();
   extras?.show(view);
 }
 // The tab bar shows a few groups; a group with several pages shows them in a second
@@ -180,18 +196,55 @@ function renderSettingsNav(view) {
     `<button class="stab${g === group ? ' active' : ''}" data-view="${S.groupView?.[g.id] || g.views[0][0]}">${g.label}</button>`).join('');
   const pages = group && group.views.length > 1 ? group.views : [];
   // General is one page with a tab for each part of it.
-  const sections = view === 'settings' ? sectionsFor(S.lite === true, S.sectools === true) : [];
+  const sections = view === 'settings' ? allSections() : [];
   $('#settings-pages').innerHTML = sections.length
     ? sections.map(([id, label]) => `<button class="stab${id === generalSection() ? ' active' : ''}" data-section="${id}">${label}</button>`).join('')
     : pages.map(([v, label]) => `<button class="stab${v === view ? ' active' : ''}" data-view="${v}">${label}</button>`).join('');
   $('#settings-pages').classList.toggle('hidden', !pages.length && !sections.length);
   if (view === 'settings') applyGeneralSection();
+  if (S.scorpionOs) showOsSettings(view, sections);
+}
+// Scorpion OS: the tail spine beside every settings page, and the computer's own panels.
+let osSettings = null;
+// With windows of their own, each shows only its settings: the computer's, the side menu's, or (the main window) Scorpion AI's.
+const allSections = () => sectionsFor(S.lite === true, S.sectools === true, S.scorpionOs === true).filter(([id]) => !S.pageWindows || pageOf('settings', id) === (PAGE ? (PAGE === 'sidemenu' ? 'sidemenu' : 'settings') : null));
+function showOsSettings(view, sections) {
+  osSettings ||= initOsSettings({ api, $, esc, toast, errText, open: (id) => {
+    const first = SPINE.find((s) => s.id === id).sections.find((sec) => allSections().some(([x]) => x === sec));
+    S.generalSection = first;
+    setView('settings');
+    showGeneralSection(first);
+  } });
+  const have = allSections().map(([id]) => id);
+  const open = view === 'settings' ? generalSection() : null;
+  const active = spineOf(view, open);
+  document.body.classList.add('os-settings');
+  $('#os-spine').hidden = false;
+  osSettings.spine(active, SPINE.filter((s) => s.sections.some((x) => have.includes(x))).map((s) => s.id));
+  // The row of tabs shows the pages of this segment only.
+  const mine = SPINE.find((s) => s.id === active).sections;
+  if (view === 'settings') {
+    const tabs = sections.filter(([id]) => mine.includes(id));
+    $('#settings-pages').innerHTML = tabs.length > 1 ? tabs.map(([id, label]) => `<button class="stab${id === open ? ' active' : ''}" data-section="${id}">${label}</button>`).join('') : '';
+    $('#settings-pages').classList.toggle('hidden', tabs.length < 2);
+    $('#view-settings h1').textContent = SPINE.find((s) => s.id === active).label;
+  }
+  $('#settings-groups').classList.toggle('hidden', active !== 'scorpion');
+  osSettings.show(open);
+}
+function leaveOsSettings() {
+  document.body.classList.remove('os-settings');
+  $('#os-spine').hidden = true;
+  osSettings?.show(null);
 }
 // General's tab: the last one you had open (kept on this computer).
 function generalSection() {
-  if (!S.generalSection) { try { S.generalSection = localStorage.getItem('generalSection') || ''; } catch { /* default */ } }
-  const list = sectionsFor(S.lite === true, S.sectools === true);
-  return list.some(([id]) => id === S.generalSection) ? S.generalSection : list[0][0];
+  const list = allSections();
+  const has = (sec) => list.some(([id]) => id === sec);
+  if (has(S.generalSection)) return S.generalSection;
+  let kept = '';
+  try { kept = localStorage.getItem('generalSection') || ''; } catch { /* default */ }
+  return has(kept) ? kept : list[0][0];
 }
 // Shows only the fields of the open tab.
 function applyGeneralSection() {
@@ -201,7 +254,8 @@ function applyGeneralSection() {
 // Opens a tab of General (also from outside: the taskbar's Customize, the update notice).
 function showGeneralSection(id) {
   S.generalSection = id;
-  try { localStorage.setItem('generalSection', id); } catch { /* not kept */ }
+  if (pageOf('settings', id) === null) S.aiSection = id;
+  if (!S.pageWindows || pageOf('settings', id) === 'settings') { try { localStorage.setItem('generalSection', id); } catch { /* not kept */ } }
   if (S.view === 'settings') renderSettingsNav('settings');
   if (id === 'orb') showOrbModel();
 }
@@ -239,6 +293,7 @@ let musicPlayer = null; // Scorpion's own music player (music-player.js)
 let appUpdatesUi = null; // Settings → Updates on Windows and macOS (settings-app-updates.js)
 let voiceCopyUi = null; // Settings → Copy my voice (voice-copy-ui.js)
 let clockUi = null; // Settings → Date and time (settings-clock.js)
+let openPageView = null; // a page window: shows what it was opened for
 let buildDock = null; // Build's side panel: Preview and Terminal, and the Trust chip (build-dock.js)
 let modelScanUi = null; // Models → Scan this computer (model-scan-ui.js)
 
@@ -912,9 +967,13 @@ function voiceOnChatEvent(ev) {
 speaker.onIdle = () => { if (V.replyDone) { V.wakeTurn = false; talkTurn(); orbSys?.scheduleWake(300); } };
 speaker.onChange = () => { if (speaker.playing && TM.token && !TM.audio) { TM.audio = performance.now(); timingReport(); } renderVoiceButtons(); };
 
+let toldVoice = 'idle';
 function renderVoiceButtons() {
   renderInteract();
   const listening = recorder.active;
+  // Scorpion OS's tail shows it on its stinger.
+  const voiceNow = speaker.playing ? 'speaking' : listening ? 'listening' : V.transcribing ? 'thinking' : 'idle';
+  if (voiceNow !== toldVoice && S.scorpionOs) { toldVoice = voiceNow; api.voiceState?.(voiceNow); }
   $('#mic').classList.toggle('listening', listening && !V.talk);
   $('#mic').classList.toggle('busy', V.transcribing && !V.talk);
   $('#mic').setAttribute('aria-pressed', String(listening && !V.talk));
@@ -1672,8 +1731,9 @@ async function openInteract(opts = {}) {
     if (S.settings.chatModel) api.warmOrb?.().catch(() => {});
     return;
   }
-  const desktop = opts?.desktop === true;
-  if (!desktop && !opts?.keep) api.setFullScreen(true);
+  const desktop = opts?.desktop === true && !S.pageWindows; // on Scorpion OS the Orb is in Scorpion AI's window, not the desktop
+  if (!desktop && !opts?.keep && !S.pageWindows) api.setFullScreen(true);
+  if (S.pageWindows) markAi(S.settings.orbLook === 'humanoid' ? 'humanoid' : 'orb');
   $('#interact').classList.remove('hidden');
   $('#interact').dataset.state = '';
   if (!opts?.keep) { $('#ix-you').textContent = ''; $('#ix-reply').textContent = ''; }
@@ -1741,6 +1801,7 @@ function closeInteract() {
   stopFace();
   orbSys?.onClose();
   $('#interact').classList.add('hidden');
+  if (S.pageWindows) markAi();
   $('#input').focus();
 }
 
@@ -1853,12 +1914,13 @@ function petSync(state, level) {
   api.petReport?.({ on, state, level, look, accent: on ? accentColor() : undefined, lines: S.settings.orbLines, style: S.settings.orbStyle, glow: S.settings.orbGlow }).catch?.(() => {});
 }
 
-// The floating voice (main: orb-float.js). While Scorpion is minimized, in the tray or (Scorpion OS) covered by apps, its small orb and
+// The floating voice (main: orb-float.js). While Scorpion is minimized, in the tray or (Scorpion as the Linux desktop) covered by apps, its small orb and
 // card show what this window does. IX.floating: they are up. IX.quiet: this window cannot be seen, so the microphone opens only for a
 // click on the orb or the wake word switched on in Settings. IX.silent: the orb's screen was closed, and only its voice runs.
-function onFloatMode({ on, hidden }) {
+function onFloatMode({ on, hidden, desktop }) {
   IX.quiet = hidden || Boolean(IX.silent);
   if (on && !S.voice?.installed) on = false; // nothing to talk to
+  if (!on && hidden && desktop && V.talk) stopTalk(); // Scorpion AI was put away on Scorpion OS: no open microphone without its window
   if (Boolean(IX.floating) !== Boolean(on)) (on ? startFloat : endFloat)(hidden);
   if (!on) IX.quiet = hidden;
   if (IX.open) { orbSys?.floated(); syncSoundWake(); }
@@ -1920,8 +1982,13 @@ function floatSync(state, level) {
 // What was clicked on the small orb or its card.
 function onFloatAction({ what, id }) {
   if (!IX.floating) return;
-  if (what === 'talk') {
+  if (what === 'say') {
     if (!S.settings.chatModel) { unfloat(); setView('models'); return; }
+    speaker.stop();
+    if (!orbSys?.instant(id)) sendMessage(id, { spoken: speaksReplies(), orb: true });
+  } else if (what === 'talk') {
+    if (!S.settings.chatModel) { unfloat(); setView('models'); return; }
+    if (!S.voice?.installed) { unfloat(); showGeneralSection('orb'); setView('settings'); return; }
     if (orbSys?.muted) { orbSys.toggleMute(); syncSoundWake(); }
     if (V.talk && speaker.playing) { speaker.stop(); talkTurn(); } // talking over it interrupts it
     else if (V.talk) endTalk(); else startTalk();
@@ -1980,6 +2047,7 @@ const GESTURE_POSE = { point: 'Pointing', two: 'Scroll', open: 'Open hand', fist
 const GESTURE_MODEL_URL = '/gestures/hand_landmarker.task';
 
 async function startGestures() {
+  if (PAGE) return; // the camera belongs to the main window
   if (G.on) return;
   Object.assign(G, { on: true, error: '', hands: 0, mode: 'idle' });
   try {
@@ -2729,7 +2797,52 @@ const THEMES = [
   { id: 'clean', name: 'Clean', note: 'white & red', bg: '#ffffff', side: '#f6f3f1', accent: '#c23a21', text: '#1a1614' },
 ];
 
+// Scorpion OS: the main window is Scorpion AI, an app with a menu of its own down the side; the chats are listed in it.
+function osDesktopLayout() {
+  if (!S.scorpionOs || document.body.classList.contains('os-desktop')) return;
+  document.body.classList.add('os-desktop');
+  for (const id of ENGINE_FIELDS) { const f = document.getElementById(id)?.closest('.field'); if (f) f.dataset.sec = 'engine'; }
+  if (PAGE) return;
+  document.body.classList.add('ai-app');
+  $('#ai-chats').append($('#threads'));
+  const nav = $('#ai-nav');
+  nav.hidden = false;
+  nav.addEventListener('click', (e) => { const id = e.target.closest('[data-ai]')?.dataset.ai; if (id) openAi(id).catch((err) => toast(errText(err), 'error')); });
+  $('#threads').addEventListener('click', closeOrbApp, true);
+}
+// The Orb's screen is closed for another of the app's places.
+function closeOrbApp() {
+  if (!IX.open) return;
+  orbSys?.returnToOrb?.();
+  closeInteract();
+}
+async function openAi(id) {
+  if (['voice', 'orb', 'humanoid'].includes(id)) {
+    const look = id === 'voice' ? S.settings.orbLook : id === 'humanoid' ? 'humanoid' : 'classic';
+    if (look !== S.settings.orbLook) { closeOrbApp(); await setSetting({ orbLook: look }); }
+    if (IX.open) orbSys.returnToOrb(); else await openInteract();
+    if (id === 'voice') { if (!S.voice?.installed) $('#ix-input').focus(); else if (!V.talk) startTalk(); } else if (V.talk) endTalk();
+    markAi(id);
+    return;
+  }
+  closeOrbApp();
+  if (id === 'chat') setView('chat');
+  else if (id === 'new') { $('#new-chat').click(); setView('chat'); }
+  else if (id === 'settings') { S.generalSection = pageOf('settings', S.aiSection || 'voice') === null ? S.aiSection || 'voice' : 'voice'; setView('settings'); }
+  else setView(S.groupView?.[id] || AI_GROUPS[id][0]);
+}
+function markAi(id = aiEntryOf(S.view)) {
+  for (const b of document.querySelectorAll('#ai-nav [data-ai]')) { if (b.dataset.ai === id) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }
+}
 function applyTheme() {
+  osDesktopLayout();
+  // Scorpion OS: the fonts chosen in Settings.
+  if (S.scorpionOs) {
+    document.documentElement.toggleAttribute('data-contrast', S.settings.access?.contrast === true);
+    document.documentElement.toggleAttribute('data-still', S.settings.access?.stillness === true);
+    const f = cleanFonts(S.settings.fonts);
+    for (const [prop, name] of [['--font-ui', f.body], ['--font-display', f.body], ['--font-title', f.title]]) document.documentElement.style.setProperty(prop, `"${name}", Ubuntu, system-ui, sans-serif`);
+  }
   const theme = THEMES.some((t) => t.id === S.settings.theme) && !(S.lite && (S.settings.theme === 'control' || S.settings.theme === 'launchpad' || S.settings.theme === 'horizon' || S.settings.theme === 'canvas')) ? S.settings.theme : 'classic';
   const changed = document.documentElement.dataset.theme !== theme;
   document.documentElement.dataset.theme = theme;
@@ -3155,6 +3268,7 @@ function wire() {
       if (view === 'apps') desktopUi.showApps();
       else if (view === 'files') desktopUi.showFiles(dir, select);
       else if (view === 'library') $('#open-library').click();
+      else if (view === 'settings' && section) { showGeneralSection(section); setView(view); }
       else if (VIEWS.includes(view)) setView(view);
     };
     // Over the orb desktop the place opens on top of it; "back" returns.
@@ -3239,7 +3353,8 @@ function wire() {
     ],
   });
   // Anything asked for before this page was ready (the desktop at sign-in).
-  api.navReady?.().then((pending) => pending && onNav(pending)).catch(() => {});
+  if (!PAGE) api.navReady?.().then((pending) => pending && onNav(pending)).catch(() => {});
+  else openPageView = () => onNav(JSON.parse(new URLSearchParams(location.search).get('nav') || '{}'));
   extras = initExtras({ api, $, esc, toast, errText, S, setView, reloadMemories, renderAll: () => renderAll() });
   $('#open-library').onclick = () => { setView('library'); libraryView.show(); };
   // The sidebar can be hidden for more room (Ctrl+B); remembered on this computer.
@@ -3568,7 +3683,8 @@ function wire() {
   api.onSchedulesChanged(reloadSchedules);
   api.onOpenThread((id) => openThread(id));
   // The agent can set the workspace or allow a folder mid-chat.
-  api.onSettingsChanged((settings) => { S.settings = settings; interactBar?.apply(settings); renderTopbar(); renderModes(); renderSettings(); renderVoiceButtons(); IX.orb?.refreshSettings?.(); orbSys?.refreshShortcuts?.(); });
+  api.onSettingsChanged((settings) => { S.settings = settings; if (S.pageWindows && !PAGE && IX.open) { syncSoundWake(); if (orbSys?.wakeOn()) orbSys.scheduleWake(600); else orbSys?.stopWake(); } // changed in the Orb settings window
+    applyTheme(); interactBar?.apply(settings); renderTopbar(); renderModes(); renderSettings(); renderVoiceButtons(); IX.orb?.refreshSettings?.(); orbSys?.refreshShortcuts?.(); });
   const setOnline = async (on) => {
     S.settings = await api.updateSettings({ online: on });
     renderSettings();
@@ -3639,14 +3755,21 @@ function wire() {
 if ((await api.lockStatus()).locked) await showLockScreen();
 wire();
 await refresh();
-// Start on the home screen; the latest chat is loaded behind it for the chat view.
-if (S.threads[0]) await openThread(S.threads[0].id);
-setView('home');
-if (S.settings.chatModel && !S.engine?.chatModel) api.loadModel().catch(() => {});
-// Hand gestures start only if Settings says so (Windows: the hand is then
-// the mouse whenever Scorpion is open); otherwise the camera stays off.
-G.wanted = S.settings.handsAlwaysOn === true;
-if (handIsMouse() && G.wanted) startGestures();
+if (PAGE) { // one page in its own window: no chat, no voice, no camera
+  document.body.classList.add('page-window', `page-${PAGE}`);
+  if (PAGE === 'sidemenu') { $('#sidemenu-field').classList.remove('hidden'); $('#sidemenu-frame').src = 'sidemenu.html'; }
+  for (const b of document.querySelectorAll('#orb-face, #orb-hands')) { b.disabled = true; b.title = 'Turn this on from the Orb itself'; }
+  openPageView?.();
+} else {
+  // Start on the home screen; the latest chat is loaded behind it for the chat view.
+  if (S.threads[0]) await openThread(S.threads[0].id);
+  setView('home');
+  if (S.settings.chatModel && !S.engine?.chatModel) api.loadModel().catch(() => {});
+  // Hand gestures start only if Settings says so (Windows: the hand is then
+  // the mouse whenever Scorpion is open); otherwise the camera stays off.
+  G.wanted = S.settings.handsAlwaysOn === true;
+  if (handIsMouse() && G.wanted) startGestures();
+}
 // Room for Scorpion's taskbar while Scorpion is full screen: at the bottom
 // for the bar, on the right for the edge rail.
 const setInset = (inset) => {
@@ -3659,7 +3782,7 @@ const setInset = (inset) => {
 };
 setInset(S.taskbarInset);
 api.onTaskbarInset?.(setInset);
-if (S.voice?.installed && S.settings.voiceSpeak) api.warmVoice();
+if (!PAGE && S.voice?.installed && S.settings.voiceSpeak) api.warmVoice();
 // Mods: the changes kept in the data folder (mods.js). Their style is added here; their renderer.js is loaded as a script from Scorpion's own
 // address (it turns itself off if it throws). Nothing loads in safe mode.
 for (const m of await api.modsPayload().catch(() => [])) {

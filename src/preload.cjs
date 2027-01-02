@@ -50,6 +50,7 @@ contextBridge.exposeInMainWorld('scorpion', {
   shellVolume: invoke('shell:volume'),
   shellVoiceControl: invoke('shell:voicecontrol'),
   liteWindow: invoke('lite:window'),
+  voiceState: invoke('voice:state'),
   liteReady: invoke('lite:ready'),
   liteResize: invoke('lite:resize'),
   liteMove: invoke('lite:move'),
@@ -64,6 +65,9 @@ contextBridge.exposeInMainWorld('scorpion', {
   onLiteStop: on('lite:stop'),
   onLiteRest: on('lite:rest'),
   shellPower: invoke('shell:power'),
+  shellRecent: invoke('shell:recent'),
+  shellDashboard: invoke('shell:dashboard'),
+  filesFind: invoke('files:find'),
   shellMenu: invoke('shell:menu'),
   petReport: invoke('pet:report'), // the orb floating over open apps (orb-pet.js): what the orb is doing, from Scorpion's own window
   onPetState: on('pet:state'),
@@ -73,6 +77,8 @@ contextBridge.exposeInMainWorld('scorpion', {
   onFloatAction: on('float:action'),
   onFloatState: on('float:state'), // the small orb and its card: what to show, and what was clicked
   floatDo: invoke('float:do'),
+  folderRestore: invoke('folder:restore'),
+  folderEmpty: invoke('folder:empty'),
   floatMove: invoke('float:move'),
   floatResize: invoke('float:resize'),
   floatCard: invoke('float:card'),
@@ -88,6 +94,7 @@ contextBridge.exposeInMainWorld('scorpion', {
   intentRun: invoke('intent:run'),
   // Scorpion OS: quick settings and, from the ISO, the installer.
   shellQuick: invoke('shell:quick'),
+  osPage: invoke('os:page'),
   shellInstall: invoke('shell:install'),
   // Scorpion OS: updates and snapshots (Settings → This computer).
   sysUpdates: invoke('sys:updates'),
@@ -131,6 +138,8 @@ contextBridge.exposeInMainWorld('scorpion', {
   pathForFile: (f) => webUtils.getPathForFile(f),
   shellPin: invoke('shell:pin'),
   shellPinned: invoke('shell:pinned'),
+  shellAsk: invoke('shell:ask'), // the Scorpion AI bar: a quick question answered by the local model
+  shellSetRecent: invoke('shell:setRecent'), // the start menu: show or hide the Recent apps section
   shellLinks: invoke('shell:links'),
   shellLinkOpen: invoke('shell:linkOpen'),
   shellAddLinks: invoke('shell:addLinks'),
@@ -158,6 +167,11 @@ contextBridge.exposeInMainWorld('scorpion', {
   filesRename: invoke('files:rename'),
   filesPaste: invoke('files:paste'),
   filesRecycle: invoke('files:recycle'),
+  // Scorpion OS's folder windows (folder.html): their places, the clipboard they share, and telling the others to look again.
+  folderPlaces: invoke('folder:places'),
+  folderClip: invoke('folder:clip'),
+  folderChanged: invoke('folder:changed'),
+  folderOpen: invoke('folder:open'),
   onNavView: on('nav:view'),
   navReady: invoke('nav:ready'),
   pcEvents: invoke('pc:events'),

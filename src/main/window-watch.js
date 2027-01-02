@@ -30,8 +30,8 @@ export function windowChanges(before, after) {
 }
 
 // Fill the screen with a newly opened window only when it's its app's only
-// window: a second one is usually a dialog or a picker, best left its size.
+// window: a second one is usually a dialog or a picker, best left its size. Scorpion's own questions are dialogs too.
 export function shouldFill(w, all) {
-  if (w.self || w.minimized || !appOf(w)) return false;
+  if (w.self || w.minimized || !appOf(w) || /^scorpion(\.exe)?$/i.test(appOf(w))) return false;
   return all.filter((x) => appOf(x) === appOf(w)).length === 1;
 }

@@ -4,7 +4,7 @@
   <menu id="root-menu" label="">
     <item label="Start Scorpion"><action name="Execute" command="/usr/lib/scorpion-os/run-scorpion" /></item>
     <item label="Terminal"><action name="Execute" command="x-terminal-emulator" /></item>
-    <item label="Files"><action name="Execute" command="nautilus" /></item>
+    <item label="Files"><action name="Execute" command="/usr/lib/scorpion-os/scorpion-files" /></item>
     <item label="Web browser"><action name="Execute" command="xdg-open https://duckduckgo.com" /></item>
     <separator />
     <item label="Network"><action name="Execute" command="nm-connection-editor" /></item>

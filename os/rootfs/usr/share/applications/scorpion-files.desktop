@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Scorpion Files
+Comment=Your files and folders
+Exec=/usr/lib/scorpion-os/scorpion-files %f
+Icon=system-file-manager
+Categories=System;FileTools;FileManager;
+MimeType=inode/directory;
+Terminal=false

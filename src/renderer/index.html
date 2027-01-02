@@ -45,9 +45,22 @@
     </aside>
 
     <main class="main">
+      <!-- Scorpion OS: this window is Scorpion AI, an app of its own, and this its menu (app.js; the chats are listed in it) -->
+      <nav class="ai-nav" id="ai-nav" aria-label="Scorpion AI" hidden>
+        <button type="button" data-ai="chat" title="Chat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg><span>Chat</span></button>
+        <button type="button" data-ai="voice" title="Voice"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6v12H9zM5 11a7 7 0 0014 0M12 18v3"/></svg><span>Voice</span></button>
+        <button type="button" data-ai="orb" title="Orb"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8a4 4 0 100 8 4 4 0 000-8zM3 16c-2-3 3-8 9-9s11 1 9 4-6 6-11 7"/></svg><span>Orb</span></button>
+        <button type="button" data-ai="humanoid" title="Humanoid"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 11a4 4 0 100-8 4 4 0 000 8zM4 21c0-5 4-7 8-7s8 2 8 7"/></svg><span>Humanoid</span></button>
+        <button type="button" data-ai="agents" title="Agents"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3 3 0 100-6 3 3 0 000 6zM3 20c0-4 3-6 6-6s6 2 6 6M16 6a3 3 0 010 6M17 14c3 0 5 2 5 6"/></svg><span>Agents</span></button>
+        <button type="button" data-ai="knowledge" title="Knowledge"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM15 3v4h4M9 12h7M9 16h7"/></svg><span>Knowledge</span></button>
+        <button type="button" data-ai="models" title="Models"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4"/></svg><span>Models</span></button>
+        <button type="button" data-ai="settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9a3 3 0 100 6 3 3 0 000-6zM12 2v4M12 18v4M2 12h4M18 12h4M5 5l3 3M16 16l3 3M19 5l-3 3M8 16l-3 3"/></svg><span>Settings</span></button>
+        <div class="ai-chats" id="ai-chats"><button type="button" data-ai="new">+ New chat</button></div>
+      </nav>
       <!-- Pages without a top bar of their own (Library, Apps, Files): a Home button, always in reach -->
       <div class="homebar hidden" id="homebar"><button type="button" class="home-pill" id="homebar-home" title="Home (Alt+Home)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h5v-6h4v6h5V10"/></svg>Home</button><span class="homebar-title" id="homebar-title"></span></div>
       <!-- SETTINGS TABS (shown on every settings page) -->
+      <nav class="os-spine" id="os-spine" aria-label="Settings" hidden></nav>
       <header class="settings-header hidden" id="settings-header">
         <button type="button" class="home-pill" id="settings-home" title="Home (Alt+Home)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h5v-6h4v6h5V10"/></svg>Home</button>
         <button class="btn small ghost" id="back-to-chat">← Back</button>
@@ -177,7 +190,7 @@
         <div class="page">
           <h1>Agents</h1>
           <p class="muted">Specialists with their own instructions and tools. In a chat, type <b>/</b> and an agent's name to run it, for example <b>/coder fix the failing test</b>; <b>/scorpion</b> goes back to the general assistant. Any agent can also hand a subtask to another specialist and use its answer.</p>
-          <div class="row"><button class="btn primary" id="new-agent">＋ New agent</button></div>
+          <div class="row"><button class="btn primary" id="new-agent">+ New agent</button></div>
           <form class="editor hidden" id="agent-editor">
             <h2 id="agent-editor-title">New agent</h2>
             <div class="grid2">
@@ -319,6 +332,17 @@
       <section class="view hidden" id="view-settings">
         <div class="page">
           <h1>General</h1>
+          <div class="field os-panel sec-off" data-sec="network" data-os-panel="network" id="os-network"></div>
+          <div class="field os-panel sec-off" data-sec="sound" data-os-panel="sound" id="os-sound"></div>
+          <div class="field os-panel sec-off" data-sec="display" data-os-panel="display" id="os-display"></div>
+          <div class="field os-panel sec-off" data-sec="devices" data-os-panel="devices" id="os-devices"></div>
+          <div class="field os-panel sec-off" data-sec="printers" data-os-panel="printers" id="os-printers"></div>
+          <div class="field os-panel sec-off" data-sec="accounts" data-os-panel="accounts" id="os-accounts"></div>
+          <div class="field os-panel sec-off" data-sec="power" data-os-panel="power" id="os-power"></div>
+          <div class="field os-panel sec-off" data-sec="defaults" data-os-panel="defaults" id="os-defaults"></div>
+          <div class="field os-panel sec-off" data-sec="language" data-os-panel="language" id="os-language"></div>
+          <div class="field os-panel sec-off" data-sec="storage" data-os-panel="storage" id="os-storage"></div>
+          <div class="field os-panel sec-off" data-sec="disks" data-os-panel="disks" id="os-disks"></div>
           <div class="field sys-card" data-sec="system" id="sys-card" hidden>
             <label>This computer</label>
             <div class="sys-block">
@@ -441,7 +465,7 @@
             <label class="toggle"><input type="checkbox" id="orb-hands"><span>Hand gestures now (uses the camera): point, pick, switch windows and spin the orb with your hands (G)</span></label>
             <label class="toggle"><input type="checkbox" id="orb-face"><span>Face tracking now (uses the camera): know who is talking (F)</span></label>
             <label class="toggle"><input type="checkbox" id="orb-pet"><span>Keep the orb on the screen while apps are open (Windows desktop: it moves into the free space and shrinks as windows take room)</span></label>
-            <label class="toggle" id="orb-float-row"><input type="checkbox" id="orb-float"><span>Floating voice: while Scorpion is minimized (or apps cover it on Scorpion OS), a small orb stays over your other apps. Click it to talk, drag it anywhere, use the wheel for its size. It listens by itself only when the wake word is on. Needs the voice installed.</span></label>
+            <label class="toggle" id="orb-float-row"><input type="checkbox" id="orb-float"><span>Floating voice: while Scorpion is minimized or its window is closed, a small orb stays over your other apps. Click it to talk, drag it anywhere, use the wheel for its size. It listens by itself only when the wake word is on. Needs the voice installed.</span></label>
             <label class="toggle"><input type="checkbox" id="orb-camview"><span>Show the camera view and tracking status on the screen (turn off to track without showing anything)</span></label>
             <div class="row"><span>Thinking</span><select id="orb-thinking" aria-label="How long the orb thinks before it answers"><option value="off">Off (fastest)</option><option value="low">Quick</option><option value="medium">Normal</option></select></div>
             <p class="muted small" id="orb-model"></p>
@@ -464,7 +488,11 @@
             <div class="row"><label for="orb-lines" class="small">Background lines</label><select id="orb-lines" aria-label="Background lines"><option value="subtle">Subtle</option><option value="full">Full</option><option value="off">Off</option></select><span class="muted small">The constellation behind the humanoid.</span></div>
             <div class="row"><label for="orb-shortcut" class="small">Launcher shortcut</label><input class="text-input narrow" id="orb-shortcut" placeholder="Super+Space" aria-label="Launcher shortcut" title="Press Enter, or click away, to use it"><span class="muted small" id="orb-shortcut-now">Applied when you press Enter or click away.</span></div>
           </div>
-          <div class="field" data-sec="desktop">
+          <div class="field hidden" data-sec="desktop" id="sidemenu-field">
+            <label>Side menu</label>
+            <iframe id="sidemenu-frame" title="Side menu options"></iframe>
+          </div>
+          <div class="field" data-sec="desktop" id="full-field">
             <label>Full screen</label>
             <label class="toggle"><input type="checkbox" id="full-at-start"><span>Start Scorpion in full screen, over every other window, with no window buttons</span></label>
             <div class="row"><button class="btn" id="full-now" type="button">Full screen now</button></div>
@@ -616,6 +644,7 @@
             <textarea id="system-prompt" rows="5" placeholder="Optional. Replaces Scorpion's default personality, e.g. 'You are a senior Python engineer. Answer briefly.'"></textarea>
             <p class="muted small" id="prompt-state">Saved as you type.</p>
           </div>
+          <div class="field os-panel sec-off" data-sec="backup" data-os-panel="backup" id="os-backup"></div>
           <div class="field" data-sec="security">
             <label>Red-team tools (Decepticon)</label>
             <div class="risk-notice" role="note">

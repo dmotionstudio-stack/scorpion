@@ -1,0 +1,23 @@
+# Scorpion OS — mako, the fallback notifier (scorpion-mako.service).
+# Scorpion's own shell is the notification server while it runs; mako only takes
+# over when the shell can't. Kept close to the shell's look and behaviour:
+# cards in the top-right corner, near the clock, that fade after a few seconds.
+# The shell's own auto-dismiss time is a user setting (Settings -> Desktop ->
+# "Notifications disappear after"); this static default matches its 5s default.
+anchor=top-right
+default-timeout=5000
+ignore-timeout=0
+margin=12
+padding=12
+border-size=1
+border-radius=12
+max-visible=3
+font=Inter 11
+background-color=#15130dF2
+text-color=#f7f2df
+border-color=#6b5a12
+progress-color=over #3a3416
+
+[urgency=critical]
+default-timeout=0
+border-color=#f5c518

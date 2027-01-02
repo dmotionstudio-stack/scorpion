@@ -1,0 +1,12 @@
+[Icon Theme]
+Name=Scorpion
+Comment=Scorpion OS's armored folders
+Inherits=Yaru-dark,Yaru,Adwaita,hicolor
+Directories=scalable/places
+
+[scalable/places]
+Context=Places
+Size=48
+MinSize=8
+MaxSize=512
+Type=Scalable

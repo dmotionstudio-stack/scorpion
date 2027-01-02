@@ -74,18 +74,26 @@ alsa-ucm-conf
 pavucontrol
 playerctl
 bluez
+bluez-obexd
+bluez-tools
 blueman
 
-# --- printing ---
+# --- printing and scanning ---
 cups
+# lpstat, lp, lpadmin, cancel: the command-line tools the native Printers & scanners page drives
+cups-client
 ipp-usb
 system-config-printer
+# scanimage and driverless (eSCL/WSD) scanner support for Scan to file
+sane-utils
+sane-airscan
 
 # --- the Scorpion session: labwc, sign-in, helpers ---
 labwc
 xwayland
 lightdm
 lightdm-gtk-greeter
+accountsservice
 # the sign-in screen runs on X
 xserver-xorg
 mako-notifier
@@ -98,7 +106,9 @@ slurp
 wl-clipboard
 wlrctl
 wdisplays
+wlr-randr
 brightnessctl
+wlsunset
 xdg-desktop-portal
 xdg-desktop-portal-wlr
 xdg-desktop-portal-gtk
@@ -113,6 +123,9 @@ adwaita-icon-theme
 fonts-ubuntu
 fonts-noto-core
 fonts-noto-color-emoji
+# the armored design: reading and code (titles use Chakra Petch)
+fonts-inter
+fonts-jetbrains-mono
 
 # --- apps (the command palette opens these) ---
 foot

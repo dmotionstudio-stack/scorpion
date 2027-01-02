@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' scorpion:; img-src 'self' scorpion: data:; style-src 'self' scorpion: 'unsafe-inline'">
+  <title>Side menu options</title>
+  <link rel="stylesheet" href="themes.css">
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="sidemenu.css">
+  <style>
+    body { margin: 0; font: 14px/1.5 var(--font-ui, system-ui), sans-serif; color: var(--ink, #f4efe6); background: var(--bg, #0e0d0b); display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 20px; padding: 16px 20px; height: 100vh; box-sizing: border-box; }
+    #options { overflow: auto; }
+    button, select, input { font: inherit; color: inherit; }
+    button { cursor: pointer; background: none; border: 1px solid color-mix(in srgb, var(--accent, #f5c518) 35%, transparent); border-radius: 8px; padding: 3px 12px; }
+    button[aria-pressed="true"], button[aria-selected="true"] { background: var(--accent, #f5c518); border-color: var(--accent, #f5c518); color: #141006; }
+    button:disabled { opacity: .35; cursor: default; }
+    .tabs { display: flex; flex-wrap: wrap; gap: 6px; border-bottom: 1px solid color-mix(in srgb, var(--accent, #f5c518) 25%, transparent); padding-bottom: 10px; }
+    .row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 0; border-bottom: 1px solid color-mix(in srgb, var(--accent, #f5c518) 14%, transparent); }
+    .row > span:last-child { display: flex; flex-wrap: wrap; gap: 6px; }
+    .row input[type="range"] { width: 200px; accent-color: var(--accent, #f5c518); }
+    label.row { justify-content: flex-start; }
+    .item { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
+    .item label { flex: 1; display: flex; gap: 8px; }
+    .foot { display: flex; justify-content: space-between; gap: 8px; padding-top: 14px; opacity: .8; }
+    #preview { overflow: hidden; }
+    #preview .drawer { position: static; transform: none; width: var(--dash-w); height: 640px; pointer-events: none; }
+    #preview .handle { display: none; }
+    html.framed body { background: var(--panel, #15130d); height: auto; padding: 0; align-items: start; }
+    html.framed #options { overflow: visible; }
+    @media (max-width: 700px) { body { grid-template-columns: 1fr; } #preview { display: none; } }
+  </style>
+  <script type="module" src="sidemenu.js"></script>
+</head>
+<body>
+  <main id="options"></main>
+  <aside id="preview" aria-label="Preview"><p>Preview</p></aside>
+</body>
+</html>

@@ -109,7 +109,7 @@ const dataDirs = () => {
 };
 // Every .desktop file by its id (applications/foo/bar.desktop is foo-bar.desktop);
 // the first data folder wins, as the spec says.
-function desktopFiles() {
+export function desktopFiles() {
   const found = new Map();
   for (const base of dataDirs()) {
     const root = path.join(base, 'applications');
@@ -276,7 +276,7 @@ export async function listWindows() {
   const tops = parseToplevels(await run('lswt', ['-j']));
   const wins = [];
   for (const t of tops) {
-    if (/^Scorpion taskbar$/.test(t.title)) continue;
+    if (/^Scorpion (taskbar$|voice)/.test(t.title)) continue; // the shell's own: not windows to switch to
     const app = await appForAppId(t.appId);
     // key: the compositor's lasting identifier (lswt 2), when there is one.
     wins.push({ hwnd: handleOf(t), key: t.id ? `id:${t.id}` : undefined, pid: 0, process: app?.name || t.appId, title: t.title || app?.name || t.appId, active: t.active, minimized: t.minimized, exe: app?.id || t.appId || null, appId: t.appId });
@@ -597,9 +597,9 @@ export async function wifiList() {
   return parseWifiList(await run('nmcli', ['-t', '-f', 'IN-USE,SSID,SIGNAL,SECURITY', 'device', 'wifi', 'list', '--rescan', 'auto'], { timeout: 30000 }));
 }
 // Joins a network; the password goes to nmcli only, never into logs or replies.
-export async function wifiConnect(ssid, password) {
+export async function wifiConnect(ssid, password, { hidden = false } = {}) {
   if (!ssid) throw new Error('Which network?');
-  await run('nmcli', ['device', 'wifi', 'connect', String(ssid), ...(password ? ['password', String(password)] : [])], { timeout: 60000 }).catch((err) => {
+  await run('nmcli', ['device', 'wifi', 'connect', String(ssid), ...(password ? ['password', String(password)] : []), ...(hidden ? ['hidden', 'yes'] : [])], { timeout: 60000 }).catch((err) => {
     // nmcli's words for a wrong or missing password ("Secrets were required…").
     if (/secrets|password|psk|802-1x/i.test(err.message)) throw new Error(password ? `That password for ${ssid} didn't work. Check it and try again.` : `${ssid} needs a password.`);
     throw err;
@@ -615,6 +615,182 @@ export async function wifiDisconnect() {
 export async function wifiRadio(on) {
   await run('nmcli', ['radio', 'wifi', on ? 'on' : 'off']);
   return `Wi-Fi turned ${on ? 'on' : 'off'}.`;
+}
+
+// ---------- the native Network page (NetworkManager, nmcli) ----------
+// Everything the Network page does is here. It replaces the old hand-off to
+// nm-connection-editor: saved networks, manual IPv4/IPv6 and DNS, VPNs, a
+// hotspot and a system proxy, all through nmcli. Live paths (a real VPN or
+// hotspot) are covered by the parsers and argument builders below, which the
+// tests exercise without any hardware.
+
+// nmcli -t -f NAME,UUID,TYPE,DEVICE,ACTIVE,AUTOCONNECT connection show: every saved connection.
+export function parseConnections(out) {
+  return String(out).split('\n').filter((l) => l.trim()).map(nmFields)
+    .map(([name, uuid, type, device, active, autoconnect]) => ({
+      name: name || '', uuid: uuid || '', type: String(type || ''),
+      device: device && device !== '--' ? device : null,
+      active: active === 'yes', autoconnect: autoconnect === 'yes',
+    }))
+    .filter((c) => c.uuid);
+}
+// What kind of connection a NetworkManager type string is.
+export function connKind(type) {
+  const t = String(type || '');
+  if (/wireless/.test(t)) return 'wifi';
+  if (/ethernet/.test(t)) return 'wired';
+  if (/^vpn$|wireguard|openvpn|tun/.test(t)) return 'vpn';
+  return 'other';
+}
+export const wifiConnections = (list) => list.filter((c) => connKind(c.type) === 'wifi');
+export const vpnConnections = (list) => list.filter((c) => connKind(c.type) === 'vpn')
+  .map((c) => ({ ...c, vtype: /wireguard/.test(c.type) ? 'WireGuard' : 'VPN' }));
+
+// nmcli -t -f ipv4.method,ipv4.addresses,… connection show <uuid>: the saved IP setup.
+export function parseIpConfig(out) {
+  const get = {};
+  for (const line of String(out).split('\n')) { const i = line.indexOf(':'); if (i > 0) get[line.slice(0, i)] = line.slice(i + 1); }
+  const list = (s) => String(s || '').split(/[,;]/).map((x) => x.trim()).filter((x) => x && x !== '--');
+  const clean = (s) => { const v = String(s || '').trim(); return v === '--' ? '' : v; };
+  const addr = (s) => { const [a, p] = (list(s)[0] || '').split('/'); return { a: a || '', p: p || '' }; };
+  const a4 = addr(get['ipv4.addresses']); const a6 = addr(get['ipv6.addresses']);
+  return {
+    method4: clean(get['ipv4.method']) || 'auto', address4: a4.a, prefix4: a4.p, gateway4: clean(get['ipv4.gateway']), dns4: list(get['ipv4.dns']).join(', '),
+    method6: clean(get['ipv6.method']) || 'auto', address6: a6.a, prefix6: a6.p, gateway6: clean(get['ipv6.gateway']), dns6: list(get['ipv6.dns']).join(', '),
+  };
+}
+// nmcli -t -f IP4.ADDRESS,IP4.GATEWAY,IP4.DNS connection show <uuid>: the address in use now.
+export function parseActiveIp(out) {
+  const get = {};
+  for (const line of String(out).split('\n')) { const i = line.indexOf(':'); if (i > 0) { const k = line.slice(0, i); get[k] = get[k] ? `${get[k]}\n${line.slice(i + 1)}` : line.slice(i + 1); } }
+  const strip = (s) => (s && s !== '--' ? s : '');
+  const ip = strip((get['IP4.ADDRESS[1]'] || '').split('/')[0]);
+  const dns = Object.keys(get).filter((k) => /^IP4\.DNS/.test(k)).map((k) => get[k]).filter((x) => x && x !== '--').join(', ');
+  return { ip, gateway: strip(get['IP4.GATEWAY']), dns };
+}
+
+// Whether a string is an IPv4 / IPv6 address (loose, enough to catch typos before nmcli sees them).
+export function validIp4(s) { const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(String(s).trim()); return Boolean(m) && m.slice(1).every((o) => Number(o) <= 255); }
+export function validIp6(s) { const t = String(s).trim(); return /^[0-9a-fA-F:]+$/.test(t) && t.includes(':') && !/:::/.test(t) && (t.match(/:/g) || []).length <= 7; }
+// The `nmcli connection modify` arguments for an IPv4 (family 4) or IPv6 (6) setup. Throws on bad input.
+export function ipArgs(family, { method, address, prefix, gateway = '', dns = '' } = {}) {
+  const f = family === 6 ? 'ipv6' : 'ipv4';
+  const valid = family === 6 ? validIp6 : validIp4;
+  if (method !== 'manual') {
+    const m = method === 'disabled' ? 'disabled' : method === 'ignore' ? 'ignore' : 'auto';
+    return [`${f}.method`, m, `${f}.addresses`, '', `${f}.gateway`, '', `${f}.dns`, ''];
+  }
+  const a = String(address || '').trim();
+  if (!valid(a)) throw new Error('Type a valid IP address.');
+  const p = Number(prefix);
+  const max = family === 6 ? 128 : 32;
+  if (!Number.isInteger(p) || p < 1 || p > max) throw new Error(`The prefix has to be a number between 1 and ${max}.`);
+  const gw = String(gateway || '').trim();
+  if (gw && !valid(gw)) throw new Error('The gateway is not a valid address.');
+  const dnsList = String(dns || '').split(/[,\s]+/).map((x) => x.trim()).filter(Boolean);
+  if (dnsList.some((d) => !validIp4(d) && !validIp6(d))) throw new Error('A DNS server is not a valid address.');
+  return [`${f}.method`, 'manual', `${f}.addresses`, `${a}/${p}`, `${f}.gateway`, gw, `${f}.dns`, dnsList.join(' ')];
+}
+
+// The system proxy, kept in a systemd user-environment file that the session reads at sign-in.
+const proxyFile = () => path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'environment.d', '40-scorpion-proxy.conf');
+export function parseProxyEnv(text) {
+  const get = (k) => new RegExp(`^${k}=(.*)$`, 'mi').exec(String(text || ''))?.[1]?.trim() || '';
+  const m = /^https?:\/\/([^:/\s]+)(?::(\d+))?/.exec(get('http_proxy') || get('https_proxy'));
+  return { mode: m ? 'manual' : 'none', host: m ? m[1] : '', port: m ? (m[2] ? Number(m[2]) : 80) : 0, ignore: get('no_proxy') };
+}
+export function proxyEnvText({ mode, host = '', port = 0, ignore = '' } = {}) {
+  const h = String(host || '').trim();
+  if (mode !== 'manual' || !h || /[\s/]/.test(h)) return '';
+  const p = Number(port) > 0 && Number(port) <= 65535 ? Math.round(Number(port)) : 8080;
+  const url = `http://${h}:${p}`;
+  const no = String(ignore || '').trim();
+  return `${[`http_proxy=${url}`, `https_proxy=${url}`, `HTTP_PROXY=${url}`, `HTTPS_PROXY=${url}`, ...(no ? [`no_proxy=${no}`, `NO_PROXY=${no}`] : [])].join('\n')}\n`;
+}
+
+// Everything the Network page shows, gathered from nmcli (errors on any one part leave it empty, never the whole page).
+export async function networkInfo() {
+  const [radio, conns, devOut] = await Promise.all([
+    run('nmcli', ['-t', '-f', 'WIFI', 'radio']).catch(() => ''),
+    run('nmcli', ['-t', '-f', 'NAME,UUID,TYPE,DEVICE,ACTIVE,AUTOCONNECT', 'connection', 'show']).then(parseConnections).catch(() => []),
+    run('nmcli', ['-t', '-f', 'DEVICE,TYPE', 'device']).catch(() => ''),
+  ]);
+  const devs = String(devOut).split('\n').map(nmFields).filter((c) => c[0] && c[0] !== '--');
+  const wifiAdapter = devs.some(([, type]) => type === 'wifi');
+  const wifiOn = /enabled/i.test(radio);
+  const wifiConn = conns.find((c) => c.active && connKind(c.type) === 'wifi');
+  const wifi = {
+    adapter: wifiAdapter, on: wifiOn,
+    networks: wifiAdapter && wifiOn ? await wifiList().catch(() => []) : null,
+    connected: wifiConn ? wifiConn.name : null,
+    known: wifiConnections(conns).map((c) => c.name),
+  };
+  const active = conns.find((c) => c.active && connKind(c.type) === 'wired') || wifiConn || null;
+  let ip = null; let summary = { ip: '', gateway: '', dns: '' };
+  if (active) {
+    const [cfgOut, runOut] = await Promise.all([
+      run('nmcli', ['-t', '-f', 'ipv4.method,ipv4.addresses,ipv4.gateway,ipv4.dns,ipv6.method,ipv6.addresses,ipv6.gateway,ipv6.dns', 'connection', 'show', active.uuid]).catch(() => ''),
+      run('nmcli', ['-t', '-f', 'IP4.ADDRESS,IP4.GATEWAY,IP4.DNS', 'connection', 'show', active.uuid]).catch(() => ''),
+    ]);
+    ip = parseIpConfig(cfgOut);
+    summary = parseActiveIp(runOut);
+  }
+  const hotspotConn = conns.find((c) => c.name === 'Hotspot');
+  const hotspot = { on: Boolean(hotspotConn && hotspotConn.active), ssid: os.hostname() };
+  if (hotspotConn) {
+    const m = /:(.+)$/.exec(String(await run('nmcli', ['-t', '-f', '802-11-wireless.ssid', 'connection', 'show', hotspotConn.uuid]).catch(() => '')).trim());
+    if (m && m[1]) hotspot.ssid = m[1];
+  }
+  let proxy = { mode: 'none', host: '', port: 0, ignore: '' };
+  try { proxy = parseProxyEnv(fs.readFileSync(proxyFile(), 'utf8')); } catch { /* none set */ }
+  return {
+    wifi,
+    active: active ? { uuid: active.uuid, name: active.name, kind: connKind(active.type), ...summary } : null,
+    ip,
+    saved: conns.filter((c) => ['wifi', 'wired'].includes(connKind(c.type))).map((c) => ({ uuid: c.uuid, name: c.name, kind: connKind(c.type), autoconnect: c.autoconnect, active: c.active })),
+    vpn: vpnConnections(conns).map((c) => ({ uuid: c.uuid, name: c.name, vtype: c.vtype, active: c.active })),
+    hotspot, proxy,
+  };
+}
+
+export async function wifiRescan() { await run('nmcli', ['device', 'wifi', 'rescan'], { timeout: 20000 }).catch(() => {}); return null; }
+export async function connForget(uuid) { if (!uuid) throw new Error('Which network?'); await run('nmcli', ['connection', 'delete', String(uuid)]); return 'Forgotten.'; }
+export async function connAutoconnect(uuid, on) { await run('nmcli', ['connection', 'modify', String(uuid), 'connection.autoconnect', on ? 'yes' : 'no']); return null; }
+export async function vpnUp(uuid) { await run('nmcli', ['connection', 'up', String(uuid)], { timeout: 60000 }); return 'VPN connected.'; }
+export async function vpnDown(uuid) { await run('nmcli', ['connection', 'down', String(uuid)]); return 'VPN disconnected.'; }
+export async function vpnImport(file) {
+  const type = /\.(conf|wg)$/i.test(String(file)) ? 'wireguard' : 'openvpn';
+  await run('nmcli', ['connection', 'import', 'type', type, 'file', String(file)], { timeout: 60000 }).catch((err) => {
+    throw new Error(/unknown|fail|error|no such/i.test(err.message) ? "That file couldn't be imported as a VPN. Use an OpenVPN (.ovpn) or WireGuard (.conf) file." : err.message);
+  });
+  return 'VPN added.';
+}
+// Shares this computer's connection over Wi-Fi (nmcli picks the Wi-Fi device).
+export async function hotspotOn(ssid, password) {
+  const pw = String(password || '');
+  if (pw && pw.length < 8) throw new Error('A hotspot password needs at least 8 characters.');
+  await run('nmcli', ['device', 'wifi', 'hotspot', ...(ssid ? ['ssid', String(ssid)] : []), ...(pw ? ['password', pw] : [])], { timeout: 30000 });
+  return 'Hotspot on. Others can join it with the name and password.';
+}
+export async function hotspotOff() { await run('nmcli', ['connection', 'down', 'Hotspot']).catch(() => {}); return 'Hotspot off.'; }
+export async function setProxy(cfg) {
+  const text = proxyEnvText(cfg);
+  const file = proxyFile();
+  if (text) { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(`${file}.new`, text); fs.renameSync(`${file}.new`, file); }
+  else try { fs.unlinkSync(file); } catch { /* already none */ }
+  return 'Saved. Apps use the proxy the next time you sign in.';
+}
+// The saved IPv4 (family 4) or IPv6 (6) setup as ipArgs, for putting a change back.
+export const ipArgsFrom = (cfg, family) => (family === 6
+  ? ipArgs(6, { method: cfg.method6 === 'manual' ? 'manual' : cfg.method6 === 'disabled' ? 'disabled' : 'auto', address: cfg.address6, prefix: cfg.prefix6, gateway: cfg.gateway6, dns: cfg.dns6 })
+  : ipArgs(4, { method: cfg.method4 === 'manual' ? 'manual' : 'auto', address: cfg.address4, prefix: cfg.prefix4, gateway: cfg.gateway4, dns: cfg.dns4 }));
+export async function readIpConfig(uuid) {
+  return parseIpConfig(await run('nmcli', ['-t', '-f', 'ipv4.method,ipv4.addresses,ipv4.gateway,ipv4.dns,ipv6.method,ipv6.addresses,ipv6.gateway,ipv6.dns', 'connection', 'show', String(uuid)]).catch(() => ''));
+}
+// Applies an IP setup and brings the connection up (the page tries it first and puts it back if it isn't kept).
+export async function applyIp(uuid, args) {
+  await run('nmcli', ['connection', 'modify', String(uuid), ...args]);
+  await run('nmcli', ['connection', 'up', String(uuid)], { timeout: 45000 });
 }
 
 // ---------- Bluetooth (BlueZ) ----------
@@ -1250,10 +1426,34 @@ export function installUpdates(onProgress = () => {}) {
 // settings are never overwritten. Terminals already open keep their size; a new one (or a restarted Foot Server) takes the new one.
 export const FOOT_MARK = '# Written by Scorpion to follow the interface size (Settings > Look). Delete this line to keep your own settings.';
 const trimmed = (n) => String(Math.round(n * 10) / 10);
+// The armored terminal, the same as the image's /etc/xdg/foot/foot.ini.
+export const FOOT_COLORS = `[cursor]
+color=141006 f5c518
+
+[colors]
+background=0f0e09
+foreground=f7f2df
+regular0=1d1a10
+regular1=ff7a7f
+regular2=9fd36b
+regular3=f5c518
+regular4=7fb4ff
+regular5=d79cff
+regular6=6fd6c9
+regular7=d8d2bd
+bright0=8d8773
+bright1=ff9ea2
+bright2=b9e68a
+bright3=ffd95a
+bright4=a6ccff
+bright5=e6bdff
+bright6=97e6dc
+bright7=ffffff
+`;
 export function footConfig(factor) {
   const f = Math.max(1, Math.min(2.5, Number(factor) || 1));
   const px = (n) => Math.round(n * f);
-  return `${FOOT_MARK}\n[main]\nfont=monospace:size=${trimmed(11 * f)}\n\n[csd]\nsize=${px(26)}\nbutton-width=${px(26)}\nborder-width=${px(2)}\n`;
+  return `${FOOT_MARK}\n[main]\nfont=monospace:size=${trimmed(11 * f)}\n\n[csd]\nsize=${px(26)}\nbutton-width=${px(26)}\nborder-width=${px(2)}\n\n${FOOT_COLORS}`;
 }
 export function writeFootSize(factor, home = os.homedir()) {
   const file = path.join(home, '.config', 'foot', 'foot.ini');

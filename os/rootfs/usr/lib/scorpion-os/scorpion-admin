@@ -1,0 +1,377 @@
+#!/usr/bin/python3
+"""What Settings changes for the whole computer. Scorpion runs it with pkexec, which asks for an administrator's password
+(usr/share/polkit-1/actions/ai.scorpion.admin.policy). Passwords come on standard input, never as an argument.
+
+  person-add NAME admin|normal FULL NAME     a new account; its password on standard input
+  person-remove NAME                         takes the account away and keeps its files in /home, for administrators only
+  autologin NAME | autologin -               signs this person in when the computer starts | asks who it is
+  guest on|off                               an account without a password, erased at every sign-out
+  language LL_CC.UTF-8                       makes a language or region ready to use
+  clean                                      removes downloaded and no longer needed system packages
+  disk-format DEV FS LABEL                   formats a partition on a removable drive (FS: exfat|vfat|ntfs|ext4)
+  disk-partition create DISK FS              adds a partition, filling the free space, on a removable drive
+  disk-partition delete DEV                  removes a partition from a removable drive
+
+Every disk verb refuses anything that is not a removable drive, and refuses the disk
+the running system is on; the partition is unmounted first. These erase data.
+"""
+import grp
+import json
+import os
+import pwd
+import re
+import shutil
+import subprocess
+import sys
+import time
+
+AUTOLOGIN = "/etc/lightdm/lightdm.conf.d/60-scorpion-autologin.conf"
+GUEST_CONF = "/etc/lightdm/lightdm.conf.d/60-scorpion-guest.conf"
+GUEST = "guest"
+NAME = re.compile(r"[a-z][a-z0-9_-]{0,30}")
+LOCALE = re.compile(r"[a-z]{2,3}_[A-Z]{2}\.UTF-8")
+GROUPS = "adm cdrom dip lpadmin plugdev video render input audio users".split()
+
+
+def stop(message):
+    sys.exit(message)
+
+
+def run(*cmd, **kw):
+    done = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=False, **kw)
+    if done.returncode:
+        lines = [l for l in done.stdout.strip().splitlines() if l.strip()]
+        stop(lines[-1] if lines else f"{cmd[0]} failed")
+    return done.stdout
+
+
+def person(name):
+    """An ordinary person's account (not the system's own)."""
+    if not NAME.fullmatch(name):
+        stop("That is not an account name.")
+    try:
+        found = pwd.getpwnam(name)
+    except KeyError:
+        stop("There is no such person on this computer.")
+    if not 1000 <= found.pw_uid < 60000:
+        stop("That account belongs to the system.")
+    return found
+
+
+def caller():
+    uid = os.environ.get("PKEXEC_UID", "")
+    return int(uid) if uid.isdigit() else -1
+
+
+def write(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + ".new", "w", encoding="utf-8") as f:
+        f.write(text)
+    os.chmod(path + ".new", 0o644)
+    os.replace(path + ".new", path)
+
+
+def forget(path):
+    if os.path.exists(path):
+        os.remove(path)
+
+
+def autologin_name():
+    try:
+        with open(AUTOLOGIN, encoding="utf-8") as f:
+            return (re.search(r"^autologin-user=(.+)$", f.read(), re.M) or ["", ""])[1]
+    except OSError:
+        return ""
+
+
+def person_add(name, kind, full):
+    if not NAME.fullmatch(name) or name in (GUEST, "scorpion-live"):
+        stop("Use small letters and numbers for the account name, starting with a letter.")
+    if kind not in ("admin", "normal"):
+        stop("admin or normal?")
+    if len(full) > 60 or re.search(r"[:,\n\x00-\x1f]", full):
+        stop("That name has characters an account can't hold (a comma or a colon).")
+    try:
+        pwd.getpwnam(name)
+        stop("Someone on this computer already has that account name.")
+    except KeyError:
+        pass
+    password = sys.stdin.read().rstrip("\n")
+    if len(password) < 4 or "\n" in password:
+        stop("The password needs at least 4 characters.")
+    have = {g.gr_name for g in grp.getgrall()}
+    groups = [g for g in GROUPS + (["sudo"] if kind == "admin" else []) if g in have and not (kind == "normal" and g in ("adm", "lpadmin"))]
+    run("useradd", "-m", "-s", "/bin/bash", "-c", full, "-G", ",".join(groups), "--", name)
+    set_password = subprocess.run(["chpasswd"], input=f"{name}:{password}\n", stderr=subprocess.PIPE, text=True, check=False)
+    if set_password.returncode:
+        subprocess.run(["userdel", "-r", "--", name], stderr=subprocess.DEVNULL, check=False)
+        stop("The password was refused. Try a longer one.")
+
+
+def person_remove(name):
+    found = person(name)
+    if found.pw_uid == caller():
+        stop("You can't remove the account you are using.")
+    if subprocess.run(["pgrep", "-u", str(found.pw_uid)], stdout=subprocess.DEVNULL, check=False).returncode == 0:
+        stop("They are still signed in. Sign them out first.")
+    admins = [m for m in grp.getgrnam("sudo").gr_mem if m != name]
+    if not admins:
+        stop("This is the only administrator.")
+    if autologin_name() == name:
+        forget(AUTOLOGIN)
+    home = found.pw_dir
+    run("userdel", "--", name)
+    # Kept, but no longer readable by an account that later gets the same number.
+    if os.path.dirname(home) == "/home" and os.path.isdir(home) and not os.path.islink(home):
+        kept = f"/home/removed-{name}-{time.strftime('%Y%m%d-%H%M%S')}"
+        os.rename(home, kept)
+        run("chown", "-R", "-h", "root:root", kept)
+        os.chmod(kept, 0o700)
+        print(kept)
+
+
+def autologin(name):
+    if name == "-":
+        forget(AUTOLOGIN)
+        return
+    person(name)
+    write(AUTOLOGIN, f"# Settings, Accounts: signs in by itself.\n[Seat:*]\nautologin-user={name}\nautologin-user-timeout=0\n")
+
+
+def erase_guest():
+    """The guest's files, made afresh (also run by lightdm, before and after the guest's session)."""
+    try:
+        found = pwd.getpwnam(GUEST)
+    except KeyError:
+        return
+    home = f"/home/{GUEST}"
+    if found.pw_dir != home or os.path.islink(home) or not 1000 <= found.pw_uid < 60000:
+        return
+    shutil.rmtree(home, ignore_errors=True)
+    shutil.copytree("/etc/skel", home, symlinks=True, dirs_exist_ok=True)
+    run("chown", "-R", "-h", f"{found.pw_uid}:{found.pw_gid}", home)
+    os.chmod(home, 0o700)
+
+
+def guest(on):
+    if on == "off":
+        # The setup that erases the guest's files goes last: until the account is gone, they have to keep being erased.
+        try:
+            found = pwd.getpwnam(GUEST)
+        except KeyError:
+            forget(GUEST_CONF)
+            return
+        if "Scorpion OS guest" not in found.pw_gecos and "Guest" != found.pw_gecos:
+            stop("The account named guest was not made here, so it stays.")
+        if subprocess.run(["pgrep", "-u", str(found.pw_uid)], stdout=subprocess.DEVNULL, check=False).returncode == 0:
+            stop("The guest is still signed in.")
+        run("userdel", "-r", "-f", "--", GUEST)
+        forget(GUEST_CONF)
+        return
+    try:
+        pwd.getpwnam(GUEST)
+        stop("There already is an account named guest.")
+    except KeyError:
+        pass
+    # lightdm lets members of nopasswdlogin in without a password; the account has none, so nothing else does.
+    subprocess.run(["groupadd", "-r", "-f", "nopasswdlogin"], check=False)
+    run("useradd", "-m", "-s", "/bin/bash", "-c", "Guest", "-G", "nopasswdlogin,audio,video", "--", GUEST)
+    write(GUEST_CONF, "# Settings, Accounts: the guest's files are erased before and after each use.\n[Seat:*]\n"
+          "session-setup-script=/usr/lib/scorpion-os/scorpion-admin guest-session\nsession-cleanup-script=/usr/lib/scorpion-os/scorpion-admin guest-session\n")
+    erase_guest()
+
+
+def language(name):
+    if not LOCALE.fullmatch(name):
+        stop("That is not a language.")
+    with open("/usr/share/i18n/SUPPORTED", encoding="utf-8") as f:
+        if not any(line.split() in ([name, "UTF-8"], [name.split(".")[0], "UTF-8"]) for line in f):
+            stop("This system doesn't know that language.")
+    with open("/etc/locale.gen", encoding="utf-8") as f:
+        text = f.read()
+    line = f"{name} UTF-8"
+    if not re.search(rf"^{re.escape(line)}\s*$", text, re.M):
+        with open("/etc/locale.gen", "a", encoding="utf-8") as f:
+            f.write(f"\n{line}\n")
+    # Only this one: locale-gen would erase and rebuild them all, also the one in use. The line above keeps it for later updates.
+    run("localedef", "-i", name.split(".")[0], "-f", "UTF-8", "-A", "/usr/share/locale/locale.alias", name)
+    if len(sys.argv) > 3 and sys.argv[3] == "apps":  # the apps' own words, from Ubuntu's servers
+        short = name.split("_")[0]
+        quiet = {**os.environ, "DEBIAN_FRONTEND": "noninteractive"}
+        subprocess.run(["apt-get", "update", "-qq"], env=quiet, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+        done = subprocess.run(["apt-get", "install", "-y", "-qq", f"language-pack-{short}", f"language-pack-gnome-{short}"],
+                              env=quiet, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+        print("apps" if done.returncode == 0 else "no-apps")
+
+
+def clean():
+    quiet = {**os.environ, "DEBIAN_FRONTEND": "noninteractive"}
+    run("apt-get", "clean", env=quiet)
+    run("apt-get", "autoremove", "-y", "-qq", env=quiet)
+
+
+DEV = re.compile(r"/dev/[a-zA-Z0-9]+")
+DISK_LABEL = re.compile(r"[\w .\-]{0,32}")
+# How each filesystem is made. The label flag and any force flag that skips a prompt.
+MKFS = {
+    "exfat": lambda dev, lbl: ["mkfs.exfat"] + (["-n", lbl] if lbl else []) + [dev],
+    "vfat": lambda dev, lbl: ["mkfs.vfat", "-F", "32"] + (["-n", lbl] if lbl else []) + [dev],
+    "ntfs": lambda dev, lbl: ["mkfs.ntfs", "-f", "-F"] + (["-L", lbl] if lbl else []) + [dev],
+    "ext4": lambda dev, lbl: ["mkfs.ext4", "-F"] + (["-L", lbl] if lbl else []) + [dev],
+}
+
+
+def is_system_mount(m):
+    if not m:
+        return False
+    if m == "[SWAP]":
+        return True
+    return m in ("/", "/cdrom", "/boot") or m.startswith("/boot/")
+
+
+def node_mounts(node):
+    out = list(node.get("mountpoints") or [])
+    if node.get("mountpoint"):
+        out.append(node["mountpoint"])
+    return [m for m in out if m]
+
+
+def is_removable(disk):
+    return bool(disk.get("rm")) or bool(disk.get("hotplug")) or disk.get("tran") == "usb"
+
+
+def block_tree():
+    out = run("lsblk", "-J", "-b", "-o", "NAME,PATH,RM,HOTPLUG,TRAN,TYPE,MOUNTPOINT,MOUNTPOINTS")
+    try:
+        return json.loads(out or "{}").get("blockdevices", [])
+    except ValueError:
+        stop("The drives could not be read.")
+
+
+def node_path(node):
+    return node.get("path") or "/dev/" + node.get("name", "")
+
+
+def target(dev):
+    """The removable, non-system disk a device belongs to, and -- if dev names a
+    partition -- that partition's node. This refuses the system disk, an internal
+    (non-removable) disk, and an unknown device. It stands on its own, whatever
+    Settings sends: nothing gets erased on a drive this would refuse."""
+    if not DEV.fullmatch(dev or ""):
+        stop("That is not a device.")
+    for disk in block_tree():
+        if disk.get("type") != "disk":
+            continue
+        dpath = node_path(disk)
+        kids = {node_path(c): c for c in (disk.get("children") or [])}
+        if dev != dpath and dev not in kids:
+            continue
+        system = any(is_system_mount(m) for m in node_mounts(disk)) or any(
+            is_system_mount(m) for c in kids.values() for m in node_mounts(c))
+        if not is_removable(disk):
+            stop("This drive is not removable, so it is protected.")
+        if system:
+            stop("This is the system disk, so it is protected.")
+        return disk, dpath, kids.get(dev)
+    stop("That device is not here any more.")
+
+
+def unmount_first(dev, node):
+    if node and node_mounts(node):
+        subprocess.run(["udisksctl", "unmount", "-b", dev], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+        subprocess.run(["umount", dev], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+
+
+def reread(dpath):
+    subprocess.run(["partx", "-u", dpath], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+    subprocess.run(["udevadm", "settle"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+
+
+def disk_format(dev, fs, label):
+    if fs not in MKFS:
+        stop("Choose a filesystem Scorpion OS can make.")
+    if not DISK_LABEL.fullmatch(label or ""):
+        stop("That label has characters a drive can't use.")
+    _disk, _dpath, part = target(dev)
+    if part is None:
+        stop("Choose a partition to format, not the whole drive.")
+    unmount_first(dev, part)
+    lbl = label or ""
+    if fs == "vfat":
+        lbl = lbl[:11].upper()
+    elif fs == "exfat":
+        lbl = lbl[:15]
+    run("wipefs", "-a", dev)
+    run(*MKFS[fs](dev, lbl))
+
+
+def disk_partition(action, *rest):
+    if action == "create":
+        if len(rest) != 2:
+            stop("create needs a drive and a filesystem.")
+        dev, fs = rest
+        if fs not in MKFS:
+            stop("Choose a filesystem Scorpion OS can make.")
+        disk, dpath, part = target(dev)
+        if part is not None:
+            stop("Choose the whole drive to add a partition to, not a partition on it.")
+        before = {node_path(c) for c in (disk.get("children") or [])}
+        if before:  # append a partition filling the free space at the end
+            done = subprocess.run(["sfdisk", "--no-reread", "-q", "--append", dpath], input=";\n", text=True,
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, check=False)
+        else:  # an empty drive: a fresh GPT with one partition spanning it
+            done = subprocess.run(["sfdisk", "--no-reread", "-q", dpath], input="label: gpt\n;\n", text=True,
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, check=False)
+        if done.returncode:
+            stop((done.stderr or "").strip().splitlines()[-1] if (done.stderr or "").strip() else "The partition could not be made.")
+        reread(dpath)
+        made = None
+        for d2 in block_tree():
+            if node_path(d2) != dpath:
+                continue
+            for c in (d2.get("children") or []):
+                if node_path(c) not in before:
+                    made = node_path(c)
+        if not made:
+            stop("The partition was not found after it was made.")
+        run(*MKFS[fs](made, ""))
+    elif action == "delete":
+        if len(rest) != 1:
+            stop("delete needs a partition.")
+        dev = rest[0]
+        _disk, dpath, part = target(dev)
+        if part is None:
+            stop("Choose a partition to delete, not the whole drive.")
+        num = re.search(r"(\d+)$", dev)
+        if not num:
+            stop("That is not a partition.")
+        unmount_first(dev, part)
+        run("sfdisk", "--no-reread", "-q", "--delete", dpath, num.group(1))
+        reread(dpath)
+    else:
+        stop("create or delete?")
+
+
+def main(args):
+    if os.geteuid() != 0:
+        stop("Only an administrator can change this.")
+    verbs = {"person-add": (person_add, 3), "person-remove": (person_remove, 1), "autologin": (autologin, 1), "guest": (guest, 1), "clean": (clean, 0)}
+    if args == ["guest-session"]:
+        if os.environ.get("USER") == GUEST or os.environ.get("LOGNAME") == GUEST:
+            erase_guest()
+    elif args and args[0] == "language" and args[1:] and args[2:] in ([], ["apps"]):
+        language(args[1])
+    elif args and args[0] == "disk-format" and len(args) == 4:
+        disk_format(args[1], args[2], args[3])
+    elif args and args[0] == "disk-partition" and 2 <= len(args) - 1 <= 3:
+        disk_partition(*args[1:])
+    elif args and args[0] in verbs and len(args) - 1 == verbs[args[0]][1]:
+        if args[0] == "guest" and args[1] not in ("on", "off"):
+            stop("on or off?")
+        verbs[args[0]][0](*args[1:])
+    else:
+        stop(__doc__)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

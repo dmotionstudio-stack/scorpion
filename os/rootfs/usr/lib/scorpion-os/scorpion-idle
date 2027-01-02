@@ -1,12 +1,23 @@
 #!/bin/sh
-# Scorpion OS's idle handling (scorpion-idle.service): lock after 10 idle
-# minutes and before sleep; screens off after 15. Waking from standby, each
-# screen is switched off and on again, which makes the graphics set it up
-# afresh (some wake black, or stay off, otherwise), and the lock is made sure
-# of.
-exec swayidle -w \
-  timeout 600 '/usr/lib/scorpion-os/scorpion-lock' \
-  timeout 900 'wlopm --off \*' resume 'wlopm --on \*' \
-  before-sleep '/usr/lib/scorpion-os/scorpion-lock' \
-  after-resume 'wlopm --off \*; sleep 1; wlopm --on \*; /usr/lib/scorpion-os/scorpion-lock' \
-  lock '/usr/lib/scorpion-os/scorpion-lock'
+# Scorpion OS's idle handling (scorpion-idle.service), as chosen in Settings →
+# Power and sleep: lock (10 idle minutes at first, and before sleep), screens
+# off (15), sleep (never at first). Waking from standby, each screen is
+# switched off and on again, which makes the graphics set it up afresh (some
+# wake black, or stay off, otherwise), and the lock is made sure of.
+LOCK=600 SCREEN=900 SLEEP_BATTERY=0 SLEEP_AC=0 LOCK_AFTER_SLEEP=1
+eval "$(/usr/lib/scorpion-os/scorpion-session-config idle 2>/dev/null)"
+lock=/usr/lib/scorpion-os/scorpion-lock
+wake='wlopm --off \*; sleep 1; wlopm --on \*'
+
+set -- -w lock "$lock"
+[ "$LOCK" -gt 0 ] && set -- "$@" timeout "$LOCK" "$lock"
+[ "$SCREEN" -gt 0 ] && set -- "$@" timeout "$SCREEN" 'wlopm --off \*' resume 'wlopm --on \*'
+# Each only acts while the computer runs on that kind of power.
+[ "$SLEEP_BATTERY" -gt 0 ] && set -- "$@" timeout "$SLEEP_BATTERY" '/usr/lib/scorpion-os/scorpion-power sleep battery'
+[ "$SLEEP_AC" -gt 0 ] && set -- "$@" timeout "$SLEEP_AC" '/usr/lib/scorpion-os/scorpion-power sleep ac'
+if [ "$LOCK_AFTER_SLEEP" = 1 ]; then
+  set -- "$@" before-sleep "$lock" after-resume "$wake; $lock"
+else
+  set -- "$@" after-resume "$wake"
+fi
+exec swayidle "$@"

@@ -20,12 +20,24 @@ export const SHELL_CALLS = {
   shellInstall: 'shell:install',
   notifications: 'shell:notifications',
   notificationAct: 'shell:notificationAct',
+  listSchedules: 'schedules:list', // what's coming, on the Today panel
   shellShow: 'shell:show',
   desktopItems: 'desktop:items',
   filesOpen: 'files:open',
   filesRename: 'files:rename',
   desktopBackground: 'desktop:background',
   shellRailSize: 'shell:railSize',
+  // The tail's start menu.
+  shellApps: 'shell:apps',
+  shellAppIcons: 'shell:appIcons',
+  shellRecent: 'shell:recent',
+  shellDashboard: 'shell:dashboard',
+  filesFind: 'files:find',
+  intentRun: 'intent:run',
+  shellPin: 'shell:pin',
+  shellPower: 'shell:power',
+  shellAsk: 'shell:ask', // the Scorpion AI bar (search.html): a quick question answered by the local model
+  shellSetRecent: 'shell:setRecent', // the start menu: show or hide the Recent apps section
 };
 export const SHELL_EVENTS = {
   onSettingsChanged: 'settings:changed',
@@ -36,6 +48,9 @@ export const SHELL_EVENTS = {
   onRail: 'shell:rail',
   onFilesChanged: 'files:changed',
   onDrivesChanged: 'shell:drives',
+  onVoiceState: 'shell:voice',
+  onShellStart: 'shell:start',
+  onShellBehind: 'shell:behind',
 };
 // Only these may come in from outside Electron (the shell host).
 export const SHELL_CHANNELS = new Set([...Object.values(SHELL_CALLS), 'shell:menuPick', 'shell:hostReady', 'shell:notifyIn', 'shell:notifyClosed']);

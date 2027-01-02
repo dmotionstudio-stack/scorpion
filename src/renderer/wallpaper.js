@@ -4,6 +4,9 @@
 // items of the Desktop folder, as icons: double-click opens one, right-click
 // gives its menu, and right-click on the background gives New ▸ (folder,
 // documents), Refresh and the background's own menu.
+import { ORB_ICON, folderSvg } from './scorpion-icons.js';
+import './dashboard.js';
+
 const api = window.scorpion;
 let shown = null;
 async function show(settings) {
@@ -18,9 +21,12 @@ async function show(settings) {
 // ---------- the icons ----------
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const ICON = {
-  dir: '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M5 12a3 3 0 0 1 3-3h10l4 5h18a3 3 0 0 1 3 3v21a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3z" fill="currentColor" opacity=".85"/></svg>',
+  dir: folderSvg(),
   file: '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M11 5h18l9 9v29H11z" fill="currentColor" opacity=".25"/><path d="M11 5h18l9 9v29H11z" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><path d="M29 5v9h9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><path d="M17 24h14M17 30h14M17 36h9" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>',
 };
+// The Recycle Bin: an armored can in the folders' gold.
+const TRASH = '<svg viewBox="0 0 84 68" aria-hidden="true"><path d="M22 14h40l-5 50H27z" fill="#f5c518"/><path d="M18 8h48v7H18zM33 3h18v5H33z" fill="#7a600c"/><path d="M34 22v34M42 22v34M50 22v34" stroke="#141006" stroke-width="3"/></svg>';
+const iconOf = (i) => (i.emblem === 'orb' ? ORB_ICON : i.emblem === 'trash' ? TRASH : i.emblem ? folderSvg(i.emblem) : i.dir ? ICON.dir : ICON.file);
 const box = document.createElement('div');
 box.className = 'dt-icons';
 box.id = 'dt-icons';
@@ -29,13 +35,14 @@ let items = [];
 let selected = null;
 let renaming = null;
 let dir = null;
+let again = 0;
 
 function render() {
   box.innerHTML = items.map((i) => {
     const label = renaming === i.path
       ? `<form class="dt-rename" data-rename="${esc(i.path)}"><input value="${esc(i.name)}" aria-label="New name" spellcheck="false"></form>`
       : `<span class="dt-name">${esc(i.name)}</span>`;
-    return `<button type="button" class="dt-item${selected === i.path ? ' selected' : ''}" data-path="${esc(i.path)}" title="${esc(i.name)}">${i.dir ? ICON.dir : ICON.file}${label}</button>`;
+    return `<button type="button" class="dt-item${selected === i.path ? ' selected' : ''}" data-path="${esc(i.path)}" title="${esc(i.name)}">${iconOf(i)}${label}</button>`;
   }).join('');
   const input = box.querySelector('.dt-rename input');
   if (input) { input.focus(); input.setSelectionRange(0, input.value.replace(/\.[^.]+$/, '').length || input.value.length); }
@@ -45,8 +52,8 @@ async function load({ select = null, rename = false } = {}) {
     const r = await api.desktopItems();
     dir = r.dir;
     items = (r.items || []).filter((i) => !i.hidden && !i.name.startsWith('.'));
-    items.sort((a, b) => (b.dir - a.dir) || a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
-  } catch { items = []; }
+    items.sort((a, b) => (Boolean(b.system) - Boolean(a.system)) || (a.system ? 0 : (b.dir - a.dir) || a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' })));
+  } catch { items = []; clearTimeout(again); again = setTimeout(load, 3000); } // Scorpion may still be starting
   selected = select || (items.some((i) => i.path === selected) ? selected : null);
   renaming = rename && select ? select : null;
   render();
@@ -57,7 +64,8 @@ box.addEventListener('click', (e) => {
   const b = e.target.closest('.dt-item');
   if (e.target.closest('.dt-rename')) return;
   selected = b ? b.dataset.path : null;
-  render();
+  // Marked in place: redrawing here replaced the icon between the two clicks of a double-click.
+  for (const el of box.querySelectorAll('.dt-item')) el.classList.toggle('selected', el === b);
 });
 box.addEventListener('dblclick', (e) => {
   const b = e.target.closest('.dt-item');
@@ -71,7 +79,7 @@ box.addEventListener('submit', async (e) => {
 });
 box.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && renaming) { renaming = null; render(); }
-  if (e.key === 'F2' && selected && !renaming) { renaming = selected; render(); }
+  if (e.key === 'F2' && selected && !renaming && !items.find((i) => i.path === selected)?.system) { renaming = selected; render(); }
   if (e.key === 'Enter' && selected && !renaming) api.filesOpen(selected).catch(() => {});
 });
 box.addEventListener('focusout', (e) => {
@@ -82,7 +90,8 @@ box.addEventListener('focusout', (e) => {
 document.addEventListener('contextmenu', (e) => {
   e.preventDefault();
   const b = e.target.closest('.dt-item');
-  if (b && !e.target.closest('.dt-rename')) {
+  // Files, Downloads and the Recycle Bin have the desktop's own menu: nothing renames or removes them.
+  if (b && !e.target.closest('.dt-rename') && !items.find((i) => i.path === b.dataset.path)?.system) {
     selected = b.dataset.path;
     render();
     api.shellMenu({ kind: 'files', dir, path: b.dataset.path });

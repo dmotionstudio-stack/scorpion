@@ -5,6 +5,8 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 
 const DEFAULT_SETTINGS = {
+  dashboardOpen: true, // Scorpion OS's side menu: out or slid away (its handle)
+  sidemenu: null, // and how it looks (renderer/sidemenu-core.js)
   chatModel: null, // absolute path to a .gguf
   chatSource: 'local', // 'local' (the .gguf above) or the id of one of the providers below
   providers: [], // other model sources: { id, kind, name, baseUrl, model, contextSize } (keys live in secrets.json)
@@ -80,6 +82,7 @@ const DEFAULT_SETTINGS = {
   // names or icons only, centered, size, look, hiding by itself until the pointer reaches
   // its edge, and which items show.
   taskbar: { pinned: [], links: [], groups: [], combine: true, groupTray: false, labels: true, center: false, size: 'normal', style: 'holo', autoHide: false, show: { home: true, apps: true, settings: true, power: true, network: true, battery: true, volume: true, clock: true, notifications: true, mail: true, chat: true } },
+  fonts: { title: 'Chakra Petch', body: 'Inter' }, // Scorpion OS (fonts-core.js)
   taskbarAlwaysOn: true, // Windows: the holographic taskbar in place of the Windows one whenever Scorpion runs
   orbDesktop: true, // as the Windows desktop, show the orb (false: the Home page)
   orbGreet: true, // at sign-in, the orb greets the person it recognizes (face recognition installed)
@@ -102,9 +105,12 @@ const DEFAULT_SETTINGS = {
   performance: 'full', // 'full' | 'balanced' | 'light' (Settings → General → Performance)
   performanceOnBattery: false, // Light while running on battery
   welcomeDone: false, // the spoken first start was shown (welcome.js)
-  access: { bigText: false, screenReader: false, keyboard: false }, // accessibility (main.js applyAccess)
+  access: { bigText: false, screenReader: false, keyboard: false, contrast: false, stillness: false }, // accessibility (main.js applyAccess; the last two: Scorpion OS, looks-core.js)
   railAway: true, // Windows: Scorpion's rail (open windows, clock, notifications) floats on the desktop while its window is away
-  appsFull: true, // an app's window fills the screen when it opens (Windows; Scorpion OS)
+  appsFull: false, // an app's window fills the screen when it opens (Windows; Scorpion OS); off: apps open windowed and Scorpion's own windows reopen at the size you last left them (winBounds)
+  winBounds: {}, // Scorpion OS: last size and place of Scorpion's own windows, by key ('ai', 'folder'): { x, y, width, height }
+  notifyTimeout: 5000, // how long a notification card stays on screen before it fades, in ms (0: until you dismiss it); cards with buttons and urgent ones always stay
+  startRecent: true, // Scorpion OS start menu: show the Recent apps section (off: pinned apps only)
   updatesAnnounced: '', // Scorpion OS: the set of updates last announced (updates.js), so each is said once
   appUpdates: true, // Windows and macOS: look for new versions of Scorpion on GitHub by itself (app-updates.js)
   appUpdateEvery: 1, // ...every this many days, weeks or months (appUpdateUnit)
@@ -223,7 +229,7 @@ export function getSettings() {
 export function updateSettings(patch) {
   const allowed = Object.keys(DEFAULT_SETTINGS);
   const next = getSettings();
-  for (const [k, v] of Object.entries(patch || {})) if (allowed.includes(k)) next[k] = v;
+  for (const [k, v] of Object.entries(patch || {})) if (allowed.includes(k)) next[k] = k === 'access' ? { ...next[k], ...v } : v; // accessibility is set from several places: the choices not named stay
   writeJson(paths.settings, next);
   return next;
 }
