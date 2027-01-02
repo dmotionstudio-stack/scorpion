@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { run, quickState, isLiveSession, parseDesktopEntry, desktopFiles, listApps, openSettings, levelOf, systemControl, parseVolume } from './linux-control.js';
+import { run, quickState, isLiveSession, parseDesktopEntry, desktopFiles, listApps, openSettings, levelOf, systemControl, parseVolume, parseBtDevices } from './linux-control.js';
 import { cleanPrefs, isPref, LOCALE, DISPLAY_SCALES, DISPLAY_TRANSFORMS, MAX_SCREENS, NIGHT_SCHEDULES, SCREEN_SIDES } from './os-prefs.js';
 import { createDrives } from './drives.js';
 import { parseDisks, canModify, diskOf, mountArgs, unmountArgs, powerOffArgs, formatAdminArgs, partitionCreateAdminArgs, partitionDeleteAdminArgs, isDev, FILESYSTEMS } from './os-disks.js';
@@ -817,12 +817,179 @@ const SOUND_ACTIONS = {
   advanced: () => openSettings('sound').then(() => null),
 };
 
+// ---------- Bluetooth (BlueZ via bluetoothctl to pair/connect; bt-obex for files) ----------
+// The Bluetooth page reads the adapter and devices with bluetoothctl (plain text, parsed below), and pairs through an
+// interactive bluetoothctl session so the confirm/passkey step can be shown to the person. File send and receive use
+// bt-obex (bluez-tools, with bluez-obexd). Pairing and file transfer need a real radio, so only the parsing and
+// argument-building are covered by tests; the live pieces are noted where they run.
+const BT_MAC = /^(?:[0-9A-F]{2}:){5}[0-9A-F]{2}$/i;
+const btClean = (s) => String(s || '').replace(/\u001b\[[0-9;]*m/g, ''); // colour codes, during a scan
+const btUp = (mac) => { const m = String(mac).toUpperCase(); if (!BT_MAC.test(m)) throw new Error('Which device?'); return m; };
+
+// `bluetoothctl show`: the adapter, and whether it is powered, findable (discoverable) and pairable.
+export function parseBtShow(out) {
+  const text = btClean(out);
+  if (!/^Controller /m.test(text)) return { adapter: null, powered: false, discoverable: false, pairable: false };
+  const get = (k) => new RegExp(`^\\s*${k}:\\s*(.*)$`, 'm').exec(text)?.[1]?.trim() || '';
+  const yes = (k) => /^yes$/i.test(get(k));
+  return { adapter: get('Alias') || get('Name') || 'Bluetooth', powered: yes('Powered'), discoverable: yes('Discoverable'), pairable: yes('Pairable') };
+}
+// `bluetoothctl info <mac>`: a device's name and kind, whether it is paired/trusted/connected, and its battery if it says.
+export function parseBtInfo(out) {
+  const text = btClean(out);
+  const get = (k) => new RegExp(`^\\s*${k}:\\s*(.*)$`, 'm').exec(text)?.[1]?.trim() || '';
+  const yes = (k) => /^yes$/i.test(get(k));
+  const batt = /Battery Percentage:.*?\((\d+)\)/.exec(text);
+  return { name: get('Alias') || get('Name') || '', icon: get('Icon'), paired: yes('Paired'), trusted: yes('Trusted'), connected: yes('Connected'), battery: batt ? Number(batt[1]) : null };
+}
+// What the pairing agent asks on one line: a code to confirm, a code to type on the other device, a PIN/passkey to enter, or the result.
+export function parsePairPrompt(line) {
+  const t = btClean(line).replace(/^\s*\[[^\]]*\]\s*/, '').trim(); // drop "[agent]"/"[bluetooth]" and colour
+  let m;
+  if (/Pairing successful/i.test(t)) return { kind: 'success' };
+  if ((m = /\b(Failed to pair|Authentication \w+|Connection Timeout|Device \w+ not available|Device unreachable|AlreadyExists|org\.bluez\.Error\.\w+)\b[:\s]*(.*)$/i.exec(t))) return { kind: 'fail', value: (m[2] || m[1]).trim() };
+  if ((m = /Confirm passkey\s*(\d{1,6})/i.exec(t))) return { kind: 'confirm', value: m[1].padStart(6, '0') };
+  if (/Confirm pairing|Authorize (service|connection)|Request authorization/i.test(t)) return { kind: 'confirm', value: null };
+  if (/Enter passkey/i.test(t)) return { kind: 'passkey', value: null };
+  if (/Enter PIN code/i.test(t)) return { kind: 'pin', value: null };
+  if ((m = /Passkey\s*:?\s*(\d{1,6})/i.exec(t))) return { kind: 'display', value: m[1].padStart(6, '0') };
+  if ((m = /PIN code\s*:?\s*(\S+)/i.exec(t))) return { kind: 'display', value: m[1] };
+  return null;
+}
+// A plain-words kind from BlueZ's icon name, for the device list.
+export function btTypeLabel(icon) {
+  return {
+    'audio-headset': 'Headphones', 'audio-headphones': 'Headphones', 'audio-card': 'Speaker', 'audio-speakers': 'Speaker',
+    phone: 'Phone', computer: 'Computer', 'input-keyboard': 'Keyboard', 'input-mouse': 'Mouse', 'input-gaming': 'Game controller',
+    'input-tablet': 'Tablet', 'camera-photo': 'Camera', printer: 'Printer', 'network-wireless': 'Network', watch: 'Watch',
+  }[String(icon)] || '';
+}
+// The bt-obex arguments that push a file to a device ("bt-obex -p <mac> <file>").
+export function btSendArgs(mac, file) {
+  const m = btUp(mac);
+  if (!file) throw new Error('Which file?');
+  return ['-p', m, String(file)];
+}
+
+const DOWNLOADS = () => path.join(os.homedir(), 'Downloads');
+// A background scan (bluetoothctl scan on): while it runs, nearby devices show up in `bluetoothctl devices`.
+let btScan = null;
+function btScanStart() { if (btScan || process.platform !== 'linux') return; const proc = spawn('bluetoothctl', ['scan', 'on'], { stdio: 'ignore' }); proc.on('error', () => {}); btScan = { proc }; }
+function btScanStop() { if (!btScan) return; try { btScan.proc.kill(); } catch { /* gone */ } run('bluetoothctl', ['scan', 'off']).catch(() => {}); btScan = null; }
+// A one-shot message shown once after pairing ends (success or the reason it failed).
+let btPairMsg = null;
+// The pairing in progress: an interactive bluetoothctl whose agent prompts we parse and answer.
+let btPair = null; // { mac, name, proc, prompt }
+function btPairStart(mac, name) {
+  btPairCancel();
+  if (process.platform !== 'linux') return;
+  const proc = spawn('bluetoothctl', [], { stdio: ['pipe', 'pipe', 'pipe'] });
+  const st = { mac, name, proc, prompt: null };
+  btPair = st;
+  const onData = (buf) => {
+    if (btPair !== st) return;
+    for (const raw of String(buf).split('\n')) {
+      const p = parsePairPrompt(raw);
+      if (!p) continue;
+      if (p.kind === 'success') { btPairMsg = { ok: true, text: `Paired with ${st.name}.` }; btPairFinish(st.mac); return; }
+      if (p.kind === 'fail') { btPairMsg = { ok: false, text: p.value || 'Pairing did not work.' }; btPairEnd(); return; }
+      st.prompt = p;
+    }
+  };
+  proc.stdout.on('data', onData);
+  proc.stderr.on('data', onData);
+  proc.on('error', () => { if (btPair === st) { btPairMsg = { ok: false, text: 'bluetoothctl is not available.' }; btPair = null; } });
+  try { proc.stdin.write(`power on\nagent on\ndefault-agent\npair ${mac}\n`); } catch { /* exited at once */ }
+}
+function btPairRespond(ok, code) {
+  if (!btPair) throw new Error('No pairing is waiting for an answer.');
+  const kind = btPair.prompt?.kind;
+  const accept = ok === true || (ok !== false && code !== undefined && code !== null && String(code) !== '');
+  if (!accept) { btPairCancel(); return; }
+  try {
+    if (kind === 'confirm') btPair.proc.stdin.write('yes\n');
+    else if (kind === 'pin' || kind === 'passkey') btPair.proc.stdin.write(`${String(code ?? '')}\n`);
+    // 'display': nothing to send; the other device accepts.
+  } catch { /* exited */ }
+  if (btPair) btPair.prompt = null;
+}
+async function btPairFinish(mac) {
+  await run('bluetoothctl', ['trust', mac]).catch(() => {});
+  await run('bluetoothctl', ['--timeout', '15', 'connect', mac], { timeout: 25_000 }).catch(() => {});
+  btPairEnd();
+}
+function btPairEnd() { if (!btPair) return; try { btPair.proc.stdin.write('quit\n'); } catch { /* gone */ } try { btPair.proc.kill(); } catch { /* gone */ } btPair = null; }
+function btPairCancel() { if (!btPair) return; try { btPair.proc.stdin.write(`cancel-pairing ${btPair.mac}\nquit\n`); } catch { /* gone */ } try { btPair.proc.kill(); } catch { /* gone */ } btPair = null; }
+// Receiving files: bt-obex runs an OBEX server that saves what others send into Downloads while the toggle is on.
+let btReceiver = null;
+function btReceiveStart() {
+  if (btReceiver || process.platform !== 'linux') return;
+  fs.mkdirSync(DOWNLOADS(), { recursive: true });
+  const proc = spawn('bt-obex', ['-s', DOWNLOADS()], { stdio: 'ignore' });
+  proc.on('error', () => {});
+  proc.on('exit', () => { if (btReceiver && btReceiver.proc === proc) btReceiver = null; });
+  btReceiver = { proc };
+}
+function btReceiveStop() { if (!btReceiver) return; try { btReceiver.proc.kill(); } catch { /* gone */ } btReceiver = null; }
+// Start the file receiver again at sign-in if it was left on (main.js), like the screens and night light.
+export async function restoreBtReceive() { if (process.platform === 'linux' && readPrefs().btReceive) btReceiveStart(); }
+
+async function bluetooth() {
+  const show = parseBtShow(await run('bluetoothctl', ['show']).catch(() => ''));
+  if (!show.adapter) return { adapter: null };
+  let devices = [], nearby = [];
+  if (show.powered) {
+    const known = parseBtDevices(await run('bluetoothctl', ['devices']).catch(() => ''));
+    const all = await Promise.all(known.slice(0, 40).map(async (d) => {
+      const info = parseBtInfo(await run('bluetoothctl', ['info', d.mac]).catch(() => ''));
+      return { mac: d.mac, name: info.name || d.name, type: btTypeLabel(info.icon), paired: info.paired, trusted: info.trusted, connected: info.connected, battery: info.battery };
+    }));
+    devices = all.filter((d) => d.paired).sort((a, b) => b.connected - a.connected || a.name.localeCompare(b.name));
+    nearby = all.filter((d) => !d.paired).sort((a, b) => a.name.localeCompare(b.name));
+  } else { btScanStop(); btPairCancel(); }
+  const msg = btPairMsg; btPairMsg = null;
+  return {
+    adapter: show.adapter, on: show.powered, discoverable: show.discoverable,
+    devices, nearby, scanning: Boolean(btScan),
+    pairing: btPair ? { mac: btPair.mac, name: btPair.name, prompt: btPair.prompt } : null,
+    pairResult: msg, receive: readPrefs().btReceive,
+  };
+}
+const BLUETOOTH_ACTIONS = {
+  async power({ on }) { await run('bluetoothctl', ['power', on ? 'on' : 'off']); if (!on) { btScanStop(); btPairCancel(); } return null; },
+  async discoverable({ on }) { await run('bluetoothctl', ['discoverable', on ? 'on' : 'off']); await run('bluetoothctl', ['pairable', on ? 'on' : 'off']).catch(() => {}); return null; },
+  scan({ on }) { if (on) btScanStart(); else btScanStop(); return null; },
+  pair({ mac, name }) { const m = btUp(mac); btPairStart(m, String(name || mac)); return null; },
+  pairRespond({ ok, code }) { btPairRespond(ok, code); return null; },
+  pairCancel() { btPairCancel(); return null; },
+  async connect({ mac }) {
+    const m = btUp(mac);
+    await run('bluetoothctl', ['power', 'on']).catch(() => {});
+    await run('bluetoothctl', ['trust', m]).catch(() => {});
+    await run('bluetoothctl', ['--timeout', '15', 'connect', m], { timeout: 25_000 });
+    return 'Connected.';
+  },
+  async disconnect({ mac }) { await run('bluetoothctl', ['disconnect', btUp(mac)]); return null; },
+  async remove({ mac }) { await run('bluetoothctl', ['remove', btUp(mac)]); return 'Removed.'; },
+  async send({ mac, name }, { pickFile }) {
+    const m = btUp(mac);
+    const file = pickFile ? await pickFile() : null;
+    if (!file) return null;
+    const proc = spawn('bt-obex', btSendArgs(m, file), { detached: true, stdio: 'ignore' }); // its own transfer, left to run
+    proc.on('error', () => {});
+    proc.unref();
+    return `Sending the file to ${String(name || m)}…`;
+  },
+  async receive({ on }) { await setPrefs({ btReceive: on === true }); if (on) btReceiveStart(); else btReceiveStop(); return null; },
+};
+
 // ---------- the pages ----------
 const PAGES = {
   accounts: [accounts, ACCOUNT_ACTIONS], power: [power, { pref: ({ key, value }) => setPrefs({ [key]: value }) }], defaults: [defaults, DEFAULT_ACTIONS],
   display: [display, DISPLAY_ACTIONS], language: [language, LANGUAGE_ACTIONS], storage: [storage, STORAGE_ACTIONS], backup: [backup, BACKUP_ACTIONS],
   sound: [sound, SOUND_ACTIONS],
   disks: [disks, DISK_ACTIONS],
+  devices: [bluetooth, BLUETOOTH_ACTIONS],
 };
 export async function osPage({ page, action, value } = {}, deps = {}) {
   if (process.platform !== 'linux' || !fs.existsSync(LIB)) return { supported: false };

@@ -161,6 +161,7 @@ test('the pages draw, with every name made safe', () => {
       { dev: '/dev/nvme0n1', name: bad, size: 500e9, removable: false, system: true, partitions: [{ dev: '/dev/nvme0n1p1', name: 'nvme0n1p1', label: '', fstype: 'ext4', size: 499e9, mount: '/', free: 0 }] },
       { dev: '/dev/sdb', name: bad, size: 32e9, removable: true, system: false, partitions: [{ dev: '/dev/sdb1', name: 'sdb1', label: bad, fstype: 'exfat', size: 32e9, mount: `/media/${bad}`, free: 12e9 }] },
     ] }, { form: '' }),
+    devices: PAGES.devices({ adapter: bad, on: true, discoverable: false, devices: [{ mac: '00:1A:7D:DA:71:13', name: bad, type: 'Headphones', paired: true, connected: true, battery: 80 }], nearby: [{ mac: '4C:B9:9A:2E:01:7F', name: bad, type: 'Phone', paired: false, connected: false }], scanning: true, pairing: { mac: '4C:B9:9A:2E:01:7F', name: bad, prompt: { kind: 'confirm', value: '428193' } }, pairResult: null, receive: false }),
   };
   for (const [id, html] of Object.entries(drawn)) {
     assert.ok(!html.includes('<img src=x'), id);
