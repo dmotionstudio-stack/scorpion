@@ -1,0 +1,49 @@
+/* Scorpion OS's side menu (dashboard.js), and its preview in the options window. */
+.drawer { z-index: 1; position: fixed; top: 24px; bottom: 96px; right: 0; width: min(var(--dash-w, 786px), calc(100vw - 230px)); display: flex; align-items: center; }
+.drawer.ready { transition: transform .35s cubic-bezier(.3, .8, .3, 1); }
+.drawer.shut { transform: translateX(calc(100% - 26px)); }
+.drawer.left { right: auto; left: 0; flex-direction: row-reverse; }
+.drawer.left.shut { transform: translateX(calc(26px - 100%)); }
+.handle { flex: none; width: 26px; height: 150px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 0; border: 0; border-radius: 13px 0 0 13px; background: var(--accent, #f5c518); color: #141006; font: 700 18px system-ui; cursor: pointer; box-shadow: 0 0 16px color-mix(in srgb, var(--accent, #f5c518) 40%, transparent); }
+.handle i { width: 4px; height: 52px; border-radius: 2px; background: #14100699; }
+.drawer.left .handle { border-radius: 0 13px 13px 0; }
+.drawer[data-handle="top"] .handle { align-self: flex-start; margin-top: 24px; }
+.drawer[data-handle="bottom"] .handle { align-self: flex-end; margin-bottom: 24px; }
+
+.dash { flex: 1; min-width: 0; align-self: stretch; box-sizing: border-box; overflow: hidden auto; padding: 18px 20px 18px 24px; display: grid; grid-template-columns: minmax(0, 1fr) 204px; gap: 14px 18px; align-content: start; font: 12px/1.6 var(--font-ui, system-ui), sans-serif; color: var(--ink, #f4efe6); user-select: none; background: color-mix(in srgb, var(--shell-panel, #15130d) var(--dash-solid, 90%), transparent); border: 1px solid color-mix(in srgb, var(--accent, #f5c518) 40%, transparent); border-right: 0; border-radius: var(--dash-round, 18px) 0 0 var(--dash-round, 18px); }
+.drawer.fit .dash { align-self: center; max-height: 100%; }
+.drawer.left .dash { border-right: 1px solid color-mix(in srgb, var(--accent, #f5c518) 40%, transparent); border-left: 0; border-radius: 0 var(--dash-round, 18px) var(--dash-round, 18px) 0; }
+.dash header { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.dash h1 { margin: 0; font: 600 34px/1.2 var(--font-title, system-ui); }
+.dash header p { margin: 0; opacity: .65; }
+.dash-tools { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 10px; align-content: start; }
+.dash button { color: inherit; font: inherit; cursor: pointer; }
+.dash-tools button { min-width: 0; height: 88px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; background: color-mix(in srgb, var(--shell-panel, #15130d) 82%, transparent); border: 1px solid color-mix(in srgb, var(--accent, #f5c518) 32%, transparent); border-radius: calc(var(--dash-round, 18px) * .75); }
+.dash-tools button span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dash button:hover { border-color: var(--accent, #f5c518); }
+.dash svg, .dash-tools img, .dash-tools b { width: 32px; height: 32px; }
+.dash svg { flex: none; fill: none; stroke: var(--accent, #f5c518); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.dash-tools b { display: grid; place-items: center; font-size: 20px; color: var(--accent, #f5c518); }
+.drawer[data-icons="small"] :is(.dash-tools svg, .dash-tools img, .dash-tools b) { width: 24px; height: 24px; }
+.drawer[data-icons="large"] :is(.dash-tools svg, .dash-tools img, .dash-tools b) { width: 42px; height: 42px; }
+.dash .dash-options { flex: none; background: none; border: 1px solid transparent; border-radius: 8px; padding: 4px; }
+.dash .dash-options svg { width: 20px; height: 20px; }
+.dash-side { display: flex; flex-direction: column; gap: 12px; }
+.dash-side section { padding: 10px 14px; background: color-mix(in srgb, var(--shell-panel, #15130d) 82%, transparent); border: 1px solid color-mix(in srgb, var(--accent, #f5c518) 32%, transparent); border-radius: calc(var(--dash-round, 18px) * .75); }
+.dash-side h2 { margin: 0 0 2px; font-size: 12px; color: var(--accent, #f5c518); }
+.dash-side p, .dash-side button { display: block; width: 100%; margin: 0; padding: 0; text-align: left; background: none; border: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* One column: no sections, or a narrow menu (they go underneath). */
+.drawer.no-side .dash, .drawer:not([data-layout="tiles"]) .dash, .drawer:not([data-size="large"]) .dash { grid-template-columns: minmax(0, 1fr); }
+.drawer:not([data-size="large"]) .dash h1 { font-size: 24px; }
+.drawer[data-layout="list"] .dash-tools { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.drawer[data-layout="list"] .dash-tools button { height: auto; flex-direction: row; justify-content: flex-start; gap: 12px; padding: 8px 14px; }
+.drawer[data-layout="strip"] .dash { padding: 12px 10px; scrollbar-width: none; }
+.drawer[data-layout="strip"] :is(.dash header > div, .dash-side) { display: none; }
+.drawer[data-layout="strip"] .dash header { justify-content: center; }
+.drawer[data-layout="strip"] .dash-tools { grid-template-columns: minmax(0, 1fr); }
+.drawer[data-layout="strip"] .dash-tools button { height: auto; aspect-ratio: 1; padding: 4px; }
+.drawer[data-layout="strip"] .dash-tools button span { display: none; }
+/* A small screen has no room beside large tiles: the widgets go. */
+@media (max-width: 1100px) { .drawer[data-layout="tiles"][data-size="large"]:not(.preview) .dash { grid-template-columns: minmax(0, 1fr); } .drawer[data-layout="tiles"][data-size="large"]:not(.preview) .dash-side { display: none; } }
+@media (prefers-reduced-motion: reduce) { .drawer.ready { transition: none; } }

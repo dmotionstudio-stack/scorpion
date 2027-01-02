@@ -119,3 +119,9 @@ test('the page may load the 3D library, and Scorpion OS keeps both windows on to
   assert.match(read('src/main/orb-float.js'), /const TITLE = 'Scorpion voice';/);
   assert.match(read('src/main/flavor.js'), /orbFloat: false/); // Scorpion Voice is a floating orb already
 });
+
+test("on Scorpion OS's desktop nothing of Scorpion AI floats over the other apps", () => {
+  assert.equal(floatWanted({ desktop: true, hidden: true }), false);
+  assert.equal(floatWanted({ desktop: true, covers: true, appsOpen: true }), false);
+  assert.match(read('src/renderer/app.js'), /if \(!on && hidden && desktop && V\.talk\) stopTalk\(\);/); // put away, it stops listening
+});

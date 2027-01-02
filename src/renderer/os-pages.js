@@ -1,0 +1,94 @@
+// Scorpion OS's Settings: how Accounts, Power and sleep, Default apps, Language and keyboard, and Storage look. What they do is in
+// src/main/os-pages.js. Each page draws its whole state; a control says its action and value in data-do and data-value (JSON).
+import { batteryLine } from './quick-core.js';
+
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+export const sizeText = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(n >= 1e10 ? 0 : 1)} GB` : n >= 1e6 ? `${Math.round(n / 1e6)} MB` : n > 0 ? 'less than 1 MB' : '0 MB');
+export const waitText = (s) => (!s ? 'Never' : s < 3600 ? `${s / 60} minute${s === 60 ? '' : 's'}` : `${s / 3600} hour${s === 3600 ? '' : 's'}`);
+
+const card = (...rows) => { const inside = rows.filter(Boolean).join(''); return inside ? `<div class="os-card">${inside}</div>` : ''; };
+const row = (label, sub, control = '') => `<div class="os-row"><span><b>${label}</b>${sub ? `<span class="muted small">${sub}</span>` : ''}</span>${control}</div>`;
+const data = (act, value) => `data-do="${act}" data-value="${esc(JSON.stringify(value ?? {}))}"`;
+const button = (label, act, value, kind = '') => `<button type="button" class="btn small ${kind}" ${data(act, value)}>${label}</button>`;
+const toggle = (label, on, act, value) => `<button type="button" class="os-switch" role="switch" aria-checked="${on === true}" aria-label="${label}" ${data(act, { ...value, on: on !== true })}></button>`;
+// A list: what was picked goes into the value under `as`.
+const select = (label, options, now, act, as, value) => `<select class="text-input os-select" aria-label="${label}" data-as="${as}" ${data(act, value)}>${options.map(([v, l]) => `<option value="${esc(JSON.stringify(v))}"${v === now ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+const group = (...x) => `<span class="row wrap">${x.join('')}</span>`;
+const field = (label, name, type = 'text', more = '') => `<label>${label}<input class="text-input" name="${name}" type="${type}" ${more}></label>`;
+const form = (act, fields, ok) => `<form class="os-form" data-form="${act}">${fields}<span class="row"><button class="btn small primary">${ok}</button><button type="button" class="btn small" data-show="">Cancel</button></span></form>`;
+const NEW_PASSWORD = 'autocomplete="new-password" minlength="4" required';
+
+const PERSON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>';
+const WAITS = [60, 300, 600, 900, 1800, 3600, 7200, 0].map((s) => [s, waitText(s)]);
+
+export const PAGES = {
+  accounts({ me, others, guest, autologin, lockAfterSleep, encrypted, live }, ui) {
+    const fixed = live ? '' : null; // running from the stick: nothing here would be kept
+    return (live ? '<p class="muted">Scorpion OS is running from the USB stick. Install it to have accounts of your own.</p>' : '')
+      + card(`<div class="os-row"><span class="os-me"><span class="os-face">${me.picture ? `<img src="${esc(me.picture)}" alt="">` : PERSON}</span><span><b>${esc(me.full)}</b><span class="muted small">${me.admin ? 'Administrator' : 'Standard account'} · kept on this computer only</span></span></span>${group(button('Change picture', 'picture'), fixed ?? '<button type="button" class="btn small" data-show="name">Change name</button>')}</div>`,
+        ui.form === 'name' && form('name', field('Your name', 'full', 'text', `value="${esc(me.full)}" maxlength="60" required`), 'Save'))
+      + card(row('Password', 'Asked at the lock screen and for changes to the computer', fixed ?? '<button type="button" class="btn small" data-show="password">Change</button>'),
+        ui.form === 'password' && form('password', `${field('Current password', 'current', 'password', 'autocomplete="current-password" required')}${field('New password', 'next', 'password', NEW_PASSWORD)}${field('New password again', 'again', 'password', NEW_PASSWORD)}${encrypted ? '<p class="muted small">The password that unlocks the disk when the computer starts stays as it is.</p>' : ''}`, 'Change password'),
+        row('Sign in automatically', 'No password when the computer starts', fixed ?? toggle('Sign in automatically', autologin, 'autologin')),
+        row('Ask for the password after sleep', '', toggle('Ask for the password after sleep', lockAfterSleep, 'lockAfterSleep')))
+      + card(row('Other people', 'Each has their own files, apps and desktop', fixed ?? '<button type="button" class="btn small primary" data-show="add">Add a person</button>'),
+        ui.form === 'add' && form('add', `${field('Their name', 'full', 'text', 'maxlength="60" required')}${field('Password', 'password', 'password', NEW_PASSWORD)}${field('Password again', 'again', 'password', NEW_PASSWORD)}<label class="check"><input type="checkbox" name="isAdmin"> Administrator: may install apps and change this computer</label>`, 'Add'),
+        ...others.map((p) => row(esc(p.full), p.admin ? 'Administrator' : 'Standard account', fixed ?? `<button type="button" class="btn small" ${data('remove', { name: p.name })} data-confirm="${esc(`Remove ${p.full} from this computer? They can't sign in any more. Their files are kept, for administrators only.`)}">Remove</button>`)),
+        row('Guest', 'No password. Everything is erased when they sign out', fixed ?? toggle('Guest', guest, 'guest')));
+  },
+
+  power({ battery, lid, prefs: p }) {
+    const line = batteryLine(battery);
+    const pref = (label, key, options, sub = '') => row(label, sub, select(label, options, p[key], 'pref', 'value', { key }));
+    const waits = (key) => (WAITS.some(([s]) => s === p[key]) ? WAITS : [[p[key], waitText(p[key])], ...WAITS]);
+    return card(line && row('Battery', esc(`${line.pct} · ${line.detail}`)),
+      battery?.profile && row('Power mode', '', group(...[['power-saver', 'Saver'], ['balanced', 'Balanced'], ['performance', 'Fast']].map(([v, l]) => `<button type="button" class="btn small${battery.profile === v ? ' primary' : ''}" data-profile="${v}" aria-pressed="${battery.profile === v}">${l}</button>`))),
+      line && battery?.profile && row('Saver below 20%', 'Back to your own mode when plugged in', `<button type="button" class="os-switch" role="switch" aria-checked="${p.saverLow}" aria-label="Saver below 20%" ${data('pref', { key: 'saverLow', value: !p.saverLow })}></button>`))
+      + card(pref('Lock the screen after', 'lock', waits('lock')), pref('Turn the screen off after', 'screen', waits('screen')),
+        line && pref('Sleep on battery after', 'sleepBattery', waits('sleepBattery')), pref(line ? 'Sleep when plugged in after' : 'Sleep after', 'sleepAc', waits('sleepAc'), 'Try sleep once from the power menu first: some computers do not wake well'))
+      + card(lid && pref('When I close the lid', 'lid', [['sleep', 'Sleep'], ['lock', 'Lock only'], ['shutdown', 'Shut down'], ['nothing', 'Do nothing']]),
+        pref('When I press the power button', 'powerKey', [['ask', 'Ask me'], ['sleep', 'Sleep'], ['shutdown', 'Shut down'], ['nothing', 'Do nothing']]));
+  },
+
+  defaults({ kinds, found }) {
+    const pick = (label, r, act, value) => (r.apps.length ? select(label, [...(r.now ? [] : [[null, 'Choose an app']]), ...r.apps.map((a) => [a.id, a.name])], r.now, act, 'app', value) : '<span class="muted small">No app for this yet</span>');
+    return card(...kinds.map((k) => row(esc(k.label), '', pick(esc(k.label), k, 'kind', { kind: k.id }))))
+      + card(row('By file type', 'For one ending, such as .png or .mp4', '<form class="row" data-form="ending"><input class="text-input os-short" name="ending" placeholder=".png" aria-label="File ending" maxlength="20" required><button class="btn small">Choose</button></form>'),
+        found && row(esc(found.ending), esc(found.type), pick(esc(found.ending), found, 'endingApp', { ending: found.ending })),
+        row('Back to the originals', 'The apps each kind of file opened with at first', `<button type="button" class="btn small" ${data('reset')} data-confirm="Open every kind of file with its original app again?">Reset</button>`));
+  },
+
+  language({ languages, language, region, regions, example, keyboards, all, repeat, numlock }) {
+    const name = (id) => all.find(([k]) => k === id)?.[1] || id;
+    return card(row('Language', "For your apps. Scorpion's own menus are in English for now", select('Language', languages, language, 'language', 'locale')),
+      row('Region', 'Dates, times, numbers and money', select('Region', regions, region, 'region', 'locale')), row('Example', esc(example)))
+      + card(row('Keyboards', keyboards.length > 1 ? 'Win + Space changes between them' : 'With two or more, Win + Space changes between them', keyboards.length < 4 ? select('Add a keyboard', [[null, 'Add a keyboard'], ...all.filter(([k]) => !keyboards.includes(k))], null, 'keyboards', 'add', { list: keyboards }) : ''),
+        ...keyboards.map((k, i) => row(esc(name(k)), i ? '' : 'Used first', keyboards.length < 2 ? '' : group(i ? button('Use first', 'keyboards', { list: [k, ...keyboards.filter((x) => x !== k)] }) : '', button('Remove', 'keyboards', { list: keyboards.filter((x) => x !== k) })))))
+      + card(row('Key repeat speed', 'While a key is held down', `<input type="range" min="10" max="60" value="${Number(repeat)}" aria-label="Key repeat speed" data-as="level" ${data('repeat')}>`),
+        row('Num Lock on at start', '', toggle('Num Lock on at start', numlock, 'numlock')),
+        row('Try it here', '', '<input class="text-input" placeholder="Type something" aria-label="Try the keyboard" data-keep>'));
+  },
+
+  storage({ total, used, apps, models, bin, files, system, free, drives, binDays }, ui) {
+    const parts = [['Apps', apps, 'apps'], ['AI models', models, 'models'], ['Your files', files, 'files'], ['System', system, 'system'], ['Recycle Bin', bin, 'bin']];
+    const extra = [['bin', 'Recycle Bin', 'Deleted for good', free.bin], ['cache', 'Small preview pictures', 'Made again when needed', free.cache], ['packages', 'Old update files', "Asks for an administrator's password", free.packages]];
+    return card(`<div class="os-disk"><span class="row between"><b>This disk</b><span class="muted small">${sizeText(used)} used of ${sizeText(total)}</span></span>
+        <span class="os-bar" role="img" aria-label="${parts.map(([l, n]) => `${l} ${sizeText(n)}`).join(', ')}">${parts.map(([, n, c]) => `<i class="part-${c}" style="width:${total ? Math.min(100, (n / total) * 100).toFixed(2) : 0}%"></i>`).join('')}</span></div>`,
+    ...parts.map(([l, n, c]) => row(`<i class="os-dot part-${c}"></i>${l}`, '', `<span class="muted small">${sizeText(n)}</span>`)))
+      + card(row('Free up space', `${sizeText(extra.reduce((a, x) => a + x[3], 0))} can go`, '<button type="button" class="btn small primary" data-show="clean">Look first</button>'),
+        ui.form === 'clean' && form('clean', extra.map(([id, l, sub, n]) => `<label class="check"><input type="checkbox" name="what" value="${id}"${id !== 'bin' && n ? ' checked' : ''}> ${l}: ${sizeText(n)} <span class="muted small">${sub}</span></label>`).join(''), 'Free up'),
+        row('Empty the Recycle Bin by itself', 'Only what was put in more than 30 days ago', toggle('Empty the Recycle Bin by itself', binDays === 30, 'binDays')))
+      + card(...drives.map((d) => row(esc(d.name), `${sizeText(d.free)} free of ${sizeText(d.size)}`, group(`<button type="button" class="btn small" data-folder="${esc(d.mount)}">Open</button>`, button('Eject', 'eject', { id: d.id })))),
+        row('Format and partitions', 'For experts: this can erase a disk', button('Open Disks', 'disks')));
+  },
+};
+
+// What a form sends, or the reason it can't.
+export function formValue(act, fields) {
+  const v = Object.fromEntries(fields.filter(([k]) => k !== 'what'));
+  if ('again' in v && v.again !== (act === 'add' ? v.password : v.next)) return { problem: 'The two passwords are not the same.' };
+  delete v.again;
+  if (act === 'add') v.isAdmin = v.isAdmin === 'on';
+  if (act === 'clean') { v.what = fields.filter(([k]) => k === 'what').map(([, x]) => x); if (!v.what.length) return { problem: 'Tick what should go.' }; }
+  return { value: v };
+}

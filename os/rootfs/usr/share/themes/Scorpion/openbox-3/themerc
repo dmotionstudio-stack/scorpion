@@ -1,0 +1,23 @@
+# Scorpion OS's window frames (src/renderer/frames-core.js).
+border.width: 1
+padding.height: 3
+titlebar.height: 32
+window.active.border.color: #f5c518
+window.inactive.border.color: #3a3830
+window.active.title.bg.color: #15130d
+window.inactive.title.bg.color: #121110
+window.active.label.text.color: #f7f2df
+window.inactive.label.text.color: #8d8773
+window.label.text.justify: left
+window.active.button.unpressed.image.color: #f5c518
+window.inactive.button.unpressed.image.color: #8d8773
+window.active.indicator.toggled-keybind.color: #f5c518
+menu.items.bg.color: #15130d
+menu.items.text.color: #f7f2df
+menu.items.active.bg.color: #4a3a08
+menu.items.active.text.color: #f5c518
+menu.separator.color: #3a3830
+osd.bg.color: #15130d
+osd.border.color: #f5c518
+osd.label.text.color: #f7f2df
+osd.window-switcher.item.active.border.color: #f5c518

@@ -109,7 +109,7 @@ const dataDirs = () => {
 };
 // Every .desktop file by its id (applications/foo/bar.desktop is foo-bar.desktop);
 // the first data folder wins, as the spec says.
-function desktopFiles() {
+export function desktopFiles() {
   const found = new Map();
   for (const base of dataDirs()) {
     const root = path.join(base, 'applications');
@@ -276,7 +276,7 @@ export async function listWindows() {
   const tops = parseToplevels(await run('lswt', ['-j']));
   const wins = [];
   for (const t of tops) {
-    if (/^Scorpion taskbar$/.test(t.title)) continue;
+    if (/^Scorpion (taskbar$|voice)/.test(t.title)) continue; // the shell's own: not windows to switch to
     const app = await appForAppId(t.appId);
     // key: the compositor's lasting identifier (lswt 2), when there is one.
     wins.push({ hwnd: handleOf(t), key: t.id ? `id:${t.id}` : undefined, pid: 0, process: app?.name || t.appId, title: t.title || app?.name || t.appId, active: t.active, minimized: t.minimized, exe: app?.id || t.appId || null, appId: t.appId });
@@ -1250,10 +1250,34 @@ export function installUpdates(onProgress = () => {}) {
 // settings are never overwritten. Terminals already open keep their size; a new one (or a restarted Foot Server) takes the new one.
 export const FOOT_MARK = '# Written by Scorpion to follow the interface size (Settings > Look). Delete this line to keep your own settings.';
 const trimmed = (n) => String(Math.round(n * 10) / 10);
+// The armored terminal, the same as the image's /etc/xdg/foot/foot.ini.
+export const FOOT_COLORS = `[cursor]
+color=141006 f5c518
+
+[colors]
+background=0f0e09
+foreground=f7f2df
+regular0=1d1a10
+regular1=ff7a7f
+regular2=9fd36b
+regular3=f5c518
+regular4=7fb4ff
+regular5=d79cff
+regular6=6fd6c9
+regular7=d8d2bd
+bright0=8d8773
+bright1=ff9ea2
+bright2=b9e68a
+bright3=ffd95a
+bright4=a6ccff
+bright5=e6bdff
+bright6=97e6dc
+bright7=ffffff
+`;
 export function footConfig(factor) {
   const f = Math.max(1, Math.min(2.5, Number(factor) || 1));
   const px = (n) => Math.round(n * f);
-  return `${FOOT_MARK}\n[main]\nfont=monospace:size=${trimmed(11 * f)}\n\n[csd]\nsize=${px(26)}\nbutton-width=${px(26)}\nborder-width=${px(2)}\n`;
+  return `${FOOT_MARK}\n[main]\nfont=monospace:size=${trimmed(11 * f)}\n\n[csd]\nsize=${px(26)}\nbutton-width=${px(26)}\nborder-width=${px(2)}\n\n${FOOT_COLORS}`;
 }
 export function writeFootSize(factor, home = os.homedir()) {
   const file = path.join(home, '.config', 'foot', 'foot.ini');

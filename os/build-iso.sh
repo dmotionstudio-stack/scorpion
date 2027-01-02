@@ -175,6 +175,11 @@ done
 rm -f "$BRAND_LANG"/calamares-scorpion_*.ts
 chmod 755 "$CHROOT/usr/bin/scorpion-session" "$CHROOT/usr/bin/scorpion-install" "$CHROOT/usr/bin/scorpion-windows" "$CHROOT/usr/bin/scorpion-recovery" "$CHROOT"/usr/lib/scorpion-os/*
 chmod 600 "$CHROOT/etc/netplan/01-network-manager-all.yaml"
+# The design's defaults for apps (usr/share/glib-2.0/schemas) and its fonts.
+in_chroot /usr/lib/x86_64-linux-gnu/glib-2.0/glib-compile-schemas /usr/share/glib-2.0/schemas
+in_chroot fc-cache -f
+# The terminal's prompt (etc/scorpion/bashrc).
+printf '\n. /etc/scorpion/bashrc\n' >> "$CHROOT/etc/bash.bashrc"
 # System snapshots: the command, its sudo rule (checked: a broken sudoers file
 # would lock sudo out) and apt's hook (checked: a broken one stops apt).
 chmod 755 "$CHROOT/usr/bin/scorpion-snapshot"
@@ -251,15 +256,31 @@ for f in /usr/share/plymouth/ubuntu-logo.png /usr/share/plymouth/themes/spinner/
 done
 # The animated boot splash: the gold kunai with a turning ring (its theme and art
 # are in the rootfs, under themes/scorpion). The later update-initramfs bakes it in.
-# If the script theme can't be set, the logo swap above still shows the kunai.
-in_chroot plymouth-set-default-theme scorpion || echo "build-iso: could not set the scorpion plymouth theme; keeping the default" >&2
+# Ubuntu picks the splash with update-alternatives (it has no plymouth-set-default-theme).
+SPLASH=/usr/share/plymouth/themes/scorpion/scorpion.plymouth
+in_chroot update-alternatives --install /usr/share/plymouth/themes/default.plymouth default.plymouth "$SPLASH" 200
+in_chroot update-alternatives --set default.plymouth "$SPLASH"
+# The installed system's boot menu has the live system's theme.
+install -D -m 644 "$OS_DIR/grub/theme/theme.txt" "$CHROOT/boot/grub/themes/scorpion/theme.txt"
+install -m 644 "$CHROOT/usr/share/plymouth/themes/scorpion/kunai.png" "$CHROOT/boot/grub/themes/scorpion/kunai.png"
 mkdir -p "$CHROOT/etc/default/grub.d"
 cat > "$CHROOT/etc/default/grub.d/50-scorpion.cfg" <<'EOF'
 # Scorpion OS: its own name in the boot menu, and Windows listed too.
 GRUB_DISTRIBUTOR="Scorpion OS"
 GRUB_DISABLE_OS_PROBER=false
-GRUB_TIMEOUT_STYLE=menu
-GRUB_TIMEOUT=10
+# No boot menu at startup (Esc shows it); with Windows or another system on the
+# computer it stays, to choose between them.
+GRUB_TIMEOUT_STYLE=hidden
+GRUB_TIMEOUT=2
+# After a start that didn't finish (power cut, forced off) Ubuntu shows the menu for 30 seconds: not here.
+GRUB_RECORDFAIL_TIMEOUT=0
+# When the menu is shown (Esc, or another system to choose), it is Scorpion's, not GNU GRUB's blue one.
+GRUB_THEME=/boot/grub/themes/scorpion/theme.txt
+if command -v os-prober >/dev/null 2>&1 && [ -n "$(os-prober 2>/dev/null)" ]; then
+  GRUB_TIMEOUT_STYLE=menu
+  GRUB_TIMEOUT=10
+  GRUB_RECORDFAIL_TIMEOUT=10
+fi
 # Let GRUB unlock an encrypted disk at boot (harmless when nothing is encrypted).
 GRUB_ENABLE_CRYPTODISK=y
 EOF
@@ -303,8 +324,9 @@ log "6/7 Boot menu, BIOS and UEFI (Secure Boot)"
 cat > "$IMAGE/boot/grub/grub.cfg" <<'EOF'
 # Scorpion OS live / installer boot menu.
 set default=0
-set timeout=10
-set timeout_style=menu
+# No menu unless asked for: press Esc while it starts.
+set timeout=3
+set timeout_style=hidden
 if loadfont /boot/grub/fonts/unicode.pf2; then
   set gfxmode=auto
   insmod all_video

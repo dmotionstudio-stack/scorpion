@@ -1,7 +1,10 @@
 // Notifications on Scorpion OS (the native shell host is the session's
 // notification server and shows this page as a panel beside the rail):
 // a card for each new one for a few seconds (urgent ones stay), and the full
-// list when the bell is clicked. Buttons on a card are the app's own actions.
+// Today panel when the bell or the clock is clicked (the time, the week, and
+// the day along a tail). Buttons on a card are the app's own actions.
+import { bend, monthCells, sameDay, timeline, weekDays } from './today-core.js';
+
 const api = window.scorpion;
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -13,7 +16,7 @@ const pops = new Map(); // id → timer
 // The host makes the panel as tall as what's shown, and hides it when empty.
 function fit() {
   const h = Math.ceil(document.body.scrollHeight);
-  api.host({ type: 'size', panel: 'notify', height: h, visible: listOpen || pops.size > 0 });
+  api.host({ type: 'size', panel: 'notify', height: h, visible: listOpen || pops.size > 0, opened: listOpen });
 }
 
 function card(n, { list = false } = {}) {
@@ -46,19 +49,59 @@ function dropPop(id) {
   fit();
 }
 
-async function renderList() {
-  const { list = [] } = await api.notifications().catch(() => ({}));
-  $('#nt-items').innerHTML = list.length ? list.map((n) => card(n, { list: true })).join('') : '<div class="nt-empty">No notifications</div>';
-  fit();
+// The time, the date, this week and (when opened) the month.
+let month = null; // the month shown, or null while it's closed
+function renderClock() {
+  const now = new Date();
+  $('#nt-time').textContent = now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  $('#nt-date').textContent = now.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
+  $('#nt-week').innerHTML = weekDays(now).map((d) => `<span${sameDay(d, now) ? ' class="today"' : ''}><small>${esc(d.toLocaleDateString([], { weekday: 'narrow' }))}</small>${d.getDate()}</span>`).join('');
+  $('#nt-week').setAttribute('aria-expanded', String(Boolean(month)));
+  $('#nt-month').hidden = !month;
+  if (!month) return;
+  $('#nt-month').innerHTML = `<div class="nt-month-head"><button data-month="-1" aria-label="The month before">‹</button><b>${esc(month.toLocaleDateString([], { month: 'long', year: 'numeric' }))}</b><button data-month="1" aria-label="The month after">›</button></div>`
+    + `<div class="nt-grid">${weekDays(now).map((d) => `<small>${esc(d.toLocaleDateString([], { weekday: 'narrow' }))}</small>`).join('')}${monthCells(month).map((d) => (d ? `<span${sameDay(d, now) ? ' class="today"' : ''}>${d.getDate()}</span>` : '<span></span>')).join('')}</div>`;
 }
+
+const at = (t) => esc(new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }));
+// One line through every step's dot, ending in the stinger.
+function drawTail() {
+  const box = $('#nt-items');
+  box.querySelector('.nt-tail')?.remove();
+  const dots = [...box.querySelectorAll('.nt-step')].map((s) => [s.offsetLeft + 7, s.offsetTop + s.offsetHeight / 2]);
+  if (!dots.length) return;
+  const [x, y] = dots.at(-1);
+  const end = [x + 4, y + 20];
+  box.insertAdjacentHTML('afterbegin', `<svg class="nt-tail" width="60" height="${end[1] + 10}" aria-hidden="true"><path class="nt-tail-line" d="M${[...dots, end].map((d) => d.join(' ')).join(' L')}"/><path class="nt-tail-sting" d="M${end[0] - 6} ${end[1] - 5}l15 11-18 3z"/></svg>`);
+}
+async function renderList() {
+  const [{ list = [] }, schedules] = await Promise.all([api.notifications().catch(() => ({})), api.listSchedules?.().catch(() => []) ?? []]);
+  const { past, upcoming } = timeline(list, schedules);
+  const steps = [
+    ...(past.length ? past.map((n) => card(n, { list: true })) : ['<div class="nt-empty">No notifications</div>']),
+    '<div class="nt-now">Now</div>',
+    ...upcoming.map((s) => `<div class="nt-next"><b>${esc(s.name)}</b><span>${at(s.at)}</span></div>`),
+  ];
+  $('#nt-items').innerHTML = steps.map((html, i) => `<div class="nt-step${html.includes('class="nt-now"') ? ' now' : ''}" style="margin-left:${bend(i, steps.length)}px">${html}</div>`).join('');
+  renderClock();
+  drawTail();
+  fit();
+  $('#nt-items .now')?.scrollIntoView({ block: 'nearest' });
+}
+setInterval(() => { if (listOpen) renderClock(); }, 15000);
 async function toggleList(on = !listOpen) {
   listOpen = on;
   $('#nt-list').hidden = !on;
+  if (!on) month = null;
   for (const id of [...pops.keys()]) dropPop(id);
   if (on) await renderList(); else fit();
 }
 
 document.addEventListener('click', (e) => {
+  if (e.target.closest('#nt-week')) { month = month ? null : new Date(); renderClock(); fit(); return; }
+  const turn = e.target.closest('[data-month]');
+  if (turn) { month = new Date(month.getFullYear(), month.getMonth() + Number(turn.dataset.month), 1); renderClock(); fit(); return; }
+  if (e.target.id === 'nt-settings') { api.shellMenu({ kind: 'clock' }); return; }
   const c = e.target.closest('.nt-card');
   if (e.target.id === 'nt-clear') { api.notificationAct({ action: 'clear' }).then(renderList); api.host({ type: 'notifyCloseAll' }); return; }
   if (!c) return;

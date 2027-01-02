@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' scorpion:; img-src 'self' scorpion: data:; style-src 'self' scorpion: 'unsafe-inline'">
+  <title>Scorpion start menu</title>
+  <link rel="stylesheet" href="themes.css">
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="start.css">
+  <script src="shell-bridge.js"></script>
+  <script type="module" src="start.js"></script>
+</head>
+<body class="start">
+  <section class="sm" id="sm" aria-label="Start" hidden>
+    <input id="search" type="text" placeholder="Search apps, files and settings" aria-label="Search apps, files and settings" autocomplete="off" spellcheck="false">
+    <div class="sm-body">
+      <header class="sm-head"><span id="grid-title">Pinned</span><button id="all" type="button">All apps ›</button></header>
+      <div id="grid" class="sm-grid"></div>
+      <div id="recent-box"><header class="sm-head"><span>Recent</span></header><div id="recent" class="sm-list"></div></div>
+      <div id="found-box" hidden><header class="sm-head"><span>Settings and files</span></header><div id="found" class="sm-found"></div></div>
+    </div>
+    <div id="power-row" class="sm-power" role="group" aria-label="Power" hidden>
+      <button type="button" data-power="lock">Lock</button><button type="button" data-power="sleep">Sleep</button><button type="button" data-power="signout">Sign out</button><button type="button" data-power="restart">Restart</button><button type="button" data-power="shutdown">Shut down</button>
+    </div>
+    <footer class="sm-foot">
+      <button type="button" class="wide" data-view="ai">Scorpion AI</button>
+      <button id="files" type="button" class="wide" data-view="files">Files</button>
+      <button id="settings" type="button" class="wide" data-view="settings">Settings</button>
+      <span class="sm-gap"></span>
+      <button id="lock" type="button" title="Lock" aria-label="Lock"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></button>
+      <button id="power" type="button" title="Power" aria-label="Power"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v9"/><path d="M6.3 6.8a8 8 0 1 0 11.4 0"/></svg></button>
+    </footer>
+  </section>
+</body>
+</html>

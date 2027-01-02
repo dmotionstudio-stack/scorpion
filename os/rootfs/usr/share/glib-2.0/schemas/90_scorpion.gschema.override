@@ -1,0 +1,10 @@
+# Scorpion OS's defaults for apps: the armored folders and the design's fonts.
+[org.gnome.desktop.interface]
+icon-theme='Scorpion'
+font-name='Inter 11'
+document-font-name='Inter 11'
+monospace-font-name='JetBrains Mono 11'
+
+# Apps that draw their own title bar (GTK's, Firefox) get all three buttons, as every other window has.
+[org.gnome.desktop.wm.preferences]
+button-layout='appmenu:minimize,maximize,close'

@@ -19,12 +19,12 @@
 
   <theme>
     <name>Scorpion</name>
-    <cornerRadius>8</cornerRadius>
+    <cornerRadius>10</cornerRadius>
     <keepBorder>yes</keepBorder>
-    <font place="ActiveWindow"><name>Ubuntu</name><size>10</size><weight>bold</weight></font>
-    <font place="InactiveWindow"><name>Ubuntu</name><size>10</size></font>
-    <font place="MenuItem"><name>Ubuntu</name><size>10</size></font>
-    <font place="OnScreenDisplay"><name>Ubuntu</name><size>11</size></font>
+    <font place="ActiveWindow"><name>Scorpion Title</name><size>10</size><weight>bold</weight></font>
+    <font place="InactiveWindow"><name>Scorpion Title</name><size>10</size></font>
+    <font place="MenuItem"><name>sans-serif</name><size>10</size></font>
+    <font place="OnScreenDisplay"><name>sans-serif</name><size>11</size></font>
   </theme>
 
   <windowSwitcher show="yes" preview="yes" outlines="yes" allWorkspaces="no">
@@ -32,6 +32,26 @@
       <field content="title" width="100%" />
     </fields>
   </windowSwitcher>
+
+  <!-- Drag a window to the left or right edge for half the screen, to the top to maximize; drag it away to restore. -->
+  <snapping>
+    <range>24</range>
+    <topMaximize>yes</topMaximize>
+  </snapping>
+
+  <!-- Maximized, snapped and new windows stop above the Start button, the search box and the clock. -->
+  <margin bottom="96" />
+
+  <!-- Quarters of the screen, for any app: hold Ctrl while dragging a window into one, or Super+Alt+1 to 4. -->
+  <regions>
+    <region name="top-left" x="0%" y="0%" width="50%" height="50%" />
+    <region name="top-right" x="50%" y="0%" width="50%" height="50%" />
+    <region name="bottom-left" x="0%" y="50%" width="50%" height="50%" />
+    <region name="bottom-right" x="50%" y="50%" width="50%" height="50%" />
+  </regions>
+
+  <!-- Four desktops, as Windows' virtual desktops: Super+Ctrl+Left and Right. -->
+  <desktops number="4" />
 
   <focus>
     <followMouse>no</followMouse>
@@ -43,6 +63,7 @@
     <repeatDelay>400</repeatDelay>
     <!-- Scorpion -->
     <keybind key="W-A-space"><action name="Execute" command="scorpion --orb" /></keybind>
+    <keybind key="W-s"><action name="Execute" command="scorpion --start" /></keybind>
     <keybind key="C-Escape"><action name="Execute" command="scorpion --exit-full" /></keybind>
     <!-- Windows -->
     <keybind key="A-Tab"><action name="NextWindow" /></keybind>
@@ -52,15 +73,55 @@
     <keybind key="W-Down"><action name="Iconify" /></keybind>
     <keybind key="W-Left"><action name="SnapToEdge" direction="left" /></keybind>
     <keybind key="W-Right"><action name="SnapToEdge" direction="right" /></keybind>
+    <keybind key="W-A-1"><action name="SnapToRegion" region="top-left" /></keybind>
+    <keybind key="W-A-2"><action name="SnapToRegion" region="top-right" /></keybind>
+    <keybind key="W-A-3"><action name="SnapToRegion" region="bottom-left" /></keybind>
+    <keybind key="W-A-4"><action name="SnapToRegion" region="bottom-right" /></keybind>
+    <!-- The keys Windows 11 has. -->
+    <keybind key="W-q"><action name="Execute" command="scorpion --start" /></keybind>
+    <keybind key="W-r"><action name="Execute" command="scorpion --start" /></keybind>
+    <keybind key="W-c"><action name="Execute" command="scorpion --orb" /></keybind>
+    <keybind key="W-a"><action name="Execute" command="scorpion --panel=quick" /></keybind>
+    <keybind key="W-n"><action name="Execute" command="scorpion --panel=notify" /></keybind>
+    <keybind key="W-i"><action name="Execute" command="scorpion --settings" /></keybind>
+    <keybind key="C-S-Escape"><action name="Execute" command="gnome-system-monitor" /></keybind>
+    <keybind key="W-k"><action name="Execute" command="blueman-manager" /></keybind>
+    <keybind key="W-p"><action name="Execute" command="wdisplays" /></keybind>
+    <keybind key="W-C-v"><action name="Execute" command="pavucontrol" /></keybind>
+    <keybind key="W-S-s"><action name="Execute" command="sh -c 'grim -g &quot;$(slurp)&quot; - | wl-copy'" /></keybind>
+    <keybind key="W-d">
+      <action name="ForEach">
+        <query title="Scorpion voice*" />
+        <then><action name="None" /></then>
+        <else><action name="Iconify" /></else>
+      </action>
+    </keybind>
+    <keybind key="W-m">
+      <action name="ForEach">
+        <query title="Scorpion voice*" />
+        <then><action name="None" /></then>
+        <else><action name="Iconify" /></else>
+      </action>
+    </keybind>
+    <keybind key="W-Tab"><action name="NextWindow" /></keybind>
+    <keybind key="A-space"><action name="ShowMenu" menu="client-menu" /></keybind>
+    <keybind key="W-S-Left"><action name="MoveToOutput" direction="left" /></keybind>
+    <keybind key="W-S-Right"><action name="MoveToOutput" direction="right" /></keybind>
+    <keybind key="W-C-Left"><action name="GoToDesktop" to="left" wrap="no" /></keybind>
+    <keybind key="W-C-Right"><action name="GoToDesktop" to="right" wrap="no" /></keybind>
+    <keybind key="W-C-S-Left"><action name="SendToDesktop" to="left" follow="yes" wrap="no" /></keybind>
+    <keybind key="W-C-S-Right"><action name="SendToDesktop" to="right" follow="yes" wrap="no" /></keybind>
     <!-- The system -->
     <keybind key="W-Return"><action name="Execute" command="x-terminal-emulator" /></keybind>
-    <keybind key="W-e"><action name="Execute" command="nautilus" /></keybind>
+    <keybind key="W-e"><action name="Execute" command="/usr/lib/scorpion-os/scorpion-files" /></keybind>
     <keybind key="W-l"><action name="Execute" command="/usr/lib/scorpion-os/scorpion-lock" /></keybind>
     <keybind key="Print"><action name="Execute" command="sh -c 'mkdir -p ~/Pictures/Screenshots &amp;&amp; grim ~/Pictures/Screenshots/Screenshot-$(date +%Y%m%d-%H%M%S).png'" /></keybind>
     <keybind key="XF86AudioRaiseVolume"><action name="Execute" command="sh -c 'wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 5%+; scorpion --osd volume'" /></keybind>
     <keybind key="XF86AudioLowerVolume"><action name="Execute" command="sh -c 'wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-; scorpion --osd volume'" /></keybind>
     <keybind key="XF86AudioMute"><action name="Execute" command="sh -c 'wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle; scorpion --osd volume'" /></keybind>
     <keybind key="XF86AudioMicMute"><action name="Execute" command="wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle" /></keybind>
+    <!-- The power button, as chosen in Settings (scorpion-power). -->
+    <keybind key="XF86PowerOff"><action name="Execute" command="/usr/lib/scorpion-os/scorpion-power key" /></keybind>
     <keybind key="XF86AudioPlay"><action name="Execute" command="playerctl play-pause" /></keybind>
     <keybind key="XF86AudioNext"><action name="Execute" command="playerctl next" /></keybind>
     <keybind key="XF86AudioPrev"><action name="Execute" command="playerctl previous" /></keybind>
@@ -81,9 +142,12 @@
   </libinput>
 
   <windowRules>
-    <!-- Scorpion's desktop: under every other window, no frame. -->
-    <windowRule title="Scorpion" matchOnce="true" serverDecoration="no" skipWindowSwitcher="yes">
-      <action name="ToggleAlwaysOnBottom" />
+    <!-- The installer covers the whole screen, past the margin other windows keep at the bottom. -->
+    <windowRule identifier="*calamares*" matchOnce="true">
+      <action name="ToggleFullscreen" />
+    </windowRule>
+    <!-- Scorpion AI's window: an ordinary window, filling the screen. -->
+    <windowRule title="Scorpion AI" matchOnce="true">
       <action name="Maximize" />
     </windowRule>
     <!-- The edge rail: on top, no frame, never in the switcher. -->

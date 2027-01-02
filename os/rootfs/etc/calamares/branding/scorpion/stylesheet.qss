@@ -1,0 +1,50 @@
+/* Scorpion OS: the installer in the same black and gold as the start screen.
+   Calamares loads this file from the branding folder by itself. */
+QWidget {
+    background-color: #0e0d0b;
+    color: #f2eee2;
+    font-size: 14px;
+}
+
+QPushButton {
+    background-color: #0e0d0b;
+    border: 1px solid #3a362c;
+    border-radius: 8px;
+    padding: 8px 22px;
+}
+QPushButton:hover, QPushButton:focus { border-color: #f5c518; }
+QPushButton:disabled { color: #6f6a5e; border-color: #2c2921; }
+
+QPushButton#view-button-next {
+    background-color: #f5c518;
+    border-color: #f5c518;
+    color: #141210;
+    font-weight: bold;
+}
+QPushButton#view-button-next:disabled {
+    background-color: #2c2921;
+    border-color: #2c2921;
+    color: #6f6a5e;
+}
+
+QLineEdit, QComboBox, QSpinBox, QTextBrowser, QTextEdit, QListView, QTreeView {
+    background-color: #17150f;
+    border: 1px solid #3a362c;
+    border-radius: 8px;
+    padding: 5px;
+    selection-background-color: #f5c518;
+    selection-color: #141210;
+}
+QLineEdit:focus, QComboBox:focus { border-color: #f5c518; }
+QComboBox QAbstractItemView { background-color: #17150f; selection-background-color: #f5c518; selection-color: #141210; }
+QListView::item:selected, QTreeView::item:selected { background-color: #f5c518; color: #141210; }
+
+QToolTip { background-color: #17150f; color: #f2eee2; border: 1px solid #3a362c; }
+
+QProgressBar { background-color: #2c2921; border: none; border-radius: 4px; text-align: center; }
+QProgressBar::chunk { background-color: #f5c518; border-radius: 4px; }
+
+/* Without these the empty box or circle is invisible on the black. */
+QCheckBox::indicator, QRadioButton::indicator { width: 16px; height: 16px; background-color: #17150f; border: 1px solid #8a8471; border-radius: 4px; }
+QRadioButton::indicator { border-radius: 9px; }
+QCheckBox::indicator:checked, QRadioButton::indicator:checked { background-color: #f5c518; border-color: #f5c518; }

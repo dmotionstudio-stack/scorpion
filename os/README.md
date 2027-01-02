@@ -63,13 +63,15 @@ Any stick of 8 GB or more; **everything on it is erased**.
    **F11** or **Esc** at power-on (Dell F12, HP F9, Lenovo F12, ASUS F8 or Esc,
    Acer F12, Microsoft Surface: hold volume down). Or, from Windows: **Settings →
    System → Recovery → Advanced startup → Restart now → Use a device**.
-2. Pick the USB stick. In the Scorpion OS menu, **Try or install Scorpion OS**.
+2. Pick the USB stick. Scorpion OS starts by itself. For the Scorpion OS menu
+   (the other ways to start, below), press **Esc** while it starts.
 3. Scorpion opens as the desktop. Nothing on the computer changes; what you do is
    forgotten when you turn it off.
 
 ### Keep your changes on the stick
 
-Pick **Scorpion OS, keeping my changes on this USB stick** in the boot menu
+Press **Esc** while it starts, pick **Scorpion OS, keeping my changes on this
+USB stick** in the menu
 instead. The first time, Scorpion OS makes a `writable` partition in the stick's
 free space (so use a stick bigger than the ISO: 16 GB or more is comfortable).
 From then on everything you do is kept on the stick: chats, memories, models you
@@ -167,6 +169,10 @@ Manager**. To make Windows the default, in Scorpion OS edit `/etc/default/grub`
 - **Uninstall**: right-click an app in Apps → My apps. Apps from the Store and Windows programs can be removed (a
   Windows program's own uninstaller opens); apps that came with Scorpion OS are not offered.
 - **Apps from Flathub** also work from a terminal: `flatpak install flathub <app>`.
+- **Settings pages**: Accounts (people, password, guest), Power and sleep (waits, lid, power button), Default apps,
+  Language and keyboard, and Storage. One person's choices are in `~/.config/scorpion-os/session.json`; what changes the whole
+  computer goes through `scorpion-admin`, which asks for an administrator's password. A removed person's files stay in
+  `/home/removed-…`, for administrators only. The guest's files are erased at every sign-in and sign-out.
 - **Interface size** (Settings → Look): Automatic zooms all of Scorpion to fit the screen, 150% on 1080p, 175% on 1440p
   and 200% on 4K; or pick 100% to 250%. The system's own apps (GTK) and the terminal (foot, 11 pt at 100%) follow it.
 - **After a system update**, a notice says "Updates are installed. Restart to finish." with **Restart now** (it asks
