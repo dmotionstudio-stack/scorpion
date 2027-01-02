@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { run, quickState, isLiveSession, parseDesktopEntry, desktopFiles, listApps, openSettings, levelOf, systemControl, parseBtDevices } from './linux-control.js';
-import { cleanPrefs, isPref, LOCALE, DISPLAY_SCALES, DISPLAY_TRANSFORMS, MAX_SCREENS, NIGHT_SCHEDULES } from './os-prefs.js';
+import { cleanPrefs, isPref, LOCALE, DISPLAY_SCALES, DISPLAY_TRANSFORMS, MAX_SCREENS, NIGHT_SCHEDULES, SCREEN_SIDES } from './os-prefs.js';
 import { createDrives } from './drives.js';
 
 const LIB = '/usr/lib/scorpion-os';
@@ -400,7 +400,7 @@ const findScreen = (outs, name) => { const o = outs.find((x) => x.name === Strin
 // What a screen is set to, as it is kept in session.json (under screenKey: this screen on this socket).
 export const screenKey = (o) => `${o.name} ${o.label}`.slice(0, 200);
 const nearest = (list, n) => list.reduce((a, b) => (Math.abs(b - n) < Math.abs(a - n) ? b : a));
-export const screenChoice = (o) => ({ on: o.on, mode: o.w ? `${o.w}x${o.h}@${o.refresh}` : null, scale: nearest(DISPLAY_SCALES, o.scale), transform: DISPLAY_TRANSFORMS.includes(o.transform) ? o.transform : 'normal', x: o.x, y: o.y });
+export const screenChoice = (o) => ({ on: o.on, mode: o.w ? `${o.w}x${o.h}@${o.refresh}` : null, scale: nearest(DISPLAY_SCALES, o.scale), transform: DISPLAY_TRANSFORMS.includes(o.transform) ? o.transform : 'normal' });
 // Night light warms the screen after dark (wlsunset). The warmth slider (0 coolest, 100 warmest) is a colour temperature in kelvin.
 const NIGHTLIGHT = '/usr/bin/scorpion-nightlight';
 const warmthK = (w) => Math.round(4500 - Math.max(0, Math.min(100, Number(w) || 0)) * 20); // 0 -> 4500K, 100 -> 2500K
@@ -408,19 +408,51 @@ async function applyNightlight(n) {
   if (process.platform !== 'linux') return;
   if (!n || !n.on) { await run(NIGHTLIGHT, ['off']).catch(() => {}); return; }
   const args = n.schedule === 'custom' ? ['on', String(warmthK(n.warmth)), n.from, n.to] : ['on', String(warmthK(n.warmth))];
-  await run(NIGHTLIGHT, args).catch((err) => console.error('nightlight:', err.message));
+  await run(NIGHTLIGHT, args);
 }
 // Put the kept night-light setting back at sign-in (main.js), like the screens.
 export async function restoreNightlight() { if (process.platform === 'linux') await applyNightlight(readPrefs().nightlight); }
-// Where a screen sits next to the main one: the place its x,y works out to, for the picker.
-const LW = (s) => Math.round(s.w / (s.scale || 1)), LH = (s) => Math.round(s.h / (s.scale || 1));
+// The room a screen takes on the desktop: its picture at its size, turned when it stands upright.
+const roomOf = (s) => {
+  const w = Math.floor(s.w / (s.scale || 1)), h = Math.floor(s.h / (s.scale || 1));
+  return /90|270/.test(s.transform) ? { w: h, h: w } : { w, h };
+};
+// Where a screen sits next to the main one: the side its x,y works out to.
 export function screenPlace(o, main) {
   if (!main || o.name === main.name) return null;
-  if (o.y + LH(o) <= main.y + 1) return 'above';
-  if (o.y >= main.y + LH(main) - 1) return 'below';
-  if (o.x + LW(o) <= main.x + 1) return 'left';
-  if (o.x >= main.x + LW(main) - 1) return 'right';
-  return 'right';
+  const a = roomOf(o), m = roomOf(main);
+  if (o.y + a.h <= main.y + 1) return 'above';
+  if (o.y >= main.y + m.h - 1) return 'below';
+  return o.x + a.w <= main.x + 1 ? 'left' : 'right';
+}
+// The main screen of those that are on: the one named, the one kept as it, the one in the corner, or the first.
+export function mainScreen(outs, saved = {}, name = null) {
+  const on = outs.filter((o) => o.on);
+  return on.find((o) => o.name === name) || on.find((o) => saved[screenKey(o)]?.side === 'main') || on.find((o) => o.x === 0 && o.y === 0) || on[0] || null;
+}
+// Every screen's x,y: each on its side of the main one (sideOf), past any screen that is there already. None is negative: XWayland
+// ignores clicks there (xorg/xserver issue 899), and Scorpion runs through it.
+export function layoutScreens(outs, main, sideOf) {
+  const at = [{ name: main.name, x: 0, y: 0, ...roomOf(main) }];
+  for (const o of outs) {
+    if (!o.on || o.name === main.name) continue;
+    const side = sideOf(o), r = roomOf(o), m = at[0];
+    const p = { name: o.name, x: side === 'left' ? -r.w : side === 'right' ? m.w : 0, y: side === 'above' ? -r.h : side === 'below' ? m.h : 0, ...r };
+    for (let b; (b = at.find((q) => p.x < q.x + q.w && q.x < p.x + p.w && p.y < q.y + q.h && q.y < p.y + p.h));) {
+      if (side === 'left') p.x = b.x - p.w; else if (side === 'above') p.y = b.y - p.h; else if (side === 'below') p.y = b.y + b.h; else p.x = b.x + b.w;
+    }
+    at.push(p);
+  }
+  const x = Math.min(...at.map((p) => p.x)), y = Math.min(...at.map((p) => p.y));
+  return Object.fromEntries(at.map((p) => [p.name, { x: p.x - x, y: p.y - y }]));
+}
+// Nearest to the main screen first, so that screens on the same side keep their order.
+const nearestFirst = (outs, main) => [...outs].sort((a, b) => Math.hypot(a.x - main.x, a.y - main.y) - Math.hypot(b.x - main.x, b.y - main.y));
+// Moves the screens (in one go) to where layoutScreens puts them.
+async function placeScreens(outs, main, sideOf) {
+  const at = layoutScreens(outs, main, sideOf);
+  const args = outs.filter((o) => at[o.name] && (at[o.name].x !== o.x || at[o.name].y !== o.y)).flatMap((o) => ['--output', o.name, '--pos', `${at[o.name].x},${at[o.name].y}`]);
+  if (args.length) await run(WLR, args);
 }
 // The wlr-randr calls that bring the screens (outs) to what wanted(screen) says ({ on, mode, scale, transform, x, y }; nothing: it stays as it
 // is). One screen always stays on, and is on before another goes off.
@@ -450,16 +482,43 @@ async function setScreens(wanted) {
 export async function restoreScreens() {
   if (process.platform !== 'linux' || trial) return;
   const saved = readPrefs().screens;
-  await setScreens((o) => (Object.hasOwn(saved, screenKey(o)) ? saved[screenKey(o)] : null));
+  const kept = (o) => (Object.hasOwn(saved, screenKey(o)) ? saved[screenKey(o)] : null);
+  await setScreens((o) => { const want = kept(o); return want && { ...want, x: undefined, y: undefined }; });
+  const outs = (await currentDisplays()).filter((o) => o.on);
+  if (!outs.some((o) => kept(o)?.side)) return; // never arranged
+  const main = mainScreen(outs, saved), keys = Object.keys(saved);
+  const order = (o) => (kept(o) ? keys.indexOf(screenKey(o)) : keys.length);
+  await placeScreens(outs.sort((a, b) => order(a) - order(b)), main, (o) => { const side = kept(o)?.side; return SCREEN_SIDES.includes(side) ? side : 'right'; });
 }
 // A change is tried first: without a yes the screens go back by themselves, since the new picture may not be seen at all.
 export const TRY_MS = 15_000;
-let trial = null; // { before: the screens as they were, touched: names, until, timer }
+let trial = null; // { before: the screens as they were, touched: names, main: the main screen's name, until, timer }
 const startTimer = () => { trial.until = Date.now() + TRY_MS; trial.timer = setTimeout(() => { undoScreens().catch((err) => console.error('screens:', err.message)); }, TRY_MS); };
-async function tryScreen(outs, name, args) {
+// args: what changes on the screen called name. side: where it goes, when that is the change. The screens around it move along.
+async function tryScreen(outs, name, args, side = null) {
   const fresh = !trial;
-  if (fresh) trial = { before: outs, touched: new Set() }; else clearTimeout(trial.timer);
-  try { await run(WLR, ['--output', name, ...args]); trial.touched.add(name); } catch (err) { if (fresh) trial = null; else startTimer(); throw err; }
+  if (fresh) trial = { before: outs, touched: new Set(), main: null }; else clearTimeout(trial.timer);
+  let changed = !fresh;
+  try {
+    if (args.length) { await run(WLR, ['--output', name, ...args]); changed = true; }
+    trial.touched.add(name);
+    const now = (await currentDisplays()).filter((o) => o.on);
+    if (!now.length) throw new Error('The screens could not be read.');
+    const was = outs.filter((o) => o.on && now.some((n) => n.name === o.name));
+    const saved = readPrefs().screens;
+    const main = mainScreen(was, saved, trial.main) || now[0];
+    trial.main = main.name;
+    const sideOf = (o) => {
+      if (side && o.name === name) return side;
+      const before = was.find((w) => w.name === o.name);
+      if (before) return screenPlace(before, main);
+      const kept = saved[screenKey(o)]?.side; // it was off
+      return SCREEN_SIDES.includes(kept) ? kept : 'right';
+    };
+    const order = nearestFirst(was, main).map((o) => o.name).filter((n) => !side || n !== name); // the one that is moved goes last
+    const rank = (o) => (order.includes(o.name) ? order.indexOf(o.name) : order.length);
+    await placeScreens(now.sort((a, b) => rank(a) - rank(b)), now.find((o) => o.name === main.name), sideOf);
+  } catch (err) { if (changed) startTimer(); else trial = null; throw err; }
   startTimer();
 }
 async function undoScreens() {
@@ -470,19 +529,27 @@ async function undoScreens() {
 }
 async function keepScreens() {
   if (!trial) throw new Error('The screens already went back to how they were.');
-  const { touched } = trial;
+  const { touched, main: mainName } = trial;
   const outs = await currentDisplays();
   if (!outs.length) throw new Error('The screens could not be read, so they go back to how they were.');
   if (trial) clearTimeout(trial.timer);
   trial = null;
   const saved = { ...readPrefs().screens };
-  for (const o of outs) if (touched.has(o.name)) { delete saved[screenKey(o)]; saved[screenKey(o)] = screenChoice(o); }
+  const main = mainScreen(outs, saved, mainName);
+  const several = outs.filter((o) => o.on).length > 1; // then each one's side is kept too, nearest first
+  for (const o of main ? nearestFirst(outs, main) : outs) {
+    const key = screenKey(o), before = saved[key]?.side;
+    if (!touched.has(o.name) && !(several && o.on)) continue;
+    const side = several && o.on ? screenPlace(o, main) || 'main' : before === 'main' ? undefined : before;
+    delete saved[key];
+    saved[key] = { ...screenChoice(o), ...(side && { side }) };
+  }
   await setPrefs({ screens: Object.fromEntries(Object.entries(saved).slice(-MAX_SCREENS)) });
 }
 async function display() {
   const brightness = await levelOf('brightness').catch(() => null);
   const outputs = await currentDisplays();
-  return { brightness, outputs, canScreens: outputs.length > 0, trying: trial ? Math.max(0, trial.until - Date.now()) : null, nightlight: readPrefs().nightlight };
+  return { brightness, outputs, canScreens: outputs.length > 0, trying: trial ? Math.max(0, trial.until - Date.now()) : null, nightlight: readPrefs().nightlight, main: mainScreen(outputs, readPrefs().screens, trial?.main)?.name };
 }
 const DISPLAY_ACTIONS = {
   brightness: ({ level }) => systemControl('brightness', Number(level)),
@@ -525,18 +592,18 @@ const DISPLAY_ACTIONS = {
     if ('from' in opts && /^([01]\d|2[0-3]):[0-5]\d$/.test(opts.from)) n.from = opts.from;
     if ('to' in opts && /^([01]\d|2[0-3]):[0-5]\d$/.test(opts.to)) n.to = opts.to;
     if (!isPref('nightlight', n)) throw new Error('That night light setting is not valid.');
+    await applyNightlight(n); // kept only when it works
     await setPrefs({ nightlight: n });
-    await applyNightlight(n);
     return null;
   },
   async arrange({ name, place }) {
-    if (!['left', 'right', 'above', 'below'].includes(String(place))) throw new Error('Unknown position.');
+    if (!SCREEN_SIDES.includes(place)) throw new Error('Unknown position.');
     const outs = await currentDisplays();
     const o = findScreen(outs, name);
-    const main = outs.find((x) => x.name !== name && x.x === 0 && x.y === 0) || outs.find((x) => x.name !== name);
-    if (!main) throw new Error('There is only one screen.');
-    const at = { left: [main.x - LW(o), main.y], right: [main.x + LW(main), main.y], above: [main.x, main.y - LH(o)], below: [main.x, main.y + LH(main)] }[place];
-    await tryScreen(outs, o.name, ['--pos', `${at[0]},${at[1]}`]);
+    const main = mainScreen(outs, readPrefs().screens, trial?.main);
+    if (!o.on || outs.filter((x) => x.on).length < 2) throw new Error('There is only one screen.');
+    if (o.name === main.name) throw new Error('The other screens are placed around this one.');
+    await tryScreen(outs, o.name, [], place);
     return null;
   },
   advanced: () => openSettings('display').then(() => null),

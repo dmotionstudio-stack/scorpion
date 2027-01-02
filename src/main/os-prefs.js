@@ -13,8 +13,8 @@ export const LOCALE = /^[a-z]{2,3}_[A-Z]{2}\.UTF-8$/;
 export const KEYBOARD = /^[a-z]{2,12}(?:\([\w-]{1,32}\))?$/;
 export const MAX_KEYBOARDS = 4; // all that xkb can hold at once
 
-const isPos = (n) => n === undefined || (Number.isInteger(n) && Math.abs(n) <= 100000); // a screen's place, if one was kept
-const isScreen = (v) => Boolean(v) && typeof v === 'object' && typeof v.on === 'boolean' && (v.mode === null || /^\d{1,5}x\d{1,5}@[\d.]{1,12}$/.test(v.mode)) && DISPLAY_SCALES.includes(v.scale) && DISPLAY_TRANSFORMS.includes(v.transform) && isPos(v.x) && isPos(v.y);
+export const SCREEN_SIDES = ['left', 'right', 'above', 'below']; // where a screen sits, next to the main one
+const isScreen = (v) => Boolean(v) && typeof v === 'object' && typeof v.on === 'boolean' && (v.mode === null || /^\d{1,5}x\d{1,5}@[\d.]{1,12}$/.test(v.mode)) && DISPLAY_SCALES.includes(v.scale) && DISPLAY_TRANSFORMS.includes(v.transform) && (v.side === undefined || v.side === 'main' || SCREEN_SIDES.includes(v.side));
 const isNight = (v) => Boolean(v) && typeof v === 'object' && typeof v.on === 'boolean' && Number.isInteger(v.warmth) && v.warmth >= 0 && v.warmth <= 100 && NIGHT_SCHEDULES.includes(v.schedule) && TIME.test(v.from) && TIME.test(v.to);
 const RULES = {
   lock: (v) => WAITS.includes(v), screen: (v) => WAITS.includes(v), sleepBattery: (v) => WAITS.includes(v), sleepAc: (v) => WAITS.includes(v),

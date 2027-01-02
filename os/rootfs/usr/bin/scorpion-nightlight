@@ -39,6 +39,8 @@ start() { # start(args...) — replace any running wlsunset with a fresh one
   if [ "${SCORPION_NIGHTLIGHT_DRY:-}" = 1 ]; then echo "$WLSUNSET $*"; echo $$ > "$PIDFILE"; return 0; fi
   setsid "$WLSUNSET" "$@" >/dev/null 2>&1 &
   echo $! > "$PIDFILE"
+  sleep 0.5 # what it refuses, it refuses at once
+  if ! running >/dev/null; then rm -f "$PIDFILE"; die "the screen's colours could not be changed (wlsunset stopped)"; fi
 }
 
 cmd="${1:-}"; shift || true
@@ -52,7 +54,8 @@ case "$cmd" in
       # wlsunset: -s sunset (night begins) -S sunrise (day begins); -t night temp, -T day temp.
       start -s "$from" -S "$to" -t "$temp" -T "$DAY"
     else
-      start -t "$temp" -T "$temp" # always on: one constant temperature
+      # Always on: wlsunset wants the day cooler than the night, so one kelvin apart (the times are only there because it needs some).
+      start -s 18:00 -S 06:00 -t "$temp" -T "$((temp + 1))"
     fi
     echo "on $temp"
     ;;

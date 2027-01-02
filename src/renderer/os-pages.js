@@ -69,7 +69,7 @@ export const PAGES = {
         row('Try it here', '', '<input class="text-input" placeholder="Type something" aria-label="Try the keyboard" data-keep>'));
   },
 
-  display({ brightness, outputs, canScreens, trying, nightlight }) {
+  display({ brightness, outputs, canScreens, trying, nightlight, main: mainName }) {
     const ask = trying === null || trying === undefined ? '' : card(row('Keep this screen setting?', `It goes back by itself in <span data-left>${Math.ceil(trying / 1000)}</span> seconds`, group(button('Keep', 'keep', {}, 'primary'), button('Go back', 'undo'))));
     const SC = [[1, '100%'], [1.25, '125%'], [1.5, '150%'], [1.75, '175%'], [2, '200%'], [2.5, '250%']];
     const TR = [['normal', 'Landscape'], ['90', 'Portrait (turned left)'], ['270', 'Portrait (turned right)'], ['180', 'Upside down']];
@@ -92,8 +92,9 @@ export const PAGES = {
     const onScreens = (outputs || []).filter((o) => o.on);
     let arrange = '';
     if (canScreens && onScreens.length >= 2) {
-      const lw = (s) => Math.round(s.w / (s.scale || 1)), lh = (s) => Math.round(s.h / (s.scale || 1));
-      const main = onScreens.find((o) => o.x === 0 && o.y === 0) || onScreens[0];
+      const upright = (s) => /90|270/.test(s.transform); // turned: its width and height change places
+      const lw = (s) => Math.floor((upright(s) ? s.h : s.w) / (s.scale || 1)), lh = (s) => Math.floor((upright(s) ? s.w : s.h) / (s.scale || 1));
+      const main = onScreens.find((o) => o.name === mainName) || onScreens.find((o) => o.x === 0 && o.y === 0) || onScreens[0];
       const minX = Math.min(...onScreens.map((o) => o.x)), minY = Math.min(...onScreens.map((o) => o.y));
       const spanX = Math.max(...onScreens.map((o) => o.x + lw(o))) - minX || 1, spanY = Math.max(...onScreens.map((o) => o.y + lh(o))) - minY || 1;
       const k = Math.min(300 / spanX, 130 / spanY);
