@@ -1384,6 +1384,7 @@ body.os-settings #view-settings .os-card > * + .os-row { border-top: 1px solid v
 .os-face img { width: 100%; height: 100%; object-fit: cover; }
 .os-face svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
 .os-form { display: flex; flex-direction: column; gap: 10px; max-width: 380px; padding: 6px 0 14px; }
+.os-erase { margin: 0; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--danger); background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--text); line-height: 1.5; }
 .os-form label:not(.check) { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
 .os-disk { padding: 12px 0; }
 .os-disk .between { justify-content: space-between; }

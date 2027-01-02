@@ -153,7 +153,31 @@ export const PAGES = {
         ui.form === 'clean' && form('clean', extra.map(([id, l, sub, n]) => `<label class="check"><input type="checkbox" name="what" value="${id}"${id !== 'bin' && n ? ' checked' : ''}> ${l}: ${sizeText(n)} <span class="muted small">${sub}</span></label>`).join(''), 'Free up'),
         row('Empty the Recycle Bin by itself', 'Only what was put in more than 30 days ago', toggle('Empty the Recycle Bin by itself', binDays === 30, 'binDays')))
       + card(...drives.map((d) => row(esc(d.name), `${sizeText(d.free)} free of ${sizeText(d.size)}`, group(`<button type="button" class="btn small" data-folder="${esc(d.mount)}">Open</button>`, button('Eject', 'eject', { id: d.id })))),
-        row('Format and partitions', 'For experts: this can erase a disk', button('Open Disks', 'disks')));
+        row('Format and partitions', 'Use the Disks tab above to format or partition a removable drive', ''));
+  },
+
+  disks({ disks, filesystems }, ui = {}) {
+    const fsOptions = (now) => (filesystems || []).map(([id, label]) => `<option value="${esc(id)}"${id === now ? ' selected' : ''}>${esc(label)}</option>`).join('');
+    const warn = (text) => `<p class="os-erase small">${esc(text)}</p>`;
+    const fmtForm = (p) => form('format', `<input type="hidden" name="dev" value="${esc(p.dev)}">${warn(`Everything on “${p.label || p.name}”${p.size ? ` — all ${sizeText(p.size)}` : ''} is erased. This cannot be undone.`)}<label>Filesystem<select class="text-input os-select" name="fs" aria-label="Filesystem">${fsOptions('exfat')}</select></label>${field('Label (optional)', 'label', 'text', `value="${esc(p.label)}" maxlength="32"`)}<label class="check"><input type="checkbox" name="ack"> I understand this erases the partition</label>`, 'Erase and format');
+    const newForm = (d) => form('partition', `<input type="hidden" name="dev" value="${esc(d.dev)}">${warn('A new partition is made in the free space of this drive and formatted. The drive\'s other partitions are left alone.')}<label>Filesystem<select class="text-input os-select" name="fs" aria-label="Filesystem">${fsOptions('exfat')}</select></label><label class="check"><input type="checkbox" name="ack"> I understand this changes the drive</label>`, 'Make partition');
+    if (!(disks || []).length) return '<p class="muted small">No drives were found.</p>';
+    return disks.map((d) => {
+      const open = d.removable && !d.system;
+      const kind = d.system ? 'system disk' : d.removable ? 'removable' : 'internal';
+      const head = `<div class="os-row"><span><b>${esc(d.name)}${d.size ? ` \u00b7 ${sizeText(d.size)}` : ''}</b><span class="muted small">${esc(d.dev)} \u00b7 ${kind}</span></span>${open ? group(`<button type="button" class="btn small" data-show="newpart:${esc(d.dev)}">New partition</button>`, button('Eject', 'eject', { dev: d.dev })) : '<span class="muted small">Protected</span>'}</div>`;
+      const parts = (d.partitions || []).map((p) => {
+        const sub = `${p.fstype || 'Not formatted'}${p.mount ? ` \u00b7 mounted at ${p.mount}${p.free ? ` \u00b7 ${sizeText(p.free)} free` : ''}` : ' \u00b7 not mounted'}`;
+        const controls = open ? group(
+          p.mount ? button('Unmount', 'unmount', { dev: p.dev }) : (p.dev && p.fstype ? button('Mount', 'mount', { dev: p.dev }) : ''),
+          p.dev ? `<button type="button" class="btn small" data-show="format:${esc(p.dev)}">Format\u2026</button>` : '',
+          p.dev ? `<button type="button" class="btn small danger" ${data('deletePartition', { dev: p.dev })} data-confirm="${esc(`Delete “${p.label || p.name}” on ${d.name}? Everything on it is erased for good. This cannot be undone.`)}">Delete\u2026</button>` : '',
+        ) : '';
+        return row(esc(p.label || p.name), esc(sub), controls)
+          + (open && ui.form === `format:${p.dev}` ? fmtForm(p) : '');
+      }).join('') || (open ? '' : '<div class="os-row"><span class="muted small">No partitions</span></div>');
+      return card(head + parts + (open && ui.form === `newpart:${d.dev}` ? newForm(d) : ''));
+    }).join('');
   },
 };
 
@@ -164,5 +188,6 @@ export function formValue(act, fields) {
   delete v.again;
   if (act === 'add') v.isAdmin = v.isAdmin === 'on';
   if (act === 'clean') { v.what = fields.filter(([k]) => k === 'what').map(([, x]) => x); if (!v.what.length) return { problem: 'Tick what should go.' }; }
+  if (act === 'format' || act === 'partition') { if (v.ack !== 'on') return { problem: 'Tick the box to confirm this erases the drive.' }; delete v.ack; }
   return { value: v };
 }

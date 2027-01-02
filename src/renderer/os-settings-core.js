@@ -10,7 +10,7 @@ export const SPINE = [
   { id: 'power', label: 'Power and sleep', sections: ['power'] },
   { id: 'defaults', label: 'Default apps', sections: ['defaults'] },
   { id: 'language', label: 'Language and keyboard', sections: ['language'] },
-  { id: 'storage', label: 'Storage', sections: ['storage'] },
+  { id: 'storage', label: 'Storage', sections: ['storage', 'disks'] },
   { id: 'scorpion', label: 'Scorpion AI', sections: ['voice', 'orb', 'chat', 'privacy', 'engine'] },
   { id: 'system', label: 'System', sections: ['display', 'system', 'backup', 'security'] },
 ];
