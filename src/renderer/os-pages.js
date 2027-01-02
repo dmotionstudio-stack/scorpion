@@ -162,6 +162,29 @@ export const PAGES = {
     return top + pairCard + mine + near + recv;
   },
 
+  printers({ printers, jobs, scan, foundPrinters, foundScanners }) {
+    const STATE = { idle: 'Ready', printing: 'Printing', stopped: 'Stopped' };
+    const made = (p) => {
+      const sub = [p.default ? 'Default' : '', esc(p.info), esc(p.location), STATE[p.state] || ''].filter(Boolean).join(' \u00b7 ');
+      return row(esc(p.label), sub, group(p.default ? '' : button('Set as default', 'default', { name: p.name }), button('Print test page', 'test', { name: p.name }),
+        `<button type="button" class="btn small" ${data('remove', { name: p.name })} data-confirm="${esc(`Remove ${p.label}?`)}">Remove</button>`));
+    };
+    const found = (foundPrinters || []).map((d) => row(esc(d.label), `${esc(d.scheme)} \u00b7 driverless`, button('Add', 'add', { uri: d.uri, label: d.label }, 'primary')));
+    const printerCard = card(...(printers.length ? printers.map(made) : [row('No printers yet', 'Add one below', '')]),
+      row('Add a printer', 'Find printers on your network and USB', button('Find printers', 'find', {}, 'primary')), ...found,
+      foundPrinters && !foundPrinters.length ? '<p class="muted small">No printers found. Make sure the printer is on and on the same network.</p>' : '');
+    const queueCard = card(row('Print queue', jobs.length ? '' : 'Nothing is waiting to print', ''),
+      ...jobs.map((j) => row(`${esc(j.printerLabel)} \u00b7 job ${j.num}`, esc([j.user, sizeText(j.size), j.when].filter(Boolean).join(' \u00b7 ')), button('Cancel', 'cancel', { id: j.id }))));
+    const RES = [[150, '150 dpi'], [300, '300 dpi'], [600, '600 dpi']];
+    const FMT = [['pdf', 'PDF'], ['png', 'PNG image'], ['jpeg', 'JPEG image']];
+    const scanners = (foundScanners || []).map((s) => row(esc(s.label), esc(s.id), button('Scan now', 'scan', { device: s.id }, 'primary')));
+    const scanCard = card(row('Scan to file', 'Scans are saved into Documents / Scans', button('Find scanners', 'scanFind', {}, 'primary')),
+      ...scanners, foundScanners && !foundScanners.length ? '<p class="muted small">No scanners found. Make sure the scanner is on and connected.</p>' : '',
+      row('Resolution', '', select('Resolution', RES, Number(scan.resolution), 'resolution', 'value', {})),
+      row('Save as', '', select('Save as', FMT, scan.format, 'format', 'value', {})));
+    return printerCard + queueCard + scanCard;
+  },
+
   backup({ has, drives, live }) {
     if (live) return '<p class="muted">Scorpion OS is running from the USB stick. Install it first, then you can back up your files.</p>';
     if (!has) return '<p class="muted">Backing up your files works on Scorpion OS itself.</p>';

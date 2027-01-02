@@ -78,10 +78,15 @@ bluez-obexd
 bluez-tools
 blueman
 
-# --- printing ---
+# --- printing and scanning ---
 cups
+# lpstat, lp, lpadmin, cancel: the command-line tools the native Printers & scanners page drives
+cups-client
 ipp-usb
 system-config-printer
+# scanimage and driverless (eSCL/WSD) scanner support for Scan to file
+sane-utils
+sane-airscan
 
 # --- the Scorpion session: labwc, sign-in, helpers ---
 labwc

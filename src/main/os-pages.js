@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { run, quickState, isLiveSession, parseDesktopEntry, desktopFiles, listApps, openSettings, levelOf, systemControl, parseVolume, parseBtDevices } from './linux-control.js';
-import { cleanPrefs, isPref, LOCALE, DISPLAY_SCALES, DISPLAY_TRANSFORMS, MAX_SCREENS, NIGHT_SCHEDULES, SCREEN_SIDES } from './os-prefs.js';
+import { cleanPrefs, isPref, LOCALE, DISPLAY_SCALES, DISPLAY_TRANSFORMS, MAX_SCREENS, NIGHT_SCHEDULES, SCREEN_SIDES, SCAN_RESOLUTIONS, SCAN_FORMATS } from './os-prefs.js';
 import { createDrives } from './drives.js';
 import { parseDisks, canModify, diskOf, mountArgs, unmountArgs, powerOffArgs, formatAdminArgs, partitionCreateAdminArgs, partitionDeleteAdminArgs, isDev, FILESYSTEMS } from './os-disks.js';
 
@@ -983,6 +983,129 @@ const BLUETOOTH_ACTIONS = {
   async receive({ on }) { await setPrefs({ btReceive: on === true }); if (on) btReceiveStart(); else btReceiveStop(); return null; },
 };
 
+// ---------- printers and scanners (CUPS and SANE) ----------
+export { SCAN_RESOLUTIONS, SCAN_FORMATS };
+// lpstat -l -p: one block per installed printer. The first line holds the name and state; indented lines carry extra detail.
+//   printer Office_LaserJet is idle.  enabled since ...
+//   \tDescription: HP LaserJet
+//   \tLocation: Main office
+// The system default comes from `lpstat -d` ("system default destination: NAME"), passed in as def.
+export function parsePrinters(text, def = null) {
+  const out = [];
+  let cur = null;
+  for (const raw of String(text || '').split('\n')) {
+    let m;
+    if ((m = /^printer\s+(\S+)\s+(.*)$/.exec(raw))) {
+      const state = /\b(printing|processing)\b/i.test(m[2]) ? 'printing' : /\b(disabled|stopped)\b/i.test(m[2]) ? 'stopped' : 'idle';
+      cur = { name: m[1], label: m[1].replace(/_/g, ' '), info: '', location: '', state, default: m[1] === def };
+      out.push(cur);
+    } else if (cur && (m = /^\s+Description:\s*(.*)$/.exec(raw))) cur.info = m[1].trim();
+    else if (cur && (m = /^\s+Location:\s*(.*)$/.exec(raw))) cur.location = m[1].trim();
+  }
+  return out;
+}
+// lpstat -o: one waiting job a line, "DEST-NUM  user  size-bytes  date". The job id (DEST-NUM) is what `cancel` takes.
+export function parseJobs(text) {
+  const out = [];
+  for (const raw of String(text || '').split('\n')) {
+    const m = /^(\S+)-(\d+)\s+(\S+)\s+(\d+)\s+(.*)$/.exec(raw.trim());
+    if (m) out.push({ id: `${m[1]}-${m[2]}`, num: Number(m[2]), printer: m[1], printerLabel: m[1].replace(/_/g, ' '), user: m[3], size: Number(m[4]), when: m[5].trim() });
+  }
+  return out;
+}
+// scanimage -L: "device `ID' is a DESCRIPTION". The id is passed to scanimage -d.
+export function parseScanners(text) {
+  const out = [];
+  const re = /device `([^']+)' is a (.+)$/gm;
+  let m;
+  while ((m = re.exec(String(text || '')))) out.push({ id: m[1], label: m[2].trim() });
+  return out;
+}
+// A readable name from a printer's device URI (dnssd name, usb make/model, or the host of an ipp address).
+export function deviceLabel(uri, scheme) {
+  try {
+    if (scheme === 'dnssd') { const n = decodeURIComponent(String(uri).slice(8).split('/')[0]); return n.replace(/\._(ipp|ipps|pdl-datastream|printer)\._tcp.*$/i, '').trim() || n; }
+    if (scheme === 'usb') { const parts = String(uri).slice(6).split('?')[0].split('/').filter(Boolean).map((s) => decodeURIComponent(s)); return parts.join(' ') || String(uri); }
+    return new URL(String(uri).replace(/^ipps?:/, 'http:')).hostname || String(uri);
+  } catch { return String(uri); }
+}
+// lpinfo -v: "CLASS URI" a line. Only the driverless-capable schemes are offered for a one-click add; duplicates are dropped.
+export function parseDeviceUris(text) {
+  const out = [];
+  const seen = new Set();
+  for (const raw of String(text || '').split('\n')) {
+    const m = /^(\w+)\s+(\S+)$/.exec(raw.trim());
+    if (!m) continue;
+    const uri = m[2];
+    const scheme = (uri.split(':')[0] || '').toLowerCase();
+    if (!['ipp', 'ipps', 'dnssd', 'usb'].includes(scheme) || seen.has(uri)) continue;
+    seen.add(uri);
+    out.push({ uri, scheme, label: deviceLabel(uri, scheme) });
+  }
+  return out;
+}
+// A CUPS queue name from a label: letters, digits, '.', '_' and '-' only (no spaces, '/' or '#'), kept short.
+export function queueName(label) {
+  const base = String(label || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^[._-]+|[._-]+$/g, '').slice(0, 60);
+  return base || 'printer';
+}
+// lpadmin: add a driverless printer (IPP Everywhere), enabled and accepting jobs.
+export function addPrinterArgs(name, uri) { return ['-p', name, '-E', '-v', uri, '-m', 'everywhere']; }
+// scanimage: scan one page from a device to a file, at a resolution and format.
+export function scanArgs({ device, resolution, format, outfile }) { return ['-d', device, '--resolution', String(resolution), '--format', format, '-o', outfile]; }
+
+const okName = (n) => { if (!n || !/^[\w.+-]{1,127}$/.test(String(n))) throw new Error('Which printer?'); return String(n); };
+let foundPrinters = null; // driverless printers from the last discovery (kept until the next Find, like storage's sizes)
+let foundScanners = null; // scanners from the last discovery
+const TESTPAGE = ['/usr/share/cups/data/testprint', '/usr/share/cups/data/default-testpage.pdf'];
+async function printers() {
+  const [pText, dText, oText] = await Promise.all([
+    run('lpstat', ['-l', '-p']).catch(() => ''), run('lpstat', ['-d']).catch(() => ''), run('lpstat', ['-o']).catch(() => '')]);
+  const def = /system default destination:\s*(\S+)/.exec(dText)?.[1] || null;
+  return { printers: parsePrinters(pText, def), jobs: parseJobs(oText), scan: readPrefs().scan, foundPrinters, foundScanners };
+}
+const PRINTER_ACTIONS = {
+  async find() {
+    const text = await run('lpinfo', ['-v'], { timeout: 60_000 }).catch((err) => { throw new Error(/is not installed/.test(err.message) ? 'Printer support is not installed on this system.' : err.message); });
+    foundPrinters = parseDeviceUris(text);
+    return foundPrinters.length ? null : 'No printers were found. Make sure the printer is turned on and on the same network or plugged in.';
+  },
+  async add({ uri, label }) {
+    if (!uri || typeof uri !== 'string') throw new Error('Which printer?');
+    const taken = parsePrinters(await run('lpstat', ['-p']).catch(() => '')).map((p) => p.name);
+    let name = queueName(label || uri);
+    for (let i = 2, base = name; taken.includes(name); i++) name = `${base}_${i}`;
+    await run('lpadmin', addPrinterArgs(name, uri), { timeout: 60_000 });
+    if (foundPrinters) foundPrinters = foundPrinters.filter((d) => d.uri !== uri);
+    return `${label || name} is ready to use.`;
+  },
+  async default({ name }) { await run('lpadmin', ['-d', okName(name)]); return null; },
+  async test({ name }) {
+    const page = TESTPAGE.find((f) => fs.existsSync(f)) || TESTPAGE[0];
+    await run('lp', ['-d', okName(name), page]);
+    return 'A test page was sent to the printer.';
+  },
+  async remove({ name }) { await run('lpadmin', ['-x', okName(name)]); return 'The printer was removed.'; },
+  async cancel({ id }) { if (!/^[\w.+-]+-\d+$/.test(String(id))) throw new Error('Which job?'); await run('cancel', [String(id)]); return null; },
+  async scanFind() {
+    const text = await run('scanimage', ['-L'], { timeout: 90_000 }).catch((err) => { throw new Error(/is not installed/.test(err.message) ? 'Scanning support is not installed on this system.' : err.message); });
+    foundScanners = parseScanners(text);
+    return foundScanners.length ? null : 'No scanners were found. Make sure the scanner is turned on and connected.';
+  },
+  resolution: ({ value }) => setPrefs({ scan: { ...readPrefs().scan, resolution: Number(value) } }),
+  format: ({ value }) => setPrefs({ scan: { ...readPrefs().scan, format: String(value) } }),
+  async scan({ device }) {
+    if (!device || typeof device !== 'string') throw new Error('Find a scanner first.');
+    const { resolution, format } = readPrefs().scan;
+    const dir = path.join(os.homedir(), 'Documents', 'Scans');
+    fs.mkdirSync(dir, { recursive: true });
+    const ext = format === 'jpeg' ? 'jpg' : format;
+    const outfile = path.join(dir, `Scan ${new Date().toISOString().replace(/[:T]/g, '-').slice(0, 19)}.${ext}`);
+    await run('scanimage', scanArgs({ device, resolution, format, outfile }), { timeout: 10 * 60_000 });
+    return `Scanned to ${outfile}.`;
+  },
+};
+
 // ---------- the pages ----------
 const PAGES = {
   accounts: [accounts, ACCOUNT_ACTIONS], power: [power, { pref: ({ key, value }) => setPrefs({ [key]: value }) }], defaults: [defaults, DEFAULT_ACTIONS],
@@ -990,6 +1113,7 @@ const PAGES = {
   sound: [sound, SOUND_ACTIONS],
   disks: [disks, DISK_ACTIONS],
   devices: [bluetooth, BLUETOOTH_ACTIONS],
+  printers: [printers, PRINTER_ACTIONS],
 };
 export async function osPage({ page, action, value } = {}, deps = {}) {
   if (process.platform !== 'linux' || !fs.existsSync(LIB)) return { supported: false };

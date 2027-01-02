@@ -162,6 +162,7 @@ test('the pages draw, with every name made safe', () => {
       { dev: '/dev/sdb', name: bad, size: 32e9, removable: true, system: false, partitions: [{ dev: '/dev/sdb1', name: 'sdb1', label: bad, fstype: 'exfat', size: 32e9, mount: `/media/${bad}`, free: 12e9 }] },
     ] }, { form: '' }),
     devices: PAGES.devices({ adapter: bad, on: true, discoverable: false, devices: [{ mac: '00:1A:7D:DA:71:13', name: bad, type: 'Headphones', paired: true, connected: true, battery: 80 }], nearby: [{ mac: '4C:B9:9A:2E:01:7F', name: bad, type: 'Phone', paired: false, connected: false }], scanning: true, pairing: { mac: '4C:B9:9A:2E:01:7F', name: bad, prompt: { kind: 'confirm', value: '428193' } }, pairResult: null, receive: false }),
+    printers: PAGES.printers({ printers: [{ name: 'P', label: bad, info: bad, location: '', state: 'idle', default: true }], jobs: [{ id: 'P-1', num: 1, printer: 'P', printerLabel: bad, user: 'me', size: 2048, when: 'now' }], scan: { resolution: 300, format: 'pdf' }, foundPrinters: [{ uri: 'ipp://h/p', scheme: 'ipp', label: bad }], foundScanners: [{ id: 'airscan:e0', label: bad }] }),
   };
   for (const [id, html] of Object.entries(drawn)) {
     assert.ok(!html.includes('<img src=x'), id);
